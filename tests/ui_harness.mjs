@@ -209,19 +209,8 @@ for (const id of ['frame', 'messages', 'empty', 'input', 'btnSend', 'btnStop', '
   'cfDelete', 'cfSetActive', 'cfTestConn', 'cfTestStatus', 'storageBox', 'btnRevealAtria', 'btnAttach', 'fileInput', 'imgTray',
   'stars', 'appVer', 'tokChip',
   // v0.24.0: image chip + model library + image studio
-  'imgChip', 'btnModels', 'modelsModal', 'modelsX', 'modelsFolder', 'modelsFolderPick', 'modelsFree', 'hfToken', 'hfTokenSave', 'hfProxy', 'hfProxySave', 'hfConnTest', 'hfConnResult',
-  'modelsSearch', 'modelsTabs', 'modelsSearchBtn', 'modelsResults', 'modelsQueue', 'modelsVersion', 'modelsActive',
-  'btnStudio', 'studioModal', 'studioX', 'studioSources', 'studioCfg', 'studioPrompt', 'studioNegative',
-  'studioSize', 'studioN', 'studioSteps', 'studioGen', 'studioResult', 'galleryGrid', 'galleryReveal']) addId(id);
+  'netProxy', 'netProxySave', 'netConnTest', 'netConnResult']) addId(id);
 byId.connsBody.classList.add('conns-body');
-// v0.24.2: mirror the real model-type tabs (the harness DOM is synthetic/flat)
-for (const [pipe, label, active] of [['', 'همه', true], ['image-generation', '🖼 تصویری', false], ['text-generation', '💬 متنی (LLM)', false]]) {
-  const t = new El('button');
-  t.className = 'models-tab' + (active ? ' active' : '');
-  t.dataset.pipe = pipe;
-  t.textContent = label;
-  byId.modelsTabs.appendChild(t);
-}
 // mirror the real DOM: ⋯ button + menu live in a .more-wrap that is a sibling
 // of .messages (not an ancestor of it), so outside-click detection works
 {
@@ -323,72 +312,19 @@ function router(cmd, args = {}) {
     case 'schedule_has_connection': return Promise.resolve(v18ConnSaved);
     case 'schedule_unprocessed': return Promise.resolve(v18Log);
     case 'schedule_ack': v18Log = []; return Promise.resolve(0);
-    // v0.24.0: model library (Hugging Face)
-    case 'models_state': return Promise.resolve({ folder: 'C:/u/.atria/models', free_space: 40 * 1073741824, token_configured: v24HfTokenSet, active: v24ActiveJob, jobs: v24Jobs });
-    case 'models_set_folder': return Promise.resolve({ folder: args.folder, free_space: 40 * 1073741824 });
-    case 'models_hf_token': v24HfTokenSet = !!(args.value && args.value.trim()); if (args.value && args.value.trim()) v24HfToken = args.value.trim(); return Promise.resolve();
-    case 'models_hf_token_get': return Promise.resolve(v24HfToken || null);
-    case 'models_search': {
-      const all = [
-        { id: 'stabilityai/stable-diffusion-xl-base-1.0', downloads: 2100000, likes: 3100, pipeline_tag: 'image-generation' },
-        { id: 'stabilityai/stable-diffusion-3-medium', downloads: 480000, likes: 900, pipeline_tag: 'image-generation' },
-        { id: 'Qwen/Qwen2.5-7B-Instruct-GGUF', downloads: 900000, likes: 1200, pipeline_tag: 'text-generation' },
-      ];
-      if (String(args.query || '').toLowerCase().includes('gated')) all.push({ id: 'gated/model', downloads: 10, likes: 1, pipeline_tag: 'image-generation' });
-      const pipe = args.pipeline || null;
-      return Promise.resolve(pipe ? all.filter((m) => m.pipeline_tag === pipe) : all);
-    }
-    case 'models_add': {
-      if (v24Jobs.some((j) => j.repo === args.repo)) return Promise.reject(new Error('این مدل قبلاً به صف اضافه شده است'));
-      if (args.repo === 'gated/model') {
-        const job = { id: 'job-' + (++v24JobSeq), repo: args.repo, added_at: Date.now(), folder: 'C:/u/.atria/models/gated-model', files: [
-          { path: 'model.safetensors', size: 5000000000, downloaded: 0, state: 'error', error: 'HTTP 401 — این مدل gated است و توکن Hugging Face لازم دارد' },
-        ], error: null };
-        v24Jobs.push(job);
-        return Promise.resolve({ job });
-      }
-      const job = { id: 'job-' + (++v24JobSeq), repo: args.repo, added_at: Date.now(), folder: 'C:/u/.atria/models/' + args.repo.replace('/', '-'), files: [
-        { path: 'README.md', size: 1200, downloaded: 0, state: 'pending', error: null },
-        { path: 'weights/model.safetensors', size: 6930000000, downloaded: 0, state: 'pending', error: null },
-      ], error: null };
-      v24Jobs.push(job);
-      return Promise.resolve({ job });
-    }
-    case 'models_start': v24ActiveJob = args.jobId; { const sj = v24Jobs.find((j) => j.id === args.jobId); if (sj) sj.files.forEach((f) => { if (f.state !== 'done') f.state = 'downloading'; }); } return Promise.resolve({ started: args.jobId });
-    case 'models_pause': { const pj = v24Jobs.find((j) => j.id === args.jobId); if (pj) pj.files.forEach((f) => { if (f.state === 'downloading') f.state = 'paused'; }); v24ActiveJob = null; return Promise.resolve({ paused: args.jobId }); }
-    case 'models_stop': { const stj = v24Jobs.find((j) => j.id === args.jobId); if (stj) stj.files.forEach((f) => { if (f.state === 'downloading') { f.state = 'pending'; f.downloaded = 0; } }); v24ActiveJob = null; return Promise.resolve({ stopped: args.jobId }); }
-    // v0.26.3: removing the ACTIVE job auto-stops it (backend change)
-    case 'models_remove': v24Jobs = v24Jobs.filter((j) => j.id !== args.jobId); if (v24ActiveJob === args.jobId) v24ActiveJob = null; return Promise.resolve({ removed: args.jobId });
-    // v0.26.2: optional proxy (direct connect is blocked on filtered networks)
-    case 'models_set_proxy': v24ProxyUrl = (args.url || '').trim(); return Promise.resolve({ ok: true, url: v24ProxyUrl });
-    case 'models_proxy_get': return Promise.resolve({ url: v24ProxyUrl });
-    case 'models_test_conn': return Promise.resolve({ ok: true, message: 'وصل شد ✓ — از hf-mirror.com (123 ms)' });
-    // v0.24.0: image studio
-    case 'img_generate': {
-      if (args.source.kind === 'hf' && !args.source.token) return Promise.reject(new Error('توکن Hugging Face لازم است (در بخش مدل‌ها ذخیره کنید)'));
-      const n = Math.max(1, Number(args.req && args.req.n) || 1);
-      const made = Array.from({ length: n }).map(() => { const e = { id: 'img-' + (++v24ImgSeq), ts: Date.now(), prompt: args.req.prompt, negative: '', source: args.source.kind, model: args.source.model || 'mock-model', width: args.req.width, height: args.req.height, mime: 'image/png', bytes: 200, file: 'img.png' }; v24Gallery.push(e); return e; });
-      return Promise.resolve(made);
-    }
-    case 'img_gallery_list': return Promise.resolve(v24Gallery.slice());
-    case 'img_bytes': return Promise.resolve('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
-    case 'img_delete': v24Gallery = v24Gallery.filter((e) => e.id !== args.id); return Promise.resolve();
+    // v0.28.0: network settings (proxy for the auto-updater)
+    case 'net_set_proxy': v28ProxyUrl = (args.url || '').trim(); return Promise.resolve({ ok: true, url: v28ProxyUrl });
+    case 'net_proxy_get': return Promise.resolve({ url: v28ProxyUrl });
+    case 'net_test_conn':
+      if (!args.baseUrl || !args.baseUrl.trim()) return Promise.resolve({ ok: false, message: 'اول آدرس سرور را در تب «اتصال‌ها» مشخص کنید.' });
+      return Promise.resolve({ ok: true, message: 'وصل شد ✓ — شبکه به سرور شما پاسخ می‌دهد (87 ms)' });
     case 'img_folder': return Promise.resolve('C:/u/.atria/images');
     case 'reveal_path': return Promise.resolve();
     default: return Promise.resolve({});
   }
 }
-// v0.24.0 mock state
-let v24HfToken = '';
-let v24HfTokenSet = false;
-let v24ProxyUrl = '';
-let v24ActiveJob = null;
-let v24Jobs = [];
-let v24JobSeq = 0;
-let v24ImgSeq = 0;
-let v24Gallery = [
-  { id: 'img-seed', ts: 1, prompt: 'عکس سیاه‌قو روی آب', negative: '', source: 'hf', model: 'seed-model', width: 512, height: 512, mime: 'image/png', bytes: 100, file: 'seed.png' },
-];
+// v0.28.0 mock state (proxy for the auto-updater)
+let v28ProxyUrl = '';
 const mdStub = {
   renderAll(el, text) { el._mdText = text; el.innerHTML = '<p></p>'; },
   createLiveStream(sec) {
@@ -433,7 +369,7 @@ const code = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app.js'), '
   ' wipeChats, openMemory, openCmdk, retryLast, syncChips, updateModelPick, updateConnTab,' +
   ' setActiveConn, resetAttemptStream, USAGE_TOT, createProject, openProjects, addProjectTask,' +
   ' resumeProjectInNewChat, projectContextText, checkpointProject, toggleModelFavorite, modelCapabilities, saveConns,' +
-  ' fileEditActions, commandActions, githubActionActions, openUrlActions, hasPendingApproval, toolCardEl, checkForUpdate, installUpdate, setCurrentProject, activeProject, setChatProject, openProjectMenu, closeProjectMenu, renderProjectChip, addUploadFiles, renderAttachTray, clearAttach, mcpServers, mcpRender, mcpAddServer, mcpTestServer, mcpRemoveServer, scrollBottom, forceScrollBottom, nearBottom, toolDesc, toolCardEl' +
+  ' fileEditActions, commandActions, githubActionActions, openUrlActions, hasPendingApproval, toolCardEl, checkForUpdate, installUpdate, setCurrentProject, activeProject, setChatProject, openProjectMenu, closeProjectMenu, renderProjectChip, addUploadFiles, renderAttachTray, clearAttach, mcpServers, mcpRender, mcpAddServer, mcpTestServer, mcpRemoveServer, scrollBottom, forceScrollBottom, nearBottom, toolDesc, toolCardEl, migratePersona, PERSONA, PERSONA_LEGACY' +
   ' , v18Snips, v18SaveSnips, v18ApplySnip, v18SnipMenu, v18CloseSnipMenu, v18ExpandSnippet, v18SnippetName, v18OpenSearch, v18CloseSearch, v18RunSearch, v18GotoSearch, v18SearchHits, v18ClearSearchMarks, v18SchedChat, v18OnScheduleResult, v18RenderDiff, v18ParseEnv, v18ExtractMemory, v18Speak, v18RenderPresets, v18RenderMcpHub, v18RepoCheck, V18_PRESETS, V18_MCP_HUB, v18ListenDragDrop, v18RunFinished, renderHistory };';
 vm.runInContext(code, sandbox, { filename: 'app.js' });
 const T = sandbox.__T;
@@ -462,7 +398,7 @@ ok('نشانگر Full Access سیم‌کشی شد', typeof byId.fullAccessIndica
 ok('دکمهٔ ارسال سیم‌کشی شد', typeof byId.btnSend.onclick === 'function');
 eq('listenEvents همهٔ رویدادها را ثبت کرد (۱۲ + schedule + drag-drop)',
   Object.keys(tauriListeners).sort(),
-  ['atria-llama-progress', 'atria-models-progress', 'atria-models-status', 'atria:done', 'atria:error', 'atria:retry', 'atria:round', 'atria:schedule_result', 'atria:stopped', 'atria:text',
+  ['atria:done', 'atria:error', 'atria:retry', 'atria:round', 'atria:schedule_result', 'atria:stopped', 'atria:text',
    'atria:thinking', 'atria:tool_args', 'atria:tool_end', 'atria:tool_pending', 'atria:tool_start', 'tauri://drag-drop']);
 ok('هیچ اشاره‌ای به دکمهٔ حذف‌شده باقی نمانده', !('btnManageConns' in T.els));
 await sleep(20);
@@ -1299,221 +1235,65 @@ console.log('\n=== 22) v0.21.0 — حالت کدکس (بخش برنامه‌نو
   emit('atria:done', { new_messages: null, final_text: 'باشه.', session_id: '', input_tokens: 2, output_tokens: 2 });
   ok('جریان گفتگو بسته شد', T.st.sending === false);
 
-  // ============ v0.24.0: چیپ عکس + کتابخانهٔ مدل (HF) + استودیو عکس ============
-  ok('چیپ «🎨 عکس» در نوار کامپوزر است (قبل از چیپ کدکس)', !!byId.imgChip && htmlSrc.includes('id="imgChip"') && htmlSrc.indexOf('imgChip') < htmlSrc.indexOf('codexChip'));
-  ok('دکمه‌های «مدل‌ها» و «استودیو عکس» در نوار کناری هستند (بعد از پروژه‌ها)', !!byId.btnModels && !!byId.btnStudio && htmlSrc.includes('id="btnModels"') && htmlSrc.includes('id="btnStudio"') && htmlSrc.indexOf('btnModels') > htmlSrc.indexOf('btnProjects') && htmlSrc.indexOf('btnStudio') > htmlSrc.indexOf('btnModels'));
-  ok('سبک‌بندی چیپ عکس، صف دانلود و گالری در CSS تعریف شده', cssSrc.includes('.photo-chip') && cssSrc.includes('.q-bar') && cssSrc.includes('.gallery-grid') && cssSrc.includes('.src-card'));
-  // v0.26.1: the models page must be OPAQUE (solid color) and above every app
-  // layer — v0.26.0 used an undefined var(--bg) and the chat ghosted through
-  {
-    const wrapMatch = cssSrc.match(/\.models-page-wrap\s*\{[^}]*\}/);
-    const wrapCss = wrapMatch ? wrapMatch[0] : '';
-    const bgO = wrapCss.match(/background(?:-color)?:\s*(#[0-9a-fA-F]{6}|rgba?\([^)]*\))/);
-    const zO = wrapCss.match(/z-index:\s*(\d+)/);
-    const bg = bgO ? bgO[1] : '';
-    const opaque = bg.startsWith('#') || (bg.startsWith('rgb(') && !bg.includes(',' + ' ') && !/rgba/.test(bg)) || (/^#[0-9a-fA-F]{6}$/.test(bg));
-    ok('صفحهٔ مدل‌ها پس‌زمینهٔ کدر (opaque) دارد — چت از پشت آن دیده نمی‌شود',
-      !!wrapCss && !!bg && !bg.toLowerCase().startsWith('rgba') && bg.includes('#') === bg.startsWith('#') && /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/.test(bg));
-    ok('صفحهٔ مدل‌ها بالاتر از همهٔ لایه‌های اپ است (z-index)', !!zO && Number(zO[1]) >= 999);
-  }
-  // v0.26.2: proxy box must exist — reqwest connects DIRECTLY (no system
-  // proxy), so behind V2Ray/Clash the download button looked dead
-  {
-    const jsTxt = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app.js'), 'utf8');
-    ok('بخش پروکسی در صفحهٔ مدل‌ها است (input + ذخیره + آزمون اتصال)',
-      htmlSrc.includes('id="hfProxy"') && htmlSrc.includes('id="hfProxySave"') && htmlSrc.includes('id="hfConnTest"') && htmlSrc.includes('id="hfConnResult"'));
-    ok('app.js دستورهای پروکسی را سیم‌کشی کرده',
-      jsTxt.includes('models_set_proxy') && jsTxt.includes('models_test_conn') && jsTxt.includes('models_proxy_get'));
-    ok('CSS نتیجهٔ آزمون اتصال + چشمک ردیف تازهٔ صف تعریف شده',
-      cssSrc.includes('.hf-proxy-result.ok') && cssSrc.includes('.q-row.new'));
-    // v0.26.3: one download button per card (the ambiguous second button
-    // left jobs pending → "nothing happens, can't cancel")
-    ok('v0.26.3: دکمهٔ مبهم «افزودن به صف» از کارت‌ها حذف شده', !jsTxt.includes('model-card-queue'));
-    ok('v0.26.3: حالت «در حال اتصال» + دکمهٔ «تلاش دوباره» وجود دارند',
-      jsTxt.includes('در حال اتصال به سرور') && jsTxt.includes('تلاش دوباره'));
-    // v0.27.0: multi-source download manager (new idea + new design)
-    ok('v0.27.0: دانلودگر جدید سیم‌کشی شده (پنل فعال + چیپ نسخه + source در progress)',
-      htmlSrc.includes('id="modelsVersion"') && htmlSrc.includes('id="modelsActive"') && jsTxt.includes('v24RenderActive') && jsTxt.includes('mp-source-badge'));
-    ok('v0.27.0: استایل‌های کارت فعال + چیپ نسخه تعریف شده‌اند', cssSrc.includes('.mp-active-fill') && cssSrc.includes('.mp-version-chip'));
-  }
+  // ============ v0.28.0: chat-first — models + studio removed, proxy in Settings, better answers ============
+  const jsTxt = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app.js'), 'utf8');
+  ok('v0.28.0: دکمه‌ها و صفحات «مدل‌ها» و «استودیو عکس» از اپ حذف شده‌اند',
+    !htmlSrc.includes('id="btnModels"') && !htmlSrc.includes('id="btnStudio"') && !htmlSrc.includes('id="imgChip"') && !htmlSrc.includes('id="modelsModal"') && !htmlSrc.includes('id="studioModal"'));
+  ok('v0.28.0: کد مدل/استودیو از app.js پاک شده',
+    !jsTxt.includes('v24AddModel') && !jsTxt.includes('openStudio') && !jsTxt.includes('img_generate') && !jsTxt.includes('v25LlamaRefresh'));
+  ok('v0.28.0: بخش پروکسی در تنظیمات است (input + ذخیره + آزمون اتصال)',
+    htmlSrc.includes('id="netProxy"') && htmlSrc.includes('id="netProxySave"') && htmlSrc.includes('id="netConnTest"') && jsTxt.includes('net_set_proxy') && jsTxt.includes('net_test_conn'));
+  ok('v0.28.0: استایل‌های جدول مارک‌داون + task list تعریف شده', cssSrc.includes('.md-table') && cssSrc.includes('.task.open'));
 
-  // — مدل‌ها (Hugging Face) —
-  byId.btnModels.click();
-  await sleep(40);
-  ok('مودال مدل‌ها با models_state باز می‌شود و پوشه را نشان می‌دهد', !byId.modelsModal.classList.contains('hidden') && byId.modelsFolder.textContent.includes('.atria/models'));
-  ok('فضای خالی دیسک نمایش می‌یابد', String(byId.modelsFree.textContent).includes('GB'));
-  // v0.26.2: proxy save + connection test live behavior
-  byId.hfProxy.value = 'http://127.0.0.1:7890';
-  byId.hfProxySave.click();
-  await sleep(25);
-  const v242Proxy = bridgeCalls.find((c) => c[0] === 'models_set_proxy');
-  ok('ذخیرهٔ پروکسی با models_set_proxy به بک‌اند می‌رود', !!v242Proxy && v242Proxy[1].url === 'http://127.0.0.1:7890');
-  byId.hfConnTest.click();
+  // proxy live in settings (conn tab)
+  byId.btnSettings.click();
   await sleep(30);
-  ok('آزمون اتصال نتیجه را در صفحه نشان می‌دهد (نه فقط toast)',
-    String(byId.hfConnResult.textContent).includes('وصل شد') && String(byId.hfConnResult.className).includes('ok'));
-  // واقعی‌سازی DOM: مودال‌های باز‌ننشده‌ای که test پیشین بازشان نکرده، hidden دارند
-  for (const k of ['settingsModal', 'memoryModal', 'projectsModal', 'tokenGuide', 'cmdk', 'studioModal']) byId[k].classList.add('hidden');
-  byId.modelsModal.classList.remove('hidden');
+  byId.netProxy.value = 'http://127.0.0.1:7890';
+  bridgeCalls.length = 0;
+  byId.netProxySave.click();
+  await sleep(30);
+  const v28Proxy = bridgeCalls.find((c) => c[0] === 'net_set_proxy');
+  ok('v0.28.0: ذخیرهٔ پروکسی با net_set_proxy به بک‌اند می‌رود', !!v28Proxy && v28Proxy[1].url === 'http://127.0.0.1:7890');
+  byId.netConnTest.click();
+  await sleep(40);
+  ok('v0.28.0: آزمون اتصال، آدرس سرور فعال را می‌فرستد و نتیجه را در صفحه نشان می‌دهد',
+    String(byId.netConnResult.textContent).includes('وصل شد') && String(byId.netConnResult.className).includes('ok') && bridgeCalls.some((c) => c[0] === 'net_test_conn' && !!c[1].baseUrl));
+  byId.netConnResult.textContent = '';
+  byId.netConnResult.className = 'hf-proxy-result';
+  bridgeCalls.length = 0;
+  byId.netProxy.value = '';
+  byId.netProxySave.click();
+  await sleep(30);
   win.dispatch('keydown', { key: 'Escape', preventDefault: () => {} });
   await sleep(10);
-  ok('کلید ESC مودال مدل‌ها را می‌بندد (handler سراسری)', byId.modelsModal.classList.contains('hidden'));
-  byId.btnModels.click();
-  await sleep(40);
-  byId.modelsSearch.value = 'stable diffusion';
-  byId.modelsSearchBtn.click();
-  await sleep(50);
-  const v24Cards = byId.modelsResults.querySelectorAll('.model-card');
-  ok('جست‌وجو HF کارت مدل برمی‌گرداند', v24Cards.length === 3 && v24Cards[0].textContent.includes('stabilityai/stable-diffusion-xl-base-1.0'));
-  ok('برچسب pipeline روی کارت مدل است', v24Cards[0].textContent.includes('image-generation'));
-  // v0.26.3: cards have ONE button — «⬇ دانلود» adds AND starts
-  v24Cards[0].querySelector('.model-card-add').click();
-  await sleep(50);
-  let v24Rows = byId.modelsQueue.querySelectorAll('.q-row');
-  ok('«⬇ دانلود» مدل را به صف اضافه و بلافاصله شروع می‌کند', v24Rows.length === 1 && v24Rows[0].textContent.includes('stabilityai/stable-diffusion-xl-base-1.0') && bridgeCalls.some((c) => c[0] === 'models_start'));
-  ok('کارت مدل فقط یک دکمه دارد (دکمهٔ مبهم «افزودن به صف» حذف شده)', v24Cards[0].querySelectorAll('.model-card-actions button').length === 1);
-  ok('حالت صفر-بایت: «در حال اتصال به سرور» + حجم کل نمایش داده می‌شود', String(v24Rows[0].querySelector('.q-row-meta').textContent).includes('در حال اتصال') && String(byId.modelsQueue.textContent).includes('6.5 GB'));
-  v24Rows[0].querySelectorAll('button')[0].click(); // شروع (دوباره‌شود؟ خیر — active است)
-  await sleep(50);
-  const v24JobId = v24Rows[0].dataset.job;
-  emit('atria-models-progress', { job_id: v24JobId, file: 'weights/model.safetensors', downloaded: 3465000000, total: 6930000000, state: 'downloading', file_count: 2, file_index: 2 });
-  await sleep(30);
-  v24Rows = byId.modelsQueue.querySelectorAll('.q-row');
-  ok('رویداد پیشرفت نوار progress را به‌روز می‌کند (50٪)', v24Rows.length === 1 && v24Rows[0].querySelector('.q-bar').style.width === '50%');
-  ok('فایل در حال دانلود علامت دانلود دارد', !!v24Rows[0].querySelector('.q-file.downloading'));
-  for (const b of v24Rows[0].querySelectorAll('button')) if (b.textContent.includes('توقف')) b.click();
-  await sleep(50);
-  ok('توقف، job را «معلق» نشان می‌دهد', byId.modelsQueue.querySelector('.q-row').classList.contains('paused'));
-  confirmResult = true;
-  for (const b of byId.modelsQueue.querySelectorAll('button')) if (b.textContent.includes('حذف از صف')) b.click();
-  await sleep(50);
-  ok('حذف از صف، row را برمی‌دارد (فایل‌ها می‌مانند)', byId.modelsQueue.querySelectorAll('.q-row').length === 0);
 
-  // — v0.24.2: تب‌های نوع مدل (تصویری/متنی) —
-  const tabBlock = /<div class="models-tabs" id="modelsTabs"[\s\S]*?<\/div>/.exec(htmlSrc);
-  ok('index.html بلوک تب‌های نوع مدل را دارد (همه/تصویری/متنی)', !!tabBlock && tabBlock[0].includes('data-pipe="image-generation"') && tabBlock[0].includes('data-pipe="text-generation"'));
-  const v242Tabs = byId.modelsTabs.querySelectorAll('.models-tab');
-  ok('سه تب نوع مدل وجود دارد و «همه» فعال است', v242Tabs.length === 3 && v242Tabs[0].classList.contains('active'));
-  bridgeCalls.length = 0;
-  v242Tabs[2].click(); // متنی (LLM)
-  await sleep(60);
-  const v242Search = bridgeCalls.find((c) => c[0] === 'models_search');
-  ok('تب «متنی» جست‌وجو را با pipeline=text-generation اجرا می‌کند و فعال می‌شود', !!v242Search && v242Search[1].pipeline === 'text-generation' && v242Tabs[2].classList.contains('active') && !v242Tabs[0].classList.contains('active'));
-  ok('فیلتر تب فقط مدل متنی را برمی‌گرداند', byId.modelsResults.querySelectorAll('.model-card').length === 1 && byId.modelsResults.textContent.includes('Qwen'));
-  v242Tabs[0].click(); // همه
-  await sleep(60);
-  ok('تب «همه» همهٔ مدل‌ها را برمی‌گرداند', byId.modelsResults.querySelectorAll('.model-card').length === 3 && v242Tabs[0].classList.contains('active'));
-
-  // — v0.24.2: دانلود یک‌کلیکی (افزودن + شروع فوری) —
-  bridgeCalls.length = 0;
-  byId.modelsResults.querySelectorAll('.model-card')[0].querySelector('.model-card-add').click(); // ⬇ دانلود
-  await sleep(80);
-  ok('دکمهٔ «⬇ دانلود» مدل را اضافه و بلافاصله شروع می‌کند', byId.modelsQueue.querySelectorAll('.q-row').length === 1 && bridgeCalls.some((c) => c[0] === 'models_start'));
-  const v242ActiveRow = byId.modelsQueue.querySelector('.q-row');
-  ok('صف فعال دکمهٔ توقف دارد و «شروع» ندارد', String(v242ActiveRow.textContent).includes('توقف') && !String(v242ActiveRow.textContent).includes('▶ شروع'));
-  ok('وقتی دانلود فعال است، نکتهٔ راهنما پنهان می‌شود', !byId.modelsQueue.querySelector('.q-hint'));
-  confirmResult = true;
-  for (const b of v242ActiveRow.querySelectorAll('button')) if (b.textContent.includes('حذف از صف')) b.click();
-  await sleep(50);
-  ok('v0.26.3: حذف job فعال دیگر مردود نیست — دانلود auto-stop شده و row برداشته می‌شود', byId.modelsQueue.querySelectorAll('.q-row').length === 0);
-
-  // — v0.24.2: خطای قابل‌دید در صف (مدل gated) —
-  bridgeCalls.length = 0;
-  byId.modelsSearch.value = 'gated';
-  byId.modelsSearchBtn.click();
-  await sleep(60);
-  const v242GatedCard = [...byId.modelsResults.querySelectorAll('.model-card')].find((c) => c.textContent.includes('gated/model'));
-  ok('جست‌وجوی «gated» کارت مدل محدود را برمی‌گرداند', !!v242GatedCard);
-  v242GatedCard.querySelector('.model-card-add').click(); // v0.26.3: one button, auto-start
-  await sleep(60);
-  const v242ErrRow = [...byId.modelsQueue.querySelectorAll('.q-row')].find((r) => r.textContent.includes('gated/model'));
-  ok('خطای مدل gated داخل row دیده می‌شود (نه فقط برچسب «خطا»)', !!v242ErrRow && !!v242ErrRow.querySelector('.q-error') && String(v242ErrRow.querySelector('.q-error').textContent).includes('401'));
-  const v242TokBtn = v242ErrRow.querySelector('.q-error-token');
-  ok('برای خطای توکن، دکمهٔ «ذخیرهٔ توکن HF» داخل row است', !!v242TokBtn && String(v242TokBtn.textContent).includes('توکن'));
-  v242TokBtn.click();
-  ok('دکمهٔ توکن، فوکوس را به فیلد توکن HF می‌برد', doc.activeElement === byId.hfToken);
-  confirmResult = true;
-  for (const b of v242ErrRow.querySelectorAll('button')) if (b.textContent.includes('حذف از صف')) b.click();
-  await sleep(50);
-  ok('صف برای تست بعدی خالی است', byId.modelsQueue.querySelectorAll('.q-row').length === 0);
-
-  // — v0.27.0: دانلودگر چندمنبعه (چیدمان دوپنلی جدید) —
-  ok('v0.27.0: چیپ نسخه، بیلد در حال اجرا را روی صفحهٔ مدل‌ها نشان می‌دهد', byId.modelsVersion.textContent === 'v0.24.1');
-  ok('v0.27.0: بدون job فعال، پنل فعال جای‌نگه‌دار دارد', !!byId.modelsActive.querySelector('.mp-active-empty'));
-  byId.modelsSearch.value = 'flux';
-  byId.modelsSearchBtn.click();
-  await sleep(50);
-  byId.modelsResults.querySelectorAll('.model-card')[0].querySelector('.model-card-add').click();
-  await sleep(50);
-  const v27JobId = byId.modelsQueue.querySelector('.q-row').dataset.job;
-  emit('atria-models-progress', { job_id: v27JobId, file: 'weights/model.safetensors', downloaded: 1000000000, total: 6930000000, state: 'downloading', source: 'hf-mirror.com', file_count: 2, file_index: 2 });
-  await sleep(30);
-  let v27Active = byId.modelsActive.querySelector('.mp-active');
-  ok('v0.27.0: job فعال در پنل «دانلود فعال» کارت زنده می‌شود', !!v27Active && !!v27Active.querySelector('.mp-active-bar'));
-  ok('v0.27.0: بج سرور، منبعی که واقعاً داده می‌فرستد را نشان می‌دهد', v27Active && String(v27Active.querySelector('.mp-source-badge').textContent).includes('hf-mirror.com'));
-  emit('atria-models-progress', { job_id: v27JobId, file: 'weights/model.safetensors', downloaded: 2200000000, total: 6930000000, state: 'downloading', source: 'hf-mirror.com', file_count: 2, file_index: 2 });
-  await sleep(30);
-  v27Active = byId.modelsActive.querySelector('.mp-active');
-  ok('v0.27.0: سرعت از رویدادهای پیشرفت اندازه گرفته می‌شود (MB/s)', v27Active && String(v27Active.querySelector('.mp-stat-speed').textContent).includes('MB/s'));
-  for (const b of v27Active.querySelectorAll('button')) if (b.textContent.includes('توقف')) b.click();
-  await sleep(50);
-  v27Active = byId.modelsActive.querySelector('.mp-active');
-  ok('v0.27.0: توقف، کارت فعال را «متوقف» با دکمهٔ ادامه نگه می‌دارد', v27Active && v27Active.classList.contains('paused') && String(v27Active.textContent).includes('▶ ادامه'));
-  confirmResult = true;
-  for (const b of v27Active.querySelectorAll('button')) if (b.textContent.includes('حذف از صف')) b.click();
-  await sleep(50);
-  ok('v0.27.0: حذف از کارت فعال، هر دو پنل را خالی می‌کند', byId.modelsQueue.querySelectorAll('.q-row').length === 0 && !!byId.modelsActive.querySelector('.mp-active-empty'));
-
-  // — استودیو عکس —
-  byId.btnStudio.click();
-  await sleep(40);
-  ok('استودیو با ۶ منبع باز می‌شود', !byId.studioModal.classList.contains('hidden') && byId.studioSources.querySelectorAll('.src-card').length === 6);
-  ok('منبع پیش‌فرض HF است و کارت آن فعال است', String(byId.studioSources.querySelector('.src-card.active').textContent).includes('Hugging Face'));
-  byId.hfToken.value = 'hf_test_token';
-  byId.hfTokenSave.click();
-  await sleep(40);
-  ok('ذخیرهٔ توکن HF از models_hf_token می‌گذرد', bridgeCalls.some((c) => c[0] === 'models_hf_token' && c[1].value === 'hf_test_token'));
-  const v24Srcs = byId.studioSources.querySelectorAll('.src-card');
-  v24Srcs[1].click(); // OpenAI
-  await sleep(30);
-  const v24CfgInputs = byId.studioCfg.querySelectorAll('input');
-  ok('انتخاب منبع OpenAI، فیلدهای key/model/base را می‌سازد', v24CfgInputs.length === 3 && byId.studioCfg.textContent.includes('کلید API'));
-  v24CfgInputs[0].value = 'sk-test';
-  v24CfgInputs[0].oninput();
-  byId.studioPrompt.value = 'یک گربهٔ نئونی روی بام شهر';
-  byId.studioSize.value = '768x768';
-  bridgeCalls.length = 0;
-  byId.studioGen.click();
-  await sleep(80);
-  const v24Gen = bridgeCalls.find((c) => c[0] === 'img_generate');
-  ok('دکمهٔ ساختن تصویر، img_generate با منبع openai می‌فرستد', !!v24Gen && v24Gen[1].source.kind === 'openai' && v24Gen[1].source.key === 'sk-test' && v24Gen[1].req.prompt.includes('گربه') && v24Gen[1].req.width === 768);
-  const v24ResImgs = byId.studioResult.querySelectorAll('img');
-  ok('تصویر نتیجه با data-URL render می‌شود', v24ResImgs.length === 1 && String(v24ResImgs[0].src).startsWith('data:image/png;base64,'));
-  ok('زیرنویس نتیجه، منبع را نام می‌برد', String(byId.studioResult.textContent).includes('OpenAI'));
-  const v24GItems = byId.galleryGrid.querySelectorAll('.g-item');
-  ok('گالری عکس‌های ذخیره‌شده را نشان می‌دهد (seed + تازه)', v24GItems.length >= 2);
-  await sleep(100); // تامنیل‌های lazy
-  ok('تامنیل گالری از img_bytes بارگذاری می‌شود', String(v24GItems[0].querySelector('img').src).startsWith('data:image/png;base64,'));
-
-  // — حالت عکس در چت —
-  byId.imgChip.click();
-  ok('چیپ عکس، حالت imgMode را روشن می‌کند', T.st.imgMode === true && byId.imgChip.classList.contains('active'));
-  ok('جای‌نگه‌دار جعبهٔ نوشتن در حالت عکس عوض می‌شود', String(byId.input.placeholder).includes('عکس'));
-  byId.input.value = 'یک خرس قطبی در برف، سبک آبرنگ';
+  // real md.js: tables + task lists + nested lists in answers
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'md.js'), 'utf8'), sandbox, { filename: 'md.js' });
+  byId.input.value = 'مقایسهٔ مدل‌ها';
   bridgeCalls.length = 0;
   byId.btnSend.click();
-  await sleep(100);
-  const v24ChatGen = bridgeCalls.find((c) => c[0] === 'img_generate');
-  ok('ارسال در حالت عکس مستقیم img_generate می‌فرستد (بدون chat_send)', !!v24ChatGen && !bridgeCalls.some((c) => c[0] === 'chat_send') && v24ChatGen[1].req.prompt.includes('خرس قطبی'));
-  await sleep(80);
-  const v24ChatImgs = byId.messages.querySelectorAll('.msg-img');
-  ok('حباب عکس در چت render شد و با img_bytes پر می‌شود', v24ChatImgs.length >= 1 && [...v24ChatImgs].some((i) => String(i.src).startsWith('data:image/png;base64,iVBOR')));
-  const v24LastChat = T.st.chats.find((c) => (c.messages || []).some((m) => m.role === 'user' && String(m.text).includes('خرس قطبی')));
-  const v24AiMsg = v24LastChat.messages.find((m) => m.role === 'assistant' && m.images);
-  ok('پیام ذخیره‌شده فقط ارجاع گالری دارد (نه base64 کامل — فایل چت کوچک می‌ماند)', !!v24AiMsg && !!v24AiMsg.images[0].gid && !v24AiMsg.images[0].data);
-  ok('عکس در گالری ماندگار ذخیره شد', v24Gallery.some((e) => e.prompt.includes('خرس قطبی')));
-  byId.imgChip.click();
-  ok('بازکلیک چیپ، حالت عکس را خاموش می‌کند', T.st.imgMode === false && !byId.imgChip.classList.contains('active'));
+  await sleep(60);
+  emit('atria:done', { new_messages: null, final_text: 'مقایسه:\n| مدل | حجم |\n|---|---|\n| A | ۱ |\n| B | ۲ |\n\n## جمع‌بندی\n\n- [x] انجام شد\n- [ ] در انتظار\n  - زیرمورد', session_id: '', input_tokens: 10, output_tokens: 30 });
+  await sleep(40);
+  const v28Bubbles = byId.messages.querySelectorAll('.msg.ai');
+  const v28Last = v28Bubbles[v28Bubbles.length - 1];
+  ok('v0.28.0: جدول مارک‌داون در پاسخ render می‌شود (table.md-table)', !!v28Last && !!v28Last.querySelector('table.md-table'));
+  ok('v0.28.0: آیتم‌های task list با چک‌باکس render می‌شوند', !!v28Last && !!v28Last.querySelector('.task.done') && !!v28Last.querySelector('.task.open'));
+  ok('v0.28.0: فهرست تودرتو (سطح دوم) render می‌شود', !!v28Last && !!v28Last.querySelector('ul li ul li'));
+  ok('v0.28.0: حباب AI دکمهٔ کپی پاسخ دارد', !!v28Last && [...v28Last.querySelectorAll('.msg-act')].some((b) => b.textContent === '📋'));
+
+  // persona v2: stock users upgraded, custom prompts untouched
+  T.st.settings.system = T.PERSONA_LEGACY;
+  localStorage.removeItem('atria.persona.v2');
+  T.migratePersona();
+  ok('v0.28.0: کاربر با پرامپت پیش‌فرضِ قدیمی به Persona v2 مهاجرت می‌کند', T.st.settings.system === T.PERSONA && String(T.st.settings.system).includes('قوانین پاسخ'));
+  const v28Custom = 'پرامپت شخصی کاربر — دست نزن';
+  T.st.settings.system = v28Custom;
+  localStorage.removeItem('atria.persona.v2');
+  T.migratePersona();
+  ok('v0.28.0: پرامپت شخصی کاربر به دست نمی‌رسد', T.st.settings.system === v28Custom);
+  localStorage.setItem('atria.persona.v2', '1');
+  T.st.settings.system = T.PERSONA;
 
   // ============ v0.26.0: IPC contract — JS invoke arg names must match Rust ============
   // (bug class this guards: JS sent snake_case `job_id` while Tauri v2 requires
@@ -1605,8 +1385,8 @@ console.log('\n=== 22) v0.21.0 — حالت کدکس (بخش برنامه‌نو
       ? 'IPC contract: arg-name mismatches — ' + bad.join(' | ')
       : 'IPC contract: all JS invoke arg names match the Rust commands (camelCase)',
       bad.length === 0);
-    ok('IPC contract: Rust command signatures parsed (sanity: models_start has jobId)',
-      rustCmdArgs.has('models_start') && rustCmdArgs.get('models_start').has('jobId'));
+    ok('IPC contract: Rust command signatures parsed (sanity: schedule_ack has ranAt)',
+      rustCmdArgs.has('schedule_ack') && rustCmdArgs.get('schedule_ack').has('ranAt'));
   }
 }
 

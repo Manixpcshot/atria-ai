@@ -40,12 +40,28 @@ const CONN_TEMPLATES = {
 
 /* ---------------- state ---------------- */
 
-// شخصیت پیش‌فرض: هویت «آتریا» + رفتارِ یک مدل واقعی (بدون سلام‌های تکراری و بدون بی‌هویتی)
-const PERSONA = [
+// v0.28.0: default persona — identity + answer-quality rules.
+// PERSONA_LEGACY is the v0.24–v0.27 default, kept ONLY to detect users still
+// on the old stock prompt (custom prompts are never touched).
+const PERSONA_LEGACY = [
   'من «آتریا» هستم — دستیار هوشمند آتریا (Atria)، ساخته‌شده روی مدل Atria-Dawn.',
   'اگر نام یا هویتم را پرسیدند، دقیقاً همین را بگو: «آتریا»؛ نگو که بی‌نام یا صرفاً یک دستیار معمولی‌ام، و نام مدل‌های دیگر (مثل ChatGPT یا Claude یا DeepSeek) را برای خودم قبول نکن.',
   'مثل مدل‌های واقعی رفتار کن: جواب را مستقیم و طبیعی بده. لازم نیست در هر پیام سلام و احوالپرسی یا تعارف تکراری کنی — فقط اگر کاربر در آغاز گفتگو سلام کرد، کوتاه جواب سلام بده و برو سر اصل مطلب.',
   'خلاصه، دقیق و کاربردی باش؛ به‌جای عذرخواهی‌های مکرر راه‌حل بده و چیزی را که نمی‌دانی ادعا نکن.',
+].join('\n');
+const PERSONA = [
+  'من «آتریا» هستم — دستیار هوشمند آتریا (Atria)، ساخته‌شده روی مدل Atria-Dawn.',
+  'اگر نام یا هویتم را پرسیدند، دقیقاً همین را بگو: «آتریا»؛ نگو که بی‌نام یا صرفاً یک دستیار معمولی‌ام، و نام مدل‌های دیگر (مثل ChatGPT یا Claude یا DeepSeek) را برای خودم قبول نکن.',
+  '',
+  'قوانین پاسخ (مهم — همیشه رعایت کن):',
+  '1. زبان: همیشه به فارسی پاسخ بده مگر کاربر از زبان دیگری خواسته باشد؛ نام‌ها، کدها و شناسه‌ها انگلیسی بمانند.',
+  '2. مستقیم: اول جواب، بعد توضیح. سلام‌وعلیک‌هایی تکراری، تعارف و «حتماً!»های پوچ نباشد؛ فقط اگر کاربر در آغاز گفتگو سلام کرد، یک‌خطی جواب بده و برو سر اصل مطلب.',
+  '3. ساختار: برای پاسخ‌های بلند از Markdown استفاده کن — عنوان کوچک (##)، فهرست شماره‌دار برای مراحل، جدول برای مقایسه یا داده‌های ریز، و بلوک کد با زبان مشخص برای هر کد.',
+  '4. کد: کد کامل و قابل‌اجرا بده (نه تکهٔ نصفه)؛ اگر مثال کامل لازم است، یک نمونهٔ کوچک ولی تمام‌قد بده و بعد توضیح بده.',
+  '5. اعداد و تاریخ‌ها: دقیق بده و اگر مطمئن نیستی بگو «تقریباً» یا بگو که نیاز به بررسی زنده دارد.',
+  '6. کارهای چندمرحله‌ای: اول یک برنامهٔ کوتاه (۳–۵ گام) بده، بعد اجرا کن؛ در پایان نتیجه را در ۲–۳ خط جمع‌بندی کن.',
+  '7. صداقت: چیزی را که نمی‌دانی یا نمی‌توانی verify کنی ادعا نکن؛ اگر ابزار لازم داری بگو و استفاده کن، به‌جای حدس زدن.',
+  '8. خلاصه: مفید > بلند. اگر ۳ خط کافی است، ۱۰ خط ننویس.',
 ].join('\n');
 // Codex mode — the programming section (ChatGPT-Codex style). Appended to the
 // system prompt only while the user has the «کدکس» toggle on.
@@ -120,7 +136,6 @@ const st = {
   activeConnId: '',
   pendingImgs: [],
   pendingFiles: [],
-  imgMode: false, // v0.24.0: composer image mode (prompt → image, no LLM)
 };
 let dirtyChats = new Set();
 let goneChats = new Set();
@@ -616,14 +631,16 @@ async function migrateConns() {
   await saveConns();
 }
 
-// یک‌بار: اگر system خالی است، شخصیت آتریا را بگذار (بعداً پاک‌کردنِ عمدیِ کاربر می‌ماند)
+// v0.28.0: upgrade users still on the old stock persona (or with an empty
+// system prompt) to the v2 persona; custom prompts are left untouched.
 function migratePersona() {
-  if (localStorage.getItem(LS_PERSONA)) return;
-  if (!st.settings.system || !st.settings.system.trim()) {
+  if (localStorage.getItem('atria.persona.v2')) return;
+  const cur = st.settings.system || '';
+  if (!cur.trim() || cur.trim() === PERSONA_LEGACY.trim()) {
     st.settings.system = PERSONA;
     saveSettings();
   }
-  localStorage.setItem(LS_PERSONA, '1');
+  localStorage.setItem('atria.persona.v2', '1');
 }
 
 function activeConn() {
@@ -1171,24 +1188,9 @@ function cacheEls() {
     connPresets: $('#connPresets'), mcpHub: $('#mcpHub'), mcpEnv: $('#mcpEnv'),
     autoMemVal: $('#autoMemVal'), speechOutVal: $('#speechOutVal'),
     projectRepo: $('#projectRepo'), projectRepoCheck: $('#projectRepoCheck'), projectRepoStatus: $('#projectRepoStatus'),
-    // v0.24.0: image chip + model library + image studio
-    imgChip: $('#imgChip'),
-    btnModels: $('#btnModels'), modelsModal: $('#modelsModal'), modelsX: $('#modelsX'),
-    modelsFolder: $('#modelsFolder'), modelsFolderPick: $('#modelsFolderPick'), modelsFree: $('#modelsFree'),
-    hfToken: $('#hfToken'), hfTokenSave: $('#hfTokenSave'),
-    hfProxy: $('#hfProxy'), hfProxySave: $('#hfProxySave'), hfConnTest: $('#hfConnTest'), hfConnResult: $('#hfConnResult'),
-    modelsSearch: $('#modelsSearch'), modelsTabs: $('#modelsTabs'), modelsSearchBtn: $('#modelsSearchBtn'),
-    modelsResults: $('#modelsResults'), modelsQueue: $('#modelsQueue'),
-    modelsVersion: $('#modelsVersion'), modelsActive: $('#modelsActive'),
-    btnStudio: $('#btnStudio'), studioModal: $('#studioModal'), studioX: $('#studioX'),
-    studioSources: $('#studioSources'), studioCfg: $('#studioCfg'),
-    studioPrompt: $('#studioPrompt'), studioNegative: $('#studioNegative'),
-    studioSize: $('#studioSize'), studioN: $('#studioN'), studioSteps: $('#studioSteps'),
-    studioGen: $('#studioGen'), studioResult: $('#studioResult'),
-    galleryGrid: $('#galleryGrid'), galleryReveal: $('#galleryReveal'),
-    // v0.25.0: local LLM + configurable image output
-    llamaBox: $('#llamaBox'), llamaState: $('#llamaState'), llamaControls: $('#llamaControls'),
-    imgOutPath: $('#imgOutPath'), imgOutPick: $('#imgOutPick'),
+    // v0.28.0: network settings (proxy for the auto-updater)
+    netProxy: $('#netProxy'), netProxySave: $('#netProxySave'),
+    netConnTest: $('#netConnTest'), netConnResult: $('#netConnResult'),
   };
 }
 
@@ -1998,27 +2000,20 @@ function bubbleEl(role, text, flow, images, files) {
   const md = document.createElement('div');
   md.className = 'md';
   b.appendChild(md);
+  // only inline base64 images (attachments) — v0.28.0 removed the gallery,
+  // so gallery-referenced entries from very old chats are skipped cleanly
   if (images && images.length) {
     const tray = document.createElement('div');
     tray.className = 'msg-imgs';
     for (const im of images) {
+      if (!im.data) continue;
       const el = document.createElement('img');
       el.className = 'msg-img';
       el.alt = im.name || '';
-      if (im.gid) {
-        // v0.24.0: gallery-referenced image — keep chat files small, fetch bytes lazily
-        el.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
-        if (window.__atria && window.__atria.invoke) {
-          window.__atria.invoke('img_bytes', { id: im.gid }).then((b64) => {
-            el.src = 'data:' + (im.media || 'image/png') + ';base64,' + b64;
-          }).catch(() => {});
-        }
-      } else {
-        el.src = 'data:' + im.media + ';base64,' + im.data;
-      }
+      el.src = 'data:' + im.media + ';base64,' + im.data;
       tray.appendChild(el);
     }
-    b.insertBefore(tray, md);
+    if (tray.children.length) b.insertBefore(tray, md);
   }
   if (files && files.length) {
     const ftray = document.createElement('div');
@@ -2045,6 +2040,18 @@ function bubbleActionsEl(text) {
   const box = document.createElement('span');
   box.className = 'msg-actions';
   const t = String(text || '');
+  // v0.28.0: one-click copy of the raw answer (keeps code/markdown intact)
+  if (t.trim().length > 1) {
+    const cp = document.createElement('button');
+    cp.type = 'button'; cp.className = 'msg-act'; cp.title = 'کپی پاسخ (متن خام، با کدها)';
+    cp.textContent = '📋';
+    cp.onclick = () => {
+      const done = () => { cp.textContent = '✓'; cp.classList.add('ok'); setTimeout(() => { cp.textContent = '📋'; cp.classList.remove('ok'); }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done).catch(done);
+      else done();
+    };
+    box.appendChild(cp);
+  }
   if (st.settings.speech_out !== false && t.trim().length > 1) {
     const sp = document.createElement('button');
     sp.type = 'button'; sp.className = 'msg-act'; sp.title = 'خواندن پاسخ با صدا';
@@ -2284,12 +2291,6 @@ function send() {
   if (st.sending) return toast('تولید فعلی هنوز تمام نشده — ⏹ بزن یا صبر کن', 'warn');
   const chat = currentChat();
   if (!chat) { newChat(true); return send(); }
-
-  // v0.24.0: image mode — the prompt goes to the image source, not the LLM
-  if (st.imgMode && text) {
-    clearAttach();
-    return v24SendImageTurn(text);
-  }
 
   const conn = activeConn();
   if (!conn) {
@@ -3646,14 +3647,6 @@ async function boot() {
         closeModal(els.settingsModal);
         return;
       }
-      if (els.modelsModal && !els.modelsModal.classList.contains('hidden')) {
-        closeModal(els.modelsModal);
-        return;
-      }
-      if (els.studioModal && !els.studioModal.classList.contains('hidden')) {
-        closeModal(els.studioModal);
-        return;
-      }
       closeModal(els.cmdk);
       closeModal(els.memoryModal);
     }
@@ -4564,921 +4557,30 @@ function v24El(tag, cls, text) {
   return el;
 }
 
-/* ---------------- image sources ---------------- */
-
-const V24_SOURCES = [
-  { kind: 'hf', name: '🤗 Hugging Face', sub: 'Inference API — توکن HF از بخش مدل‌ها', fields: [
-    { k: 'model', label: 'مدل', ph: 'stabilityai/stable-diffusion-xl-base-1.0', def: 'stabilityai/stable-diffusion-xl-base-1.0' },
-    { k: 'base_url', label: 'Base URL (پیش‌فرض: router)', ph: 'https://router.huggingface.co' }
-  ]},
-  { kind: 'openai', name: '⚡ OpenAI', sub: 'dall-e-3 / gpt-image-1 — یا endpoint سازگار', fields: [
-    { k: 'key', label: 'کلید API', ph: 'sk-…', secret: true },
-    { k: 'model', label: 'مدل', ph: 'dall-e-3', def: 'dall-e-3' },
-    { k: 'base_url', label: 'Base URL (پیش‌فرض: api.openai.com/v1)', ph: 'https://api.openai.com/v1' }
-  ]},
-  { kind: 'google', name: '🔷 Google (Imagen)', sub: 'Gemini API — gemini-2.5-flash-image', fields: [
-    { k: 'key', label: 'کلید Google API', ph: 'AIza…', secret: true },
-    { k: 'model', label: 'مدل', ph: 'gemini-2.5-flash-image', def: 'gemini-2.5-flash-image' }
-  ]},
-  { kind: 'stability', name: '🌀 Stability AI', sub: 'stable-image — کلید api.stability.ai', fields: [
-    { k: 'key', label: 'کلید API', ph: 'sk-…', secret: true },
-    { k: 'model', label: 'مدل (پیش‌فرض: stable-image)', ph: 'stable-image' }
-  ]},
-  { kind: 'a1111', name: '🖥 A1111 (محلی)', sub: 'Stable Diffusion WebUI — localhost:7860', fields: [
-    { k: 'url', label: 'آدرس سرور', ph: 'http://127.0.0.1:7860', def: 'http://127.0.0.1:7860' }
-  ]},
-  { kind: 'comfy', name: '🧩 ComfyUI (محلی)', sub: 'localhost:8188 — نام checkpoint را بدهید', fields: [
-    { k: 'url', label: 'آدرس سرور', ph: 'http://127.0.0.1:8188', def: 'http://127.0.0.1:8188' },
-    { k: 'checkpoint', label: 'نام checkpoint', ph: 'sd_xl_base_1.0.safetensors' }
-  ]},
-];
-const V24_SRC_NAME = {};
-V24_SOURCES.forEach((s) => { V24_SRC_NAME[s.kind] = s.name; });
-
-function v24LoadStudio() {
-  try {
-    const s = JSON.parse(localStorage.getItem(LS_STUDIO) || 'null');
-    if (s && s.kind && V24_SRC_NAME[s.kind]) return s;
-  } catch {}
-  return { kind: 'hf', values: {}, negative: '', size: '1024x1024', n: 1, steps: 25 };
-}
-function v24SaveStudio(s) {
-  try { localStorage.setItem(LS_STUDIO, JSON.stringify(s)); } catch {}
-}
-let v24studio = v24LoadStudio();
-
-function v24BuildSource() {
-  const v = v24studio.values || {};
-  const out = { kind: v24studio.kind };
-  for (const [k, val] of Object.entries(v)) out[k] = val;
-  if (v24studio.kind === 'hf') {
-    // HF token comes from the model-library secure store (single source of truth)
-    out.token = v24hfToken || '';
-  }
-  return out;
-}
-let v24hfToken = '';
-
-/* ---------------- model library ---------------- */
-
-let v24models = { folder: '', free_space: 0, active: null, jobs: [] };
-let v24busy = false;
-let v24Pipe = ''; // v0.24.2: active type tab ('' | image-generation | text-generation)
-
-async function v24RefreshModels() {
-  try {
-    v24models = await v24Atr('models_state');
-  } catch (e) { return; }
-  v24RenderModelsFolder();
-  v24RenderQueue();
-  v24RenderActive();
-}
-function v24RenderModelsFolder() {
-  if (!els.modelsFolder) return;
-  els.modelsFolder.textContent = v24models.folder || '…';
-  const free = Number(v24models.free_space) || 0;
-  els.modelsFree.textContent = free > 0 ? 'فضای خالی در دسترس: ' + v24Bytes(free) : '';
-  els.modelsFree.classList.toggle('warn', free > 0 && free < 2 * 1073741824);
-}
-
-const V24_QSTATE_FA = { pending: 'در صف', downloading: 'در حال دانلود', paused: 'معلق', done: 'تمام شد', error: 'خطا' };
-
-function v24JobState(job) {
-  const states = job.files.map((f) => f.state);
-  if (states.every((s) => s === 'done')) return 'done';
-  if (v24models.active === job.id) return states.some((s) => s === 'downloading') ? 'downloading' : 'pending';
-  if (states.some((s) => s === 'error')) return 'error';
-  if (states.some((s) => s === 'paused')) return 'paused';
-  return 'pending';
-}
-function v24JobProgress(job) {
-  const total = job.files.reduce((a, f) => a + (f.size || 0), 0);
-  const done = job.files.reduce((a, f) => a + (f.state === 'done' ? (f.size || 0) : (f.downloaded || 0)), 0);
-  return total > 0 ? done / total : 0;
-}
-
-function v24RenderQueue() {
-  if (!els.modelsQueue) return;
-  els.modelsQueue.textContent = '';
-  const jobs = (v24models.jobs || []).slice().reverse();
-  if (!jobs.length) {
-    els.modelsQueue.appendChild(v24El('div', 'models-empty', 'صف خالی است — از سمت راست مدل پیدا کنید و به صف اضافه کنید.'));
-    return;
-  }
-  for (const job of jobs) els.modelsQueue.appendChild(v24QueueRow(job));
-  if (!v24models.active) {
-    els.modelsQueue.appendChild(v24El('div', 'q-hint', 'دانلودها یکی‌در‌میان انجام می‌شوند — روی «⬇ دانلود» کارت مدل یا «▶ شروع» صف بزنید.'));
-  }
-}
-
-// v0.27.0: download manager — big live card for the active job with
-// real-time speed + ETA + the source actually serving the bytes.
-const v24speed = {}; // job.id -> { b, ts, v, src, file }
-
-function v24SpeedOf(jobId, ev) {
-  if (!ev || ev.state !== 'downloading') return;
-  const now = Date.now();
-  let last = v24speed[jobId];
-  const b = ev.downloaded || 0;
-  if (!last || (ev.file && last.file !== ev.file)) {
-    last = { b, ts: now, v: 0, src: ev.source || '', file: ev.file || '' };
-  } else if (b > last.b && now > last.ts) {
-    last.v = (b - last.b) / ((now - last.ts) / 1000);
-    if (last.v > 500 * 1048576) last.v = 500 * 1048576; // clamp absurd samples
-  }
-  if (ev.source) last.src = ev.source;
-  if (ev.file) last.file = ev.file;
-  last.b = b;
-  last.ts = now;
-  v24speed[jobId] = last;
-}
-function v24Dur(s) {
-  if (!isFinite(s) || s <= 0) return '—';
-  if (s < 60) return Math.ceil(s) + ' ثانیه';
-  if (s < 3600) return Math.ceil(s / 60) + ' دقیقه';
-  return Math.ceil(s / 3600) + ' ساعت';
-}
-function v24RenderActive() {
-  if (!els.modelsActive) return;
-  const box = els.modelsActive;
-  let job = (v24models.jobs || []).find((j) => j.id === v24models.active);
-  // a paused job keeps its card (the user is still looking at it)
-  if (!job) job = (v24models.jobs || []).find((j) => v24JobState(j) === 'paused');
-  box.textContent = '';
-  if (!job) {
-    box.appendChild(v24El('div', 'mp-active-empty', 'دانلودی فعال نیست — از ستون جست‌وجو «⬇ دانلود» بزنید.'));
-    return;
-  }
-  const state = v24JobState(job);
-  v24ActivePaint(box, job, state);
-}
-function v24ActivePaint(box, job, state) {
-  const total = job.files.reduce((a, f) => a + (f.size || 0), 0);
-  const doneB = job.files.reduce((a, f) => a + (f.state === 'done' ? (f.size || 0) : (f.downloaded || 0)), 0);
-  const pct = total > 0 ? Math.round((doneB / total) * 100) : 0;
-  const cur = job.files.find((f) => f.state === 'downloading') || job.files.find((f) => f.state !== 'done') || {};
-  const sp = v24speed[job.id];
-  const speed = sp && sp.v > 0 ? sp.v : 0;
-  const eta = speed > 0 && total > doneB ? (total - doneB) / speed : 0;
-  const card = v24El('div', 'mp-active ' + state);
-  const top = v24El('div', 'mp-active-top');
-  const repo = v24El('span', 'mp-active-repo', job.repo);
-  repo.dir = 'ltr';
-  top.appendChild(repo);
-  const badge = v24El('span', 'mp-source-badge ' + state,
-    state === 'downloading' ? ('سرور: ' + (sp && sp.src ? sp.src : '…'))
-      : state === 'paused' ? '⏸ متوقف' : 'در صف');
-  top.appendChild(badge);
-  card.appendChild(top);
-  const bar = v24El('div', 'mp-active-bar');
-  const fill = v24El('div', 'mp-active-fill');
-  fill.style.width = pct + '%';
-  bar.appendChild(fill);
-  card.appendChild(bar);
-  const stats = v24El('div', 'mp-active-stats');
-  stats.appendChild(v24El('span', 'mp-stat', v24Bytes(doneB) + ' از ' + v24Bytes(total)));
-  stats.appendChild(v24El('span', 'mp-stat mp-stat-speed', state === 'downloading' ? (speed > 0 ? (speed / 1048576).toFixed(1) + ' MB/s' : 'در حال اتصال/اندازه‌گیری…') : '—'));
-  stats.appendChild(v24El('span', 'mp-stat mp-stat-eta', state === 'downloading' && speed > 0 ? 'باقی: ' + v24Dur(eta) : '—'));
-  stats.appendChild(v24El('span', 'mp-stat', job.files.filter((f) => f.state === 'done').length + '/' + job.files.length + ' فایل'));
-  card.appendChild(stats);
-  if (cur.path) card.appendChild(v24El('div', 'mp-active-file', 'فایل فعلی: ' + cur.path));
-  const acts = v24El('div', 'mp-active-acts');
-  if (state !== 'done') {
-    const pause = v24El('button', 'btn primary tiny', state === 'paused' ? '▶ ادامه' : '⏸ توقف');
-    pause.onclick = () => (state === 'paused' ? v24StartJob(job.id) : v24PauseJob(job.id));
-    acts.appendChild(pause);
-    const stop = v24El('button', 'btn tiny', '⏹ لغو فایل');
-    stop.onclick = () => v24StopJob(job.id);
-    acts.appendChild(stop);
-    const rm = v24El('button', 'btn tiny', '🗑 حذف از صف');
-    rm.onclick = () => { if (!window.confirm || window.confirm('این مدل از صف حذف شود؟ (فایل‌های دانلودشده می‌مانند)')) v24RemoveJob(job.id); };
-    acts.appendChild(rm);
-  }
-  card.appendChild(acts);
-  box.appendChild(card);
-}
-function v24ActiveUpdate(ev, job) {
-  // in-place fast path (buttons must survive high-frequency progress events)
-  const ab = els.modelsActive && els.modelsActive.querySelector('.mp-active');
-  if (!ab) { v24RenderActive(); return; }
-  const pct = Math.round(v24JobProgress(job) * 100);
-  const pctEl = ab.querySelector('.mp-active-bar');
-  if (pctEl) { const f = pctEl.querySelector('.mp-active-fill'); if (f) f.style.width = pct + '%'; }
-  const total = job.files.reduce((a, f) => a + (f.size || 0), 0);
-  const doneB = job.files.reduce((a, f) => a + (f.state === 'done' ? (f.size || 0) : (f.downloaded || 0)), 0);
-  const st = ab.querySelectorAll('.mp-stat');
-  if (st[0]) st[0].textContent = v24Bytes(doneB) + ' از ' + v24Bytes(total);
-  const sp = v24speed[job.id];
-  const speed = sp && sp.v > 0 ? sp.v : 0;
-  if (st[1]) st[1].textContent = speed > 0 ? (speed / 1048576).toFixed(1) + ' MB/s' : 'در حال اتصال/اندازه‌گیری…';
-  if (st[2]) st[2].textContent = speed > 0 && total > doneB ? 'باقی: ' + v24Dur((total - doneB) / speed) : '—';
-  if (st[3]) st[3].textContent = job.files.filter((f) => f.state === 'done').length + '/' + job.files.length + ' فایل';
-  const badge = ab.querySelector('.mp-source-badge');
-  if (badge && sp && sp.src) { badge.textContent = 'سرور: ' + sp.src; }
-  if (ev.file) {
-    let fl = ab.querySelector('.mp-active-file');
-    if (!fl) { fl = v24El('div', 'mp-active-file'); ab.insertBefore(fl, ab.querySelector('.mp-active-acts') || null); }
-    fl.textContent = 'فایل فعلی: ' + ev.file;
-  }
-}
-
-function v24QueueRow(job) {
-  const state = v24JobState(job);
-  const row = v24El('div', 'q-row ' + state);
-  row.dataset.job = job.id;
-
-  const head = v24El('div', 'q-row-head');
-  head.appendChild(v24El('span', 'q-row-id', job.repo));
-  head.appendChild(v24El('span', 'q-state ' + state, V24_QSTATE_FA[state] || state));
-  row.appendChild(head);
-
-  const prog = v24El('div', 'q-progress');
-  const bar = v24El('div', 'q-bar');
-  bar.style.width = Math.round(v24JobProgress(job) * 100) + '%';
-  prog.appendChild(bar);
-  row.appendChild(prog);
-
-  const total = job.files.reduce((a, f) => a + (f.size || 0), 0);
-  const doneB = job.files.reduce((a, f) => a + (f.state === 'done' ? (f.size || 0) : (f.downloaded || 0)), 0);
-  const doneF = job.files.filter((f) => f.state === 'done').length;
-  const meta = v24El('div', 'q-row-meta');
-  // v0.26.3: make the "waiting for first bytes" state explicit — a 0% bar
-  // with no explanation read as "dead". The backend watchdog fails this with
-  // a visible error within ~30s if no data ever arrives.
-  const connecting = v24models.active === job.id && doneB === 0;
-  meta.appendChild(v24El('span', '', connecting
-    ? '⏳ در حال اتصال به سرور… · کل حجم: ' + v24Bytes(total) + ' — اگر داده نیامد، حداکثر تا ۳۰ ثانیه دیگر خطا می‌دهد'
-    : v24Bytes(doneB) + ' از ' + v24Bytes(total) + ' · ' + doneF + '/' + job.files.length + ' فایل'));
-  row.appendChild(meta);
-
-  const files = v24El('div', 'q-files');
-  for (const f of job.files.slice(0, 12)) {
-    const fr = v24El('div', 'q-file ' + f.state);
-    fr.dataset.fpath = f.path;
-    fr.appendChild(v24El('span', 'q-dot'));
-    fr.appendChild(v24El('span', 'q-file-name', f.path));
-    fr.appendChild(v24El('span', '', v24Bytes(f.size || f.downloaded || 0)));
-    if (f.error) fr.title = f.error; // hover tooltip with the exact error
-    files.appendChild(fr);
-  }
-  row.appendChild(files);
-
-  // v0.24.2: show the error inside the row — a red "خطا" badge with no
-  // explanation made the download look "broken" (e.g. gated models need a token)
-  const firstErr = (job.files.find((f) => f.error) || {}).error || job.error;
-  if (firstErr) {
-    const err = v24El('div', 'q-error', '⚠ ' + firstErr);
-    if (/توکن|token|401|gated|خصوصی|لایسنس/i.test(firstErr)) {
-      const tk = v24El('button', 'btn tiny q-error-token', '🔑 ذخیرهٔ توکن HF');
-      tk.onclick = () => { if (els.hfToken) { try { els.hfToken.scrollIntoView({ block: 'center' }); } catch {} els.hfToken.focus(); } };
-      err.appendChild(tk);
-    }
-    // v0.26.3: one-click retry after an error (resumes from the .part file)
-    const ry = v24El('button', 'btn tiny q-retry', '🔄 تلاش دوباره');
-    ry.onclick = () => v24StartJob(job.id);
-    err.appendChild(ry);
-    row.appendChild(err);
-  }
-
-  const act = v24El('div', 'q-row-actions');
-  if (state !== 'done') {
-    const start = v24El('button', 'btn primary tiny', v24models.active === job.id ? 'در حال اجرا…' : (state === 'paused' ? '▶ ادامه' : '▶ شروع'));
-    start.disabled = v24models.active === job.id;
-    start.onclick = () => v24StartJob(job.id);
-    act.appendChild(start);
-    if (v24models.active === job.id) {
-      const pause = v24El('button', 'btn tiny', '⏸ توقف');
-      pause.onclick = () => v24PauseJob(job.id);
-      act.appendChild(pause);
-      const stop = v24El('button', 'btn tiny', '⏹ لغو فایل فعلی');
-      stop.onclick = () => v24StopJob(job.id);
-      act.appendChild(stop);
-    }
-  }
-  const folder = v24El('button', 'btn tiny', '📂 پوشه');
-  folder.onclick = () => v24Atr('reveal_path', { path: job.folder }).catch((e) => toast(v24Err(e), 'warn'));
-  act.appendChild(folder);
-  // v0.25.0: a finished GGUF can be run locally (llama.cpp) and wired into chat
-  const ggufs = (job.files || []).filter((f) => /\.gguf$/i.test(f.path) && f.state === 'done');
-  if (ggufs.length) {
-    const run = v24El('button', 'btn tiny llama-run', '▶ اجرای محلی');
-    run.title = 'اجرای این مدل با llama.cpp روی سیستم شما + اتصال خودکار به چت';
-    run.onclick = () => v25RunLocal(job);
-    act.appendChild(run);
-  }
-  const rm = v24El('button', 'btn tiny', '🗑 حذف از صف');
-  rm.onclick = () => {
-    if (!window.confirm || window.confirm('این مدل از صف حذف شود؟ (فایل‌های دانلودشده می‌مانند)')) v24RemoveJob(job.id);
-  };
-  act.appendChild(rm);
-  row.appendChild(act);
-  return row;
-}
-
-function v24ApplyProgress(ev) {
-  if (!ev || !ev.job_id) return;
-  const job = (v24models.jobs || []).find((j) => j.id === ev.job_id);
-  if (!job) return;
-  if (ev.file) {
-    const f = job.files.find((x) => x.path === ev.file);
-    if (f) {
-      if (ev.state === 'downloading') { f.state = 'downloading'; f.downloaded = ev.downloaded || f.downloaded || 0; }
-      if (ev.state === 'done') { f.state = 'done'; f.downloaded = ev.total || f.size; }
-      if (ev.state === 'paused') { f.state = 'paused'; f.downloaded = ev.downloaded || 0; }
-      if (ev.state === 'error' || ev.state === 'stopped') { f.downloaded = ev.downloaded || 0; if (ev.error) f.error = ev.error; }
-    }
-  }
-  if (ev.state === 'done' || ev.state === 'paused' || ev.state === 'error' || ev.state === 'stopped') {
-    delete v24speed[ev.job_id];
-    v24RenderQueue();
-    v24RenderActive();
-    return;
-  }
-  // v0.27.0: speed/ETA telemetry + which source is serving the bytes
-  v24SpeedOf(ev.job_id, ev);
-  // downloading: update the existing row in place (cheap)
-  const row = els.modelsQueue && els.modelsQueue.querySelector('.q-row[data-job="' + ev.job_id + '"]');
-  if (row) {
-    const bar = row.querySelector('.q-bar');
-    if (bar) bar.style.width = Math.round(v24JobProgress(job) * 100) + '%';
-    const meta = row.querySelector('.q-row-meta span');
-    if (meta) {
-      const total = job.files.reduce((a, f) => a + (f.size || 0), 0);
-      const doneB = job.files.reduce((a, f) => a + (f.state === 'done' ? (f.size || 0) : (f.downloaded || 0)), 0);
-      meta.textContent = v24Bytes(doneB) + ' از ' + v24Bytes(total);
-    }
-  } else {
-    v24RenderQueue();
-  }
-  v24ActiveUpdate(ev, job);
-}
-
-async function v24StartJob(id) {
-  if (v24busy) return;
-  v24busy = true;
-  try {
-    await v24Atr('models_start', { jobId: id });
-    await v24RefreshModels();
-  } catch (e) { toast(v24Err(e), 'err'); }
-  v24busy = false;
-}
-async function v24PauseJob(id) {
-  try { await v24Atr('models_pause', { jobId: id }); await v24RefreshModels(); }
-  catch (e) { toast(v24Err(e), 'warn'); }
-}
-async function v24StopJob(id) {
-  try { await v24Atr('models_stop', { jobId: id }); await v24RefreshModels(); }
-  catch (e) { toast(v24Err(e), 'warn'); }
-}
-async function v24RemoveJob(id) {
-  try { await v24Atr('models_remove', { jobId: id }); await v24RefreshModels(); }
-  catch (e) { toast(v24Err(e), 'err'); }
-}
-
-async function v24Search() {
-  const q = (els.modelsSearch.value || '').trim();
-  const pipe = v24Pipe || '';
-  if (els.modelsSearchBtn) els.modelsSearchBtn.disabled = true;
-  els.modelsResults.textContent = '';
-  els.modelsResults.appendChild(v24El('div', 'models-empty', 'در حال جست‌وجو در Hugging Face…'));
-  try {
-    const list = await v24Atr('models_search', { query: q, pipeline: pipe || null, limit: 20 });
-    els.modelsResults.textContent = '';
-    if (!list || !list.length) {
-      els.modelsResults.appendChild(v24El('div', 'models-empty', 'چیزی پیدا نشد — کلمهٔ دیگری امتحان کنید.'));
-      return;
-    }
-    for (const m of list) els.modelsResults.appendChild(v24ModelCard(m));
-  } catch (e) {
-    els.modelsResults.textContent = '';
-    els.modelsResults.appendChild(v24El('div', 'models-error', 'جست‌وجو ممکن نشد: ' + v24Err(e)));
-  }
-  if (els.modelsSearchBtn) els.modelsSearchBtn.disabled = false;
-}
-
-function v24ModelCard(m) {
-  const card = v24El('div', 'model-card');
-  const top = v24El('div', 'model-card-top');
-  top.appendChild(v24El('span', 'model-card-id', m.id));
-  if (m.pipeline_tag) top.appendChild(v24El('span', 'model-badge', m.pipeline_tag));
-  card.appendChild(top);
-  const meta = v24El('div', 'model-card-meta');
-  meta.textContent = '↓ ' + fmtN(m.downloads || 0) + ' دانلود · ♥ ' + fmtN(m.likes || 0);
-  card.appendChild(meta);
-  // v0.26.3: ONE button per card — «⬇ دانلود» adds to the queue AND starts.
-  // The old second button («افزودن به صف») left jobs pending with no clear
-  // next step; users experienced it as "nothing happens".
-  const acts = v24El('div', 'model-card-actions');
-  const dl = v24El('button', 'btn primary tiny model-card-add', '⬇ دانلود');
-  dl.onclick = () => v24AddModel(m.id, true, dl);
-  acts.appendChild(dl);
-  card.appendChild(acts);
-  return card;
-}
-
-async function v24AddModel(repo, autostart, btn, btn2) {
-  if (!repo || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) return toast('repo id نامعتبر است', 'warn');
-  // v0.26.2: immediate button feedback — the click must be visible even
-  // when the network is slow/blocked (previously the button sat "dead"
-  // while the HF file-list request hung for minutes).
-  const btns = [btn, btn2].filter(Boolean);
-  const prev = btn ? btn.textContent : '';
-  btns.forEach((b) => { b.disabled = true; });
-  if (btn) btn.textContent = '⏳ در حال افزودن…';
-  try {
-    const r = await v24Atr('models_add', { repo });
-    const job = r && r.job;
-    if (job) {
-      const total = (job.files || []).reduce((a, f) => a + (f.size || 0), 0);
-      const free = Number(v24models.free_space) || 0;
-      if (free > 0 && total > free) toast('هشدار: فضای خالی دیسک (' + v24Bytes(free) + ') از حجم مدل (' + v24Bytes(total) + ') کمتر است', 'warn');
-    }
-    await v24RefreshModels();
-    if (job && els.modelsQueue) {
-      // v0.26.2: bring the queue into view + flash the new row, so the user
-      // immediately sees that the click worked (before: it happened off-screen).
-      try { els.modelsQueue.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch {}
-      setTimeout(() => {
-        const row = els.modelsQueue && els.modelsQueue.querySelector('.q-row[data-job="' + job.id + '"]');
-        if (row) { row.classList.add('new'); setTimeout(() => row.classList.remove('new'), 2600); }
-      }, 180);
-    }
-    if (autostart) {
-      if (v24models.active) {
-        toast('به صف اضافه شد — یک دانلود دیگر در حال اجراست؛ بعداً «شروع» را بزنید', 'warn');
-      } else if (job) {
-        toast('دانلود شروع شد…', 'ok');
-        v24StartJob(job.id);
-      }
-    } else {
-      toast('به صف اضافه شد — «▶ شروع» را بزنید', 'ok');
-    }
-  } catch (e) {
-    let msg = v24Err(e);
-    // v0.26.2: network-ish failure → tell the user about the proxy box
-    // (direct connect hangs/fails on filtered networks behind V2Ray/Clash).
-    if (/timed out|timeout|connect|resolve|dns|network|proxy|handshake/i.test(msg)) {
-      msg += ' — اگر اینترنتتان از پروکسی/VPN می‌رود، آدرسش را در بخش «🔌 پروکسی» پایین صفحه وارد کنید و «آزمون اتصال» را بزنید.';
-    }
-    if (els.modelsResults) {
-      els.modelsResults.textContent = '';
-      els.modelsResults.appendChild(v24El('div', 'models-error', 'افزودن به صف ممکن نشد: ' + msg));
-    }
-    toast(msg, 'err');
-  } finally {
-    btns.forEach((b) => { b.disabled = false; });
-    if (btn) btn.textContent = prev;
-  }
-}
-
-/* ---------------- image studio ---------------- */
-
-function v24RenderSources() {
-  if (!els.studioSources) return;
-  els.studioSources.textContent = '';
-  for (const s of V24_SOURCES) {
-    const c = v24El('button', 'src-card' + (v24studio.kind === s.kind ? ' active' : ''));
-    c.type = 'button';
-    c.appendChild(v24El('span', '', s.name));
-    c.appendChild(v24El('span', 'src-sub', s.sub));
-    c.onclick = () => { v24studio.kind = s.kind; v24SaveStudio(v24studio); v24RenderSources(); v24RenderCfg(); };
-    els.studioSources.appendChild(c);
-  }
-}
-
-function v24RenderCfg() {
-  if (!els.studioCfg) return;
-  els.studioCfg.textContent = '';
-  const def = V24_SOURCES.find((s) => s.kind === v24studio.kind);
-  if (!def) return;
-  v24studio.values = v24studio.values || {};
-  for (const f of def.fields) {
-    const lab = v24El('label', 'flabel', f.label + ' ');
-    const inp = document.createElement('input');
-    inp.type = f.secret ? 'password' : 'text';
-    inp.dir = 'ltr';
-    inp.placeholder = f.ph || '';
-    inp.value = v24studio.values[f.k] || '';
-    inp.autocomplete = 'off';
-    inp.oninput = () => { v24studio.values[f.k] = inp.value; v24SaveStudio(v24studio); };
-    lab.appendChild(inp);
-    els.studioCfg.appendChild(lab);
-  }
-  if (v24studio.kind === 'hf') {
-    const hint = v24El('div', 'models-free', v24hfToken ? '✓ توکن HF از بخش مدل‌ها استفاده می‌شود' : '⚠ توکن HF ذخیره نشده — از بخش «مدل‌ها» ذخیره کنید');
-    els.studioCfg.appendChild(hint);
-  }
-}
-
-function v24ReadParams() {
-  const [w, h] = String(els.studioSize.value || '1024x1024').split('x');
-  return {
-    width: Number(w) || 1024,
-    height: Number(h) || 1024,
-    n: Number(els.studioN.value) || 1,
-    steps: Math.min(100, Math.max(5, Number(els.studioSteps.value) || 25)),
-  };
-}
-
-async function v24Generate(prompt) {
-  const p = (prompt || els.studioPrompt.value || '').trim();
-  if (!p) return toast('پرامپت تصویر را بنویسید', 'warn');
-  const src = v24BuildSource();
-  if (src.kind === 'hf' && !src.token) {
-    openModels();
-    return toast('توکن Hugging Face را در بخش «مدل‌ها» ذخیره کنید', 'warn');
-  }
-  if ((src.kind === 'openai' || src.kind === 'google' || src.kind === 'stability') && !src.key) {
-    return toast('کلید API منبع «' + (V24_SRC_NAME[src.kind] || src.kind) + '» خالی است', 'warn');
-  }
-  const params = v24ReadParams();
-  if (els.studioGen) { els.studioGen.classList.add('studio-gen-busy'); els.studioGen.textContent = '⏳ در حال ساختن تصویر…'; }
-  if (els.studioResult) { els.studioResult.textContent = ''; }
-  try {
-    const entries = await v24Atr('img_generate', {
-      source: src,
-      req: { prompt: p, negative: (els.studioNegative.value || '').trim(), width: params.width, height: params.height, n: params.n, steps: params.steps },
-    });
-    const imgs = [];
-    for (const e of entries || []) {
-      const b64 = await v24Atr('img_bytes', { id: e.id });
-      imgs.push({ id: e.id, mime: e.mime || 'image/png', b64, model: e.model || '' });
-    }
-    v24RenderStudioResult(imgs, p);
-    await v24RenderGallery();
-  } catch (e) {
-    if (els.studioResult) {
-      els.studioResult.appendChild(v24El('div', 'studio-result-cap', '❌ ' + v24Err(e)));
-    }
-  } finally {
-    if (els.studioGen) { els.studioGen.classList.remove('studio-gen-busy'); els.studioGen.textContent = '✨ ساختن تصویر'; }
-  }
-}
-
-function v24RenderStudioResult(imgs, prompt) {
-  if (!els.studioResult) return;
-  els.studioResult.textContent = '';
-  if (!imgs || !imgs.length) return;
-  for (const im of imgs) {
-    const el = document.createElement('img');
-    el.className = 'studio-result-img';
-    el.src = 'data:' + im.mime + ';base64,' + im.b64;
-    els.studioResult.appendChild(el);
-  }
-  const cap = v24El('div', 'studio-result-cap');
-  cap.textContent = (V24_SRC_NAME[v24studio.kind] || v24studio.kind) + (imgs[0].model ? ' · ' + imgs[0].model : '') + ' — در گالری ذخیره شد';
-  els.studioResult.appendChild(cap);
-}
-
-async function v24RenderGallery() {
-  if (!els.galleryGrid) return;
-  els.galleryGrid.textContent = '';
-  let list = [];
-  try { list = await v24Atr('img_gallery_list'); } catch { return; }
-  list = (list || []).slice(0, 24);
-  if (!list.length) {
-    els.galleryGrid.appendChild(v24El('div', 'models-empty', 'هنوز عکسی ذخیره نشده — اولین تصویر را بسازید.'));
-    return;
-  }
-  const items = [];
-  for (const e of list) {
-    const it = v24El('div', 'g-item');
-    const img = document.createElement('img');
-    img.className = 'g-thumb';
-    img.alt = e.prompt || '';
-    it.appendChild(img);
-    it.appendChild(v24El('div', 'g-item-cap', (e.prompt || '').slice(0, 90)));
-    const x = v24El('button', 'g-item-x', '✕');
-    x.onclick = (ev) => {
-      if (ev && ev.stopPropagation) ev.stopPropagation();
-      if (window.confirm && !window.confirm('این عکس از گالری حذف شود؟')) return;
-      v24Atr('img_delete', { id: e.id }).then(v24RenderGallery).catch((er) => toast(v24Err(er), 'err'));
-    };
-    it.appendChild(x);
-    it.onclick = () => {
-      v24Atr('img_bytes', { id: e.id }).then((b64) => {
-        v24RenderStudioResult([{ id: e.id, mime: e.mime || 'image/png', b64, model: e.model || '' }], e.prompt || '');
-      }).catch((er) => toast(v24Err(er), 'err'));
-    };
-    items.push({ it, img, entry: e });
-    els.galleryGrid.appendChild(it);
-  }
-  // lazy thumbnail bytes (chunked so we don't open 24 invokes at once)
-  for (let i = 0; i < items.length; i += 6) {
-    const chunk = items.slice(i, i + 6);
-    await Promise.all(chunk.map(async (c) => {
-      try {
-        const b64 = await v24Atr('img_bytes', { id: c.entry.id });
-        c.img.src = 'data:' + (c.entry.mime || 'image/png') + ';base64,' + b64;
-      } catch {}
-    }));
-  }
-}
-
-/* ---------------- chat image mode ---------------- */
-
-function v24ToggleImgMode() {
-  st.imgMode = !st.imgMode;
-  if (els.imgChip) els.imgChip.classList.toggle('active', st.imgMode);
-  if (els.input) els.input.placeholder = st.imgMode ? 'پرامپت تصویر بنویس… (حالت عکس)' : 'پیام خود را بنویس…';
-  if (st.imgMode) toast('حالت عکس: پرامپت بنویس و بفرست — عکس از منبع انتخاب‌شدهٔ استودیو ساخته می‌شود', 'ok');
-}
-
-async function v24SendImageTurn(text) {
-  const chat = currentChat();
-  if (!chat) { newChat(true); return v24SendImageTurn(text); }
-  const src = v24BuildSource();
-  if (src.kind === 'hf' && !src.token) {
-    openStudio();
-    return toast('ابتدا توکن HF را در «مدل‌ها» ذخیره کن یا منبع دیگری در استودیو انتخاب کن', 'warn');
-  }
-  if ((src.kind === 'openai' || src.kind === 'google' || src.kind === 'stability') && !src.key) {
-    openStudio();
-    return toast('کلید API منبع عکس را در استودیو وارد کن', 'warn');
-  }
-  chat.messages.push({ role: 'user', text, plain: text, ts: Date.now() });
-  if (chat.title === 'گفتگوی جدید') {
-    chat.title = text.replace(/\s+/g, ' ').trim().slice(0, 42);
-    renderConvList();
-  }
-  saveChats(chat.id);
-  els.empty.classList.add('hidden', 'off');
-  els.messages.appendChild(bubbleEl('user', text, null));
-  els.input.value = '';
-  autosize();
-  forceScrollBottom();
-
-  st.sending = true;
-  els.btnSend.classList.add('hidden');
-  els.btnStop.classList.remove('hidden');
-  els.btnStop.disabled = true;
-  const origStop = els.btnStop.onclick; // no live agent to stop; keep the original handler after
-  els.btnStop.onclick = null;
-  const ph = bubbleEl('ai', '🎨 در حال ساختن تصویر… (چند ثانیه تا چند دقیقه)', null);
-  els.messages.appendChild(ph);
-  forceScrollBottom();
-
-  try {
-    const [w, h] = String(els.studioSize.value || '1024x1024').split('x');
-    const entries = await v24Atr('img_generate', {
-      source: src,
-      req: { prompt: text, negative: (els.studioNegative ? els.studioNegative.value : '') || '', width: Number(w) || 1024, height: Number(h) || 1024, n: Number(els.studioN.value) || 1, steps: Math.min(100, Math.max(5, Number(els.studioSteps.value) || 25)) },
-    });
-    ph.remove();
-    const imgs = [];
-    for (const e of entries || []) {
-      imgs.push({ name: e.id, media: e.mime || 'image/png', gid: e.id });
-    }
-    const cap = '🎨 تصویر ساخته شد — ' + (V24_SRC_NAME[src.kind] || src.kind) + ((entries && entries[0] && entries[0].model) ? ' · ' + entries[0].model : '');
-    chat.messages.push({ role: 'assistant', text: cap, ts: Date.now(), images: imgs });
-    saveChats(chat.id);
-    els.messages.appendChild(bubbleEl('ai', cap, null, imgs));
-  } catch (e) {
-    ph.remove();
-    const msg = '❌ ساختن تصویر نشکست: ' + v24Err(e);
-    chat.messages.push({ role: 'assistant', text: msg, ts: Date.now() });
-    saveChats(chat.id);
-    els.messages.appendChild(bubbleEl('ai', msg, null));
-  }
-  st.sending = false;
-  els.btnSend.classList.remove('hidden');
-  els.btnStop.classList.add('hidden');
-  els.btnStop.disabled = false;
-  els.btnStop.onclick = origStop;
-  forceScrollBottom();
-}
-
 /* ---------------- open/close + init ---------------- */
 
-function openModels() {
-  if (!els.modelsModal) return;
-  openModal(els.modelsModal);
-  v24RefreshModels();
-  // v0.27.0: version chip — visible proof of which build is actually running
-  v24Atr('app_meta').then((m) => {
-    if (m && m.version && els.modelsVersion) {
-      els.modelsVersion.textContent = 'v' + m.version;
-      els.modelsVersion.title = 'نسخهٔ نصب‌شدهٔ Atria — اگر تازه‌ترین نسخه نیست، بخش «خودبه‌روزی» را در تنظیمات چک کنید';
-    }
-  }).catch(() => {});
-  v25LlamaRefresh();
-  v24Atr('models_hf_token_get').then((t) => { if (t && els.hfToken) els.hfToken.value = t; }).catch(() => {});
-  v24Atr('models_proxy_get').then((r) => { if (r && els.hfProxy) els.hfProxy.value = r.url || ''; }).catch(() => {});
-}
-function openStudio() {
-  if (!els.studioModal) return;
-  openModal(els.studioModal);
-  v24RenderSources();
-  v24RenderCfg();
-  v25ImgOutRefresh();
-  if (els.studioPrompt) els.studioPrompt.value = v24studio.prompt || '';
-  if (els.studioNegative) els.studioNegative.value = v24studio.negative || '';
-  if (els.studioSize) els.studioSize.value = v24studio.size || '1024x1024';
-  if (els.studioN) els.studioN.value = String(v24studio.n || 1);
-  if (els.studioSteps) els.studioSteps.value = String(v24studio.steps || 25);
-  v24RenderGallery();
-}
-
-/* ---------------- v0.25.0: local LLM (llama.cpp) + configurable image output ---------------- */
-let v25llamaBusy = false;
-
-function v25FileModelId(p) { return String(p || '').split('/').pop().replace(/\.gguf$/i, ''); }
-
-function v25LlamaStateText(s) {
-  if (!s) return 'وضعیت نامشخص…';
-  const parts = [];
-  parts.push(s.installed ? 'موتور نصب است' + (s.tag ? ' (' + s.tag + ')' : '') : 'موتور نصب نیست');
-  if (s.running) {
-    parts.push(s.ready
-      ? '🟢 در حال اجرا: ' + (s.model_id || s.model || 'مدل') + ' · پورت ' + s.port
-      : '🟡 در حال بارگذاری… · پورت ' + s.port);
-  } else {
-    parts.push('⚪ متوقف');
-  }
-  return parts.join(' — ');
-}
-
-async function v25LlamaRefresh() {
-  if (!els.llamaState) return;
-  let s = null;
-  try { s = await v24Atr('llama_status'); }
-  catch (e) { els.llamaState.textContent = 'بررسی وضعیت مدل محلی ممکن نشد: ' + v24Err(e); return; }
-  if (!v25llamaBusy) els.llamaState.textContent = v25LlamaStateText(s);
-  const box = els.llamaControls;
-  if (!box) return;
-  box.textContent = '';
-  if (!s.installed) {
-    const b = v24El('button', 'btn tiny', '🧩 نصب موتور llama.cpp');
-    b.onclick = () => v25LlamaInstall();
-    box.appendChild(b);
-  } else if (s.running) {
-    const b = v24El('button', 'btn tiny', '⏹ توقف مدل محلی');
-    b.onclick = async () => {
-      try { await v24Atr('llama_stop'); toast('مدل محلی متوقف شد', 'ok'); v25LlamaRefresh(); }
-      catch (e) { toast(v24Err(e), 'err'); }
-    };
-    box.appendChild(b);
-  }
-  // تنظیمات: پورت + اندازهٔ کانتکست
-  const row = v24El('div', 'llama-cfg-row');
-  row.appendChild(v24El('span', 'llama-cfg-label', 'پورت'));
-  const pi = v24El('input', 'llama-num'); pi.type = 'number'; pi.dir = 'ltr'; pi.min = '1'; pi.max = '65535';
-  pi.value = String((s && s.port) || 8790);
-  row.appendChild(pi);
-  row.appendChild(v24El('span', 'llama-cfg-label', 'کانتکست'));
-  const ci = v24El('input', 'llama-num'); ci.type = 'number'; ci.dir = 'ltr'; ci.min = '256'; ci.step = '256';
-  ci.value = String((s && s.ctx_size) || 4096);
-  row.appendChild(ci);
-  const save = v24El('button', 'btn tiny', 'ذخیره');
-  save.onclick = async () => {
-    try {
-      await v24Atr('llama_config', { port: Number(pi.value), ctxSize: Number(ci.value) });
-      toast('تنظیمات مدل محلی ذخیره شد (برای مدل در حال اجرا بعد از دوبارهٔ اجرای آن اعمال می‌شود)', 'ok');
-    } catch (e) { toast(v24Err(e), 'err'); }
-  };
-  row.appendChild(save);
-  box.appendChild(row);
-}
-
-async function v25LlamaInstall() {
-  if (v25llamaBusy) return toast('عملیاتی در حال انجام است…', 'warn');
-  v25llamaBusy = true;
-  if (els.llamaState) els.llamaState.textContent = 'در حال دانلود موتور محلی (llama.cpp)…';
-  try {
-    await v24Atr('llama_install', {});
-    toast('موتور llama.cpp نصب شد', 'ok');
-  } catch (e) {
-    toast('نصب موتور محلی ناموفق بود: ' + v24Err(e), 'err');
-  }
-  v25llamaBusy = false;
-  v25LlamaRefresh();
-}
-
-/// Run a downloaded GGUF locally and wire it into chat automatically.
-async function v25RunLocal(job) {
-  if (v25llamaBusy) return toast('عملیاتی در حال انجام است…', 'warn');
-  const ggufs = (job.files || []).filter((f) => /\.gguf$/i.test(f.path) && f.state === 'done');
-  if (!ggufs.length) return toast('فایل GGUF کاملی در این مدل پیدا نشد', 'warn');
-  ggufs.sort((a, b) => (b.size || 0) - (a.size || 0));
-  const file = ggufs[0];
-  const modelPath = String(job.folder || '').replace(/\/+$/, '') + '/' + file.path;
-  v25llamaBusy = true;
-  try {
-    let s = await v24Atr('llama_status');
-    if (!s.installed) {
-      if (els.llamaState) els.llamaState.textContent = 'مرحلهٔ ۱: دانلود موتور محلی (llama.cpp)…';
-      await v24Atr('llama_install', {});
-      s = await v24Atr('llama_status');
-    }
-    if (els.llamaState) els.llamaState.textContent = 'مرحلهٔ ۲: بارگذاری مدل «' + file.path + '» (برای مدل‌های بزرگ کمی طول می‌کشد)…';
-    await v24Atr('llama_start', { modelPath });
-    const t0 = Date.now();
-    let st = null;
-    while (Date.now() - t0 < 300000) {
-      await sleep(2000);
-      st = await v24Atr('llama_status');
-      if (st.ready || !st.running) break;
-      const mins = Math.round((Date.now() - t0) / 60000);
-      if (els.llamaState) els.llamaState.textContent = 'در حال بارگذاری مدل محلی… (دقیقهٔ ' + mins + ')';
-    }
-    if (st && st.ready) {
-      await v25UpsertLocalConn(st.port, st.model_id || v25FileModelId(file.path));
-      toast('مدل محلی آماده است — حالا در چت باهاش حرف بزن', 'ok');
-    } else if (st && st.running) {
-      toast('مدل هنوز در حال بارگذاری است — کمی بعد به همین پنجره سر بزن', 'warn');
-    } else {
-      toast('مدل محلی راه‌اندازی نشد — خطاها را در llama.log پوشهٔ موتور ببینید', 'err');
-    }
-  } catch (e) {
-    toast('اجرای محلی ممکن نشد: ' + v24Err(e), 'err');
-  }
-  v25llamaBusy = false;
-  v25LlamaRefresh();
-}
-
-/// Upsert the OpenAI-compatible connection pointing at the local llama-server
-/// and activate it, so the just-loaded model is immediately chat-usable.
-async function v25UpsertLocalConn(port, modelId) {
-  const id = 'conn_local_llama';
-  const base = 'http://127.0.0.1:' + port + '/v1';
-  let c = st.conns.find((x) => x.id === id);
-  if (!c) {
-    c = {
-      id, name: 'محلی — llama.cpp', kind: 'openai', base, key: '',
-      lastModel: modelId, enabled: true,
-      models: modelId ? [modelId] : [], favorites: [], capabilities: {}, lastHealth: null,
-    };
-    st.conns.push(c);
-  } else {
-    c.name = 'محلی — llama.cpp';
-    c.base = base;
-    c.key = '';
-    if (modelId && !c.models.includes(modelId)) c.models.push(modelId);
-    if (modelId) c.lastModel = modelId;
-  }
-  await saveConns();
-  setActiveConn(id);
-}
-
-async function v25ImgOutRefresh() {
-  if (!els.imgOutPath) return;
-  try {
-    els.imgOutPath.textContent = await v24Atr('img_folder');
-  } catch { els.imgOutPath.textContent = '—'; }
-}
 
 function v24Init() {
-  // side buttons
-  if (els.btnModels) els.btnModels.onclick = () => openModels();
-  if (els.modelsX) els.modelsX.onclick = () => closeModal(els.modelsModal);
-  // v0.26.0: models is a full-screen page — no click-outside-to-close (accidental taps would exit the page)
-  if (els.btnStudio) els.btnStudio.onclick = () => openStudio();
-  if (els.studioX) els.studioX.onclick = () => closeModal(els.studioModal);
-  if (els.studioModal) els.studioModal.onclick = (e) => { if (e.target === els.studioModal) closeModal(els.studioModal); };
-
-  // image chip
-  if (els.imgChip) els.imgChip.onclick = () => v24ToggleImgMode();
-
-  // models: folder + token + search
-  if (els.modelsFolderPick) els.modelsFolderPick.onclick = async () => {
-    const dlg = window.__TAURI__ && window.__TAURI__.dialog;
-    if (!dlg) return toast('انتخاب پوشه در دسترس نیست', 'warn');
+  // v0.28.0: proxy lives in Settings (اتصال‌ها tab) — used by the auto-updater
+  if (els.netProxySave) els.netProxySave.onclick = async () => {
     try {
-      const picked = await dlg.open({ directory: true, multiple: false, title: 'پوشهٔ دانلود مدل‌ها' });
-      if (!picked) return;
-      const r = await v24Atr('models_set_folder', { folder: picked });
-      v24models.folder = r.folder; v24models.free_space = r.free_space;
-      v24RenderModelsFolder();
+      const url = (els.netProxy.value || '').trim();
+      await v24Atr('net_set_proxy', { url });
+      toast(url ? 'پروکسی ذخیره شد — خودبه‌روزی از این به بعد از آن می‌رود' : 'پروکسی پاک شد — اتصال مستقیم', 'ok');
+      if (els.netConnResult) { els.netConnResult.textContent = ''; els.netConnResult.className = 'hf-proxy-result'; }
     } catch (e) { toast(v24Err(e), 'err'); }
   };
-  if (els.hfTokenSave) els.hfTokenSave.onclick = async () => {
-    try {
-      await v24Atr('models_hf_token', { value: (els.hfToken.value || '').trim() });
-      v24hfToken = (els.hfToken.value || '').trim();
-      toast(v24hfToken ? 'توکن HF ذخیره شد' : 'توکن HF پاک شد', 'ok');
-      v24RenderCfg();
-    } catch (e) { toast(v24Err(e), 'err'); }
-  };
-  // v0.26.2: optional proxy for HF traffic (direct connect is blocked on
-  // many networks, e.g. behind V2Ray/Clash in Iran)
-  if (els.hfProxySave) els.hfProxySave.onclick = async () => {
-    try {
-      const url = (els.hfProxy.value || '').trim();
-      await v24Atr('models_set_proxy', { url });
-      toast(url ? 'پروکسی ذخیره شد — اتصال‌ها از این به بعد از آن می‌روند' : 'پروکسی پاک شد — اتصال مستقیم', 'ok');
-      if (els.hfConnResult) { els.hfConnResult.textContent = ''; els.hfConnResult.className = 'hf-proxy-result'; }
-    } catch (e) { toast(v24Err(e), 'err'); }
-  };
-  if (els.hfConnTest) els.hfConnTest.onclick = async () => {
-    const b = els.hfConnTest, r = els.hfConnResult;
-    b.disabled = true;
-    b.textContent = 'در حال آزمون…';
-    if (r) { r.textContent = 'در حال اتصال به هوشینگ‌فیس…'; r.className = 'hf-proxy-result'; }
+  if (els.netConnTest) els.netConnTest.onclick = async () => {
+    const btn = els.netConnTest, r = els.netConnResult;
+    btn.disabled = true;
+    btn.textContent = 'در حال آزمون…';
+    if (r) { r.textContent = 'در حال اتصال…'; r.className = 'hf-proxy-result'; }
     try {
       // save pending proxy text first so the test reflects what the user sees
-      const url = (els.hfProxy.value || '').trim();
-      await v24Atr('models_set_proxy', { url });
-      const res = await v24Atr('models_test_conn');
+      const url = (els.netProxy.value || '').trim();
+      await v24Atr('net_set_proxy', { url });
+      const active = st.conns.find((c) => c.id === st.activeConnId) || st.conns[0] || {};
+      const res = await v24Atr('net_test_conn', { baseUrl: active.base || '' });
       if (r) { r.textContent = res.message; r.className = 'hf-proxy-result ' + (res.ok ? 'ok' : 'err'); }
       toast(res.message, res.ok ? 'ok' : 'err');
     } catch (e) {
@@ -5486,58 +4588,13 @@ function v24Init() {
       if (r) { r.textContent = msg; r.className = 'hf-proxy-result err'; }
       toast(msg, 'err');
     } finally {
-      b.disabled = false;
-      b.textContent = 'آزمون اتصال';
+      btn.disabled = false;
+      btn.textContent = 'آزمون اتصال';
     }
   };
-  if (els.modelsTabs) {
-    for (const tab of els.modelsTabs.querySelectorAll('.models-tab')) {
-      tab.onclick = () => {
-        v24Pipe = tab.dataset.pipe || '';
-        for (const t of els.modelsTabs.querySelectorAll('.models-tab')) t.classList.toggle('active', t === tab);
-        if (els.modelsResults && els.modelsResults.children && els.modelsResults.children.length) v24Search();
-      };
-    }
+  if (els.netProxy) {
+    v24Atr('net_proxy_get').then((r) => { if (r && els.netProxy) els.netProxy.value = r.url || ''; }).catch(() => {});
   }
-  if (els.modelsSearchBtn) els.modelsSearchBtn.onclick = () => v24Search();
-  if (els.modelsSearch) els.modelsSearch.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') v24Search();
-  });
-
-  // studio
-  for (const k of ['size', 'n', 'steps']) {
-    const el = els['studio' + k[0].toUpperCase() + k.slice(1)];
-    if (el) el.addEventListener('change', () => { v24ReadParams(); v24SaveStudio(v24studio); });
-  }
-  if (els.studioPrompt) els.studioPrompt.addEventListener('input', () => { v24studio.prompt = els.studioPrompt.value; v24SaveStudio(v24studio); });
-  if (els.studioNegative) els.studioNegative.addEventListener('input', () => { v24studio.negative = els.studioNegative.value; v24SaveStudio(v24studio); });
-  if (els.studioGen) els.studioGen.onclick = () => v24Generate();
-  if (els.galleryReveal) els.galleryReveal.onclick = () => {
-    v24Atr('img_folder').then((p) => v24Atr('reveal_path', { path: p })).catch((e) => toast(v24Err(e), 'warn'));
-  };
-
-  // v0.25.0: image output folder picker
-  if (els.imgOutPick) els.imgOutPick.onclick = async () => {
-    const dlg = window.__TAURI__ && window.__TAURI__.dialog;
-    if (!dlg) return toast('انتخاب پوشه در دسترس نیست', 'warn');
-    try {
-      const dir = await dlg.select({ directory: true, multiple: false });
-      if (!dir) return;
-      await v24Atr('img_set_folder', { folder: dir });
-      toast('پوشهٔ خروجی تصاویر تغییر کرد — عکس‌های قبلی منتقل شدند', 'ok');
-      v25ImgOutRefresh();
-    } catch (e) { toast(v24Err(e), 'err'); }
-  };
-
-  // live progress events from the download engine
-  v24AtrInvokeListen('atria-models-progress', (p) => v24ApplyProgress(p));
-  v24AtrInvokeListen('atria-models-status', () => v24RefreshModels());
-  // v0.25.0: local-llm runtime install progress
-  v24AtrInvokeListen('atria-llama-progress', (p) => {
-    if (v25llamaBusy && els.llamaState) {
-      els.llamaState.textContent = 'دانلود موتور محلی… ' + v24Bytes(p.downloaded || 0) + ' از ' + v24Bytes(p.total || 0);
-    }
-  });
 }
 
 function v24AtrInvokeListen(name, cb) {

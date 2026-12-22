@@ -3,9 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
-mod img;
-mod local_llm;
-mod models;
+mod net;
 mod scheduler;
 mod secrets;
 mod updates;
@@ -25,8 +23,8 @@ fn main() {
             let root = commands::atria_root();
             let _ = std::fs::create_dir_all(root.join("chats"));
             let _ = std::fs::create_dir_all(root.join("workspace"));
-            // v0.26.2: restore the optional HTTP proxy (set on the models page)
-            // so downloads use it from the very first request of this session.
+            // v0.28.0: restore the optional HTTP proxy (set in Settings) so
+            // the auto-updater uses it from the very first request.
             if let Some(p) = atria_core::proxy::load_file(&root.join("hf-proxy.json")) {
                 atria_core::proxy::set(Some(p));
             }
@@ -140,39 +138,12 @@ fn main() {
             commands::schedule_has_connection,
             commands::schedule_unprocessed,
             commands::schedule_ack,
-            // v0.24.0: model library (Hugging Face) + image studio
-            models::models_state,
-            models::models_set_folder,
-            models::models_hf_token,
-            models::models_hf_token_get,
-            models::models_search,
-            models::models_add,
-            models::models_start,
-            models::models_pause,
-            models::models_stop,
-            models::models_remove,
-            models::models_set_proxy,
-            models::models_proxy_get,
-            models::models_test_conn,
-            img::img_generate,
-            img::img_gallery_list,
-            img::img_delete,
-            img::img_bytes,
-            img::img_folder,
-            img::img_set_folder,
-            // v0.25.0: local LLM runtime (llama.cpp)
-            local_llm::llama_status,
-            local_llm::llama_install,
-            local_llm::llama_start,
-            local_llm::llama_stop,
-            local_llm::llama_config,
+            // v0.28.0: network settings (proxy for the auto-updater)
+            net::net_set_proxy,
+            net::net_proxy_get,
+            net::net_test_conn,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Atria app")
-        .run(|_app_handle, event| {
-            // v0.25.0: never leave a llama-server child behind
-            if let tauri::RunEvent::Exit = event {
-                atria_core::llama::shutdown();
-            }
-        });
+        .run(|_app_handle, _event| {});
 }

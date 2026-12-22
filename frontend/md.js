@@ -183,6 +183,118 @@
     return el;
   }
 
+  /* v0.28.0: tables + task lists + nested lists */
+
+  function isTableSep(line) {
+    return /(^|\|)\s*:?-{2,}/.test(line) && /^\s*[|:\- ]+\s*$/.test(line);
+  }
+  function splitRow(line) {
+    return line.replace(/^\s*\|/, '').replace(/\|\s*$/, '')
+      .split('|').map(function (c) { return c.trim(); });
+  }
+  function renderTable(rows) {
+    const wrap = document.createElement('div');
+    wrap.className = 'md-table-wrap';
+    const t = document.createElement('table');
+    t.className = 'md-table';
+    const thead = document.createElement('thead');
+    const hr = document.createElement('tr');
+    splitRow(rows[0]).forEach(function (c) {
+      const th = document.createElement('th');
+      th.setAttribute('dir', 'auto');
+      th.innerHTML = renderInline(c);
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    t.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    for (let i = 2; i < rows.length; i++) {
+      const tr = document.createElement('tr');
+      splitRow(rows[i]).forEach(function (c) {
+        const td = document.createElement('td');
+        td.setAttribute('dir', 'auto');
+        td.innerHTML = renderInline(c);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    }
+    t.appendChild(tbody);
+    wrap.appendChild(t);
+    return wrap;
+  }
+
+  function renderList(lines) {
+    const items = [];
+    lines.forEach(function (l) {
+      const m = l.match(/^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/);
+      if (m) items.push({ indent: m[1].replace(/\t/g, '  ').length, text: m[2] });
+    });
+    const first = lines.find(function (l) { return l.trim(); }) || '';
+    const ul = document.createElement(/^\s*\d+[.)]\s+/.test(first) ? 'ol' : 'ul');
+    let openLi = null;
+    items.forEach(function (it) {
+      if (it.indent > 0 && openLi) {
+        if (!openLi.__nested) {
+          openLi.__nested = document.createElement('ul');
+          openLi.appendChild(openLi.__nested);
+        }
+        const li2 = document.createElement('li');
+        li2.setAttribute('dir', 'auto');
+        li2.innerHTML = renderInline(it.text);
+        openLi.__nested.appendChild(li2);
+        return;
+      }
+      const li = document.createElement('li');
+      li.setAttribute('dir', 'auto');
+      const task = it.text.match(/^\[( |x|X)\]\s+(.*)$/);
+      if (task) {
+        const done = task[1].toLowerCase() === 'x';
+        const cb = document.createElement('span');
+        cb.className = 'task ' + (done ? 'done' : 'open');
+        cb.textContent = done ? '\u2713' : '';
+        li.appendChild(cb);
+        const span = document.createElement('span');
+        span.innerHTML = renderInline(task[2]);
+        li.appendChild(span);
+      } else {
+        li.innerHTML = renderInline(it.text);
+      }
+      ul.appendChild(li);
+      openLi = li;
+    });
+    return ul;
+  }
+
+  function renderProseLines(el, t) {
+    if (/^---+$/.test(t)) { el.appendChild(document.createElement('hr')); return; }
+    if (/^#{1,6}\s/.test(t)) {
+      const level = Math.min(6, (t.match(/^#+/) || ['#'])[0].length);
+      const h = document.createElement('h' + level);
+      h.setAttribute('dir', 'auto');
+      h.innerHTML = renderInline(t.replace(/^#+\s*/, ''));
+      el.appendChild(h);
+      return;
+    }
+    if (/^>\s?/.test(t)) {
+      const q = document.createElement('blockquote');
+      q.setAttribute('dir', 'auto');
+      q.innerHTML = renderInline(t.replace(/^>\s?/gm, ''));
+      el.appendChild(q);
+      return;
+    }
+    const lines = t.split('\n');
+    const listRe = /^\s*(?:[-*+]|\d+[.)])\s+/;
+    if (lines.every(function (l) { return !l.trim() || listRe.test(l); }) &&
+        lines.some(function (l) { return listRe.test(l); })) {
+      el.appendChild(renderList(lines));
+      return;
+    }
+    const p = document.createElement('p');
+    p.setAttribute('dir', 'auto');
+    p.innerHTML = renderInline(t).replace(/\n/g, '<br>');
+    el.appendChild(p);
+  }
+
   function renderPara(text) {
     const el = document.createElement('div');
     el.className = 'para';
@@ -190,43 +302,23 @@
     for (const chunk of chunks) {
       const t = chunk.trim();
       if (!t) continue;
-      if (/^---+$/.test(t)) { el.appendChild(document.createElement('hr')); continue; }
-      if (/^#{1,6}\s/.test(t)) {
-        const level = Math.min(6, (t.match(/^#+/) || ['#'])[0].length);
-        const h = document.createElement('h' + level);
-        h.setAttribute('dir', 'auto');
-        h.innerHTML = renderInline(t.replace(/^#+\s*/, ''));
-        el.appendChild(h);
-        continue;
-      }
-      if (/^>\s?/.test(t)) {
-        const q = document.createElement('blockquote');
-        q.setAttribute('dir', 'auto');
-        q.innerHTML = renderInline(t.replace(/^>\s?/gm, ''));
-        el.appendChild(q);
-        continue;
-      }
       const lines = t.split('\n');
-      const isList = lines.every(function (l) { return !l.trim() || /^\s*([-*+]|\d+[.)])\s+/.test(l); });
-      if (isList && lines.some(function (l) { return /^\s*([-*+]|\d+[.)])\s+/.test(l); })) {
-        const ordered = /^\s*\d+[.)]\s+/.test(lines.find(function (l) { return l.trim(); }) || '');
-        const ul = document.createElement(ordered ? 'ol' : 'ul');
-        lines.forEach(function (l) {
-          const m = l.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)$/);
-          if (m) {
-            const li = document.createElement('li');
-            li.setAttribute('dir', 'auto');
-            li.innerHTML = renderInline(m[1]);
-            ul.appendChild(li);
-          }
-        });
-        el.appendChild(ul);
-        continue;
+      let i = 0;
+      while (i < lines.length) {
+        if (lines[i].indexOf('|') !== -1 && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+          const rows = [lines[i]];
+          i++;
+          while (i < lines.length && lines[i].trim() && lines[i].indexOf('|') !== -1) { rows.push(lines[i]); i++; }
+          el.appendChild(renderTable(rows));
+          continue;
+        }
+        const buf = [];
+        while (i < lines.length && !(lines[i].indexOf('|') !== -1 && i + 1 < lines.length && isTableSep(lines[i + 1]))) {
+          buf.push(lines[i]); i++;
+        }
+        const sub = buf.join('\n').trim();
+        if (sub) renderProseLines(el, sub);
       }
-      const p = document.createElement('p');
-      p.setAttribute('dir', 'auto');
-      p.innerHTML = renderInline(t).replace(/\n/g, '<br>');
-      el.appendChild(p);
     }
     return el;
   }

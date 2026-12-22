@@ -57,8 +57,6 @@
           <div class="side-group">
             <div class="side-group-label">پروژه و مدل‌ها</div>
             <button class="side-btn" id="btnProjects"><span class="sb-ic">📁</span> پروژه‌ها</button>
-            <button class="side-btn" id="btnModels"><span class="sb-ic">📦</span> مدل‌ها (Hugging Face)</button>
-            <button class="side-btn" id="btnStudio"><span class="sb-ic">🎨</span> استودیو عکس</button>
           </div>
           <div class="side-group">
             <div class="side-group-label">اپلیکیشن</div>
@@ -115,7 +113,6 @@
               <button type="button" class="cs-btn" id="codexCodeBtn" aria-pressed="false" title="بخش کدکس — مخصوص برنامه‌نویسی">⌨ کدکس</button>
             </div>
             <div class="composer-status">
-              <button class="project-chip photo-chip" id="imgChip" type="button" title="حالت تولید عکس — پرامپت بنویسید؛ عکس از منبع انتخاب‌شدهٔ استودیو ساخته می‌شود">🎨 عکس</button>
               <button class="project-chip codex-chip hidden" id="codexChip" type="button" title="کدکس">⌨ کدکس</button>
               <button class="project-chip hidden" id="projectChip" type="button" title="پروژهٔ فعال"></button>
               <span class="ctx-meter" id="ctxMeter" title="برآورد تقریبی مصرف پنجرهٔ متن">متن: —</span>
@@ -173,6 +170,15 @@
           <div class="field">
             <label class="flabel">اتصال فعال</label>
             <div class="conn-summary" id="connSummary"></div>
+          </div>
+          <div class="field">
+            <label class="flabel">🔌 پروکسی <span class="fhint" style="display:inline">(اختیاری — برای خودبه‌روزی و دسترسی از شبکه‌های فیلترشده؛ مثلاً http://127.0.0.1:7890)</span></label>
+            <div class="net-proxy-row">
+              <input type="text" id="netProxy" dir="ltr" placeholder="http://127.0.0.1:7890" spellcheck="false">
+              <button class="btn tiny" id="netProxySave" type="button">ذخیره</button>
+              <button class="btn tiny" id="netConnTest" type="button">آزمون اتصال</button>
+            </div>
+            <div class="hf-proxy-result" id="netConnResult"></div>
           </div>
           <div class="conns-body">
             <aside class="conn-list-col">
@@ -687,141 +693,5 @@
 
   <!-- ============ Model Library (Hugging Face) ============ -->
   <!-- ============ Models — separate full-screen page (v0.26.0) ============ -->
-  <div class="models-page-wrap hidden" id="modelsModal">
-    <div class="models-page" role="dialog" aria-modal="true" aria-labelledby="modelsTitle">
-      <header class="mp-topbar">
-        <button class="mp-back" id="modelsX" type="button" aria-label="بازگشت به چت">← بازگشت</button>
-        <div class="mp-title">
-          <h2 id="modelsTitle">📦 مدل‌های سیستمی</h2>
-          <p class="mp-sub">دانلودگر چندمنبعه — اگر سرور اصلی کند/مسدود باشد، خودکار آینه را امتحان می‌کند</p>
-        </div>
-        <div class="mp-meta">
-          <span class="mp-version-chip" id="modelsVersion" title="نسخهٔ نصب‌شدهٔ Atria (امکان می‌دهد نسخهٔ تازه رسیده است یا نه)">…</span>
-          <span class="models-free" id="modelsFree"></span>
-          <span class="models-folder" id="modelsFolder" dir="ltr">…</span>
-          <button class="btn tiny" id="modelsFolderPick" type="button">📁 تغییر پوشه</button>
-        </div>
-      </header>
-      <div class="mp-body">
-        <section class="mp-main">
-          <div class="mp-toolbar">
-            <div class="models-tabs" id="modelsTabs" role="tablist">
-              <button class="models-tab active" data-pipe="" type="button">همه</button>
-              <button class="models-tab" data-pipe="image-generation" type="button">🖼 تصویری</button>
-              <button class="models-tab" data-pipe="text-generation" type="button">💬 متنی (LLM)</button>
-            </div>
-            <div class="models-search-row">
-              <input type="text" id="modelsSearch" dir="ltr" placeholder="مثلاً stable diffusion xl یا org/model">
-              <button class="btn primary tiny" id="modelsSearchBtn" type="button">جستجو</button>
-            </div>
-          </div>
-          <div class="models-results" id="modelsResults"></div>
-        </section>
-        <aside class="mp-side">
-          <section class="mp-panel mp-active-panel">
-            <h3 class="models-h">⚡ دانلود فعال</h3>
-            <div class="mp-active-body" id="modelsActive"></div>
-          </section>
-          <section class="mp-panel">
-            <h3 class="models-h">📥 صف دانلود</h3>
-            <div class="models-queue" id="modelsQueue"></div>
-          </section>
-          <section class="mp-panel mp-settings-panel">
-            <details class="mp-settings" open>
-              <summary>⚙ تنظیمات (موتور محلی · توکن · پروکسی)</summary>
-              <div class="mp-setblock">
-                <label class="flabel">🧠 اجرای محلی (llama.cpp) — مدل‌های متنی، بدون اینترنت</label>
-                <div class="llama-box" id="llamaBox">
-                  <div class="llama-state" id="llamaState">در حال بررسی…</div>
-                  <div class="llama-controls" id="llamaControls"></div>
-                </div>
-              </div>
-              <div class="mp-setblock">
-                <label class="flabel">🔑 توکن Hugging Face <span class="models-optional">(اختیاری — مدل‌های خصوصی)</span></label>
-                <div class="models-folder-row">
-                  <input type="password" id="hfToken" dir="ltr" placeholder="hf_…" autocomplete="off">
-                  <button class="btn tiny" id="hfTokenSave" type="button">ذخیره</button>
-                </div>
-              </div>
-              <div class="mp-setblock">
-                <label class="flabel">🔌 پروکسی <span class="models-optional">(اختیاری — برای دانلود و خودبه‌روزشدن)</span></label>
-                <div class="models-folder-row">
-                  <input type="text" id="hfProxy" dir="ltr" placeholder="http://127.0.0.1:7890" spellcheck="false">
-                  <button class="btn tiny" id="hfProxySave" type="button">ذخیره</button>
-                  <button class="btn tiny" id="hfConnTest" type="button">آزمون اتصال</button>
-                </div>
-                <div class="hf-proxy-hint">اگر با V2Ray/Clash اینترنت دارید، آدرس + پورتش را از تنظیمات همان برنامه ببینید (معمولاً <span dir="ltr">http://127.0.0.1:7890</span>) — این پروکسی هم برای دانلود مدل‌ها و هم برای خودبه‌روزشدن اپلیکیشن استفاده می‌شود.</div>
-                <div class="hf-proxy-result" id="hfConnResult"></div>
-              </div>
-            </details>
-          </section>
-        </aside>
-      </div>
-    </div>
-  </div>
-
-  <!-- ============ Image Studio ============ -->
-  <div class="modal-backdrop hidden" id="studioModal">
-    <section class="project-modal glass studio-section" role="dialog" aria-modal="true" aria-labelledby="studioTitle">
-      <header class="modal-head">
-        <div>
-          <h2 id="studioTitle">🎨 استودیو عکس</h2>
-          <p class="project-intro">تولید عکس از ابر (Hugging Face، OpenAI، Google، Stability) یا سرور محلی (A1111 / ComfyUI). عکس‌های ذخیره‌شده در گالری می‌مانند.</p>
-        </div>
-        <button class="x" id="studioX" type="button" aria-label="بستن استودیو">✕</button>
-      </header>
-      <div class="studio-body">
-        <section class="studio-left">
-          <div class="field">
-            <label class="flabel">منبع تصویر</label>
-            <div class="studio-sources" id="studioSources"></div>
-          </div>
-          <div class="studio-cfg" id="studioCfg"></div>
-          <div class="field">
-            <label class="flabel" for="studioPrompt">پرامپت</label>
-            <textarea id="studioPrompt" rows="3" dir="auto" placeholder="تصویر را توصیف کنید…"></textarea>
-          </div>
-          <div class="field">
-            <label class="flabel" for="studioNegative">پرامپت منفی (اختیاری — بیشتر برای مدل‌های محلی)</label>
-            <input id="studioNegative" type="text" dir="auto" placeholder="blurry, low quality">
-          </div>
-          <div class="studio-row">
-            <div class="field">
-              <label class="flabel">اندازه</label>
-              <select id="studioSize">
-                <option value="1024x1024">مربع 1024</option>
-                <option value="768x768">مربع 768</option>
-                <option value="832x1216">عمودی</option>
-                <option value="1216x832">افقی</option>
-              </select>
-            </div>
-            <div class="field">
-              <label class="flabel">تعداد</label>
-              <select id="studioN">
-                <option>1</option><option>2</option><option>3</option><option>4</option>
-              </select>
-            </div>
-            <div class="field">
-              <label class="flabel">Steps (محلی)</label>
-              <input id="studioSteps" type="number" min="5" max="100" value="25" dir="ltr">
-            </div>
-          </div>
-          <button class="btn primary full" id="studioGen" type="button">✨ ساختن تصویر</button>
-          <div class="studio-result" id="studioResult"></div>
-        </section>
-        <section class="studio-right">
-          <h3 class="models-h">گالری
-            <button class="btn tiny" id="galleryReveal" type="button">بازکردن پوشه</button>
-          </h3>
-          <div class="imgout-row">
-            <span class="imgout-label">خروجی تصاویر:</span>
-            <code class="imgout-path" id="imgOutPath" dir="ltr"></code>
-            <button class="btn tiny" id="imgOutPick" type="button">تغییر پوشه</button>
-          </div>
-          <div class="gallery-grid" id="galleryGrid"></div>
-        </section>
-      </div>
-    </section>
-  </div>
   </body>
 </html>
