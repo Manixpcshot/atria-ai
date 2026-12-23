@@ -301,32 +301,26 @@ pub struct StashedFile {
     text: Option<String>,
 }
 
+/// A plain file name for the copy. Long names are cut before the extension,
+/// which the tools need to recognise the file.
+fn stash_name(name: &str) -> String {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or(name).trim();
+    let plain = |text: &str, max: usize| -> String {
+        text.chars().take(max).map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).collect()
+    };
+    match base.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() && ext.chars().count() <= 10 => format!("{}.{}", plain(stem, 69), plain(ext, 10)),
+        _ if base.is_empty() => "upload".into(),
+        _ => plain(base, 80),
+    }
+}
+
 /// Keep a copy of an uploaded (non-image) file in `~/.atria/uploads` and read
 /// the text out of a document. The page sends that text with the message.
 #[tauri::command]
 pub async fn files_stash(name: String, b64: String) -> Result<StashedFile, String> {
     const MAX_BYTES: usize = 10 * 1024 * 1024;
-    let clean = {
-        let base = name
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or(&name)
-            .trim()
-            .to_string();
-        let mut out = String::new();
-        for c in base.chars().take(80) {
-            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
-                out.push(c);
-            } else {
-                out.push('_');
-            }
-        }
-        if out.is_empty() {
-            "upload".to_string()
-        } else {
-            out
-        }
-    };
+    let clean = stash_name(&name);
     let bytes = base64::engine::Engine::decode(
         &base64::engine::general_purpose::STANDARD,
         b64.trim(),
@@ -465,20 +459,19 @@ pub fn memory_add(title: String, content: String, state: State<'_, AppState>) ->
     if title.is_empty() || content.is_empty() {
         return Err("عنوان و متن یادداشت لازم است".into());
     }
-    MemoryStore::open(&state.mem_path).add(title, content);
-    Ok(())
+    MemoryStore::open(&state.mem_path).add(title, content)
 }
 
 /// Delete one note; it is identified by its full content, not by position.
 #[tauri::command]
-pub fn memory_delete(title: String, content: String, ts: String, state: State<'_, AppState>) -> bool {
+pub fn memory_delete(title: String, content: String, ts: String, state: State<'_, AppState>) -> Result<bool, String> {
     MemoryStore::open(&state.mem_path).remove(&title, &content, &ts)
 }
 
 /// Clear all memory notes.
 #[tauri::command]
-pub fn memory_clear(state: State<'_, AppState>) {
-    MemoryStore::open(&state.mem_path).clear();
+pub fn memory_clear(state: State<'_, AppState>) -> Result<(), String> {
+    MemoryStore::open(&state.mem_path).clear()
 }
 
 
@@ -542,7 +535,7 @@ pub fn downloads_root_info(configured: String) -> Result<serde_json::Value, Stri
 }
 
 /// Load every saved conversation (`~/.atria/chats/*.json`).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn chats_load() -> Result<Vec<String>, String> {
     let (_, chats, _) = ensure_dirs().map_err(|e| e.to_string())?;
     let mut out = Vec::new();
@@ -567,21 +560,28 @@ pub struct ChatFile {
 }
 
 /// Atomic sync of changed conversations + removal of deleted ones.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn chats_sync(files: Vec<ChatFile>, remove: Vec<String>) -> Result<(), String> {
     let (_, chats, _) = ensure_dirs().map_err(|e| e.to_string())?;
+    sync_chats(&chats, files, remove)
+}
+
+/// One file that cannot be written does not hold back the others; the page
+/// tries the whole list again when anything failed.
+fn sync_chats(chats: &std::path::Path, files: Vec<ChatFile>, remove: Vec<String>) -> Result<(), String> {
+    let file = |id: &str| chats.join(format!("{}.json", atria_core::store::sanitize_file_id(id)));
+    let mut failed = Vec::new();
     for f in files {
-        let name = atria_core::store::sanitize_file_id(&f.id);
-        let tmp = chats.join(format!("{}.json.tmp", name));
-        let dst = chats.join(format!("{}.json", name));
-        std::fs::write(&tmp, f.data.as_bytes()).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &dst).map_err(|e| e.to_string())?;
+        failed.extend(atria_core::store::write_atomic(&file(&f.id), f.data.as_bytes()).err());
     }
     for id in remove {
-        let name = atria_core::store::sanitize_file_id(&id);
-        let _ = std::fs::remove_file(chats.join(format!("{}.json", name)));
+        let path = file(&id);
+        match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => failed.push(format!("{}: {e}", path.display())),
+            _ => {}
+        }
     }
-    Ok(())
+    if failed.is_empty() { Ok(()) } else { Err(failed.join("\n")) }
 }
 
 /// v0.29.0: export one conversation as a Markdown file. Opens the system
@@ -634,11 +634,11 @@ pub fn reveal_dir() -> Result<(), String> {
     spawned.map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// Open a link the user clicked in a chat, in the default browser. Only public
-/// http(s) addresses pass (same check as the `open_url` tool).
+/// Open a link the user clicked in a chat, in the default browser. Unlike the
+/// agent, the user may also open a site that runs on this computer.
 #[tauri::command]
 pub fn open_link(url: String) -> Result<(), String> {
-    atria_core::web::open_external_url(&url).map(|_| ())
+    atria_core::web::open_clicked_link(&url)
 }
 
 /// Reveal an existing directory in the OS file manager (v0.24.0 model
@@ -936,7 +936,7 @@ pub async fn memory_extract(payload: serde_json::Value, state: State<'_, AppStat
         let mut mem = MemoryStore::open(&state.mem_path);
         let before = mem.notes().len();
         for (title, content) in facts {
-            mem.add(title, content);
+            mem.add(title, content)?;
         }
         saved = mem.notes().to_vec().into_iter().skip(before).collect();
     }
@@ -968,7 +968,7 @@ fn file_read_binary(name: String, size: u64, bytes: &[u8]) -> FileReadOut {
 }
 
 /// Read files dropped onto the window (paths arrive via the drag-drop event).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn files_read(paths: Vec<String>) -> Vec<FileReadOut> {
     paths.into_iter().take(10).map(|raw| {
         let p = std::path::PathBuf::from(&raw);
@@ -1058,13 +1058,13 @@ pub fn schedule_upsert(job: crate::scheduler::ScheduledJob) -> Result<Vec<crate:
 }
 
 #[tauri::command]
-pub fn schedule_delete(id: String) -> Vec<crate::scheduler::ScheduledJob> {
+pub fn schedule_delete(id: String) -> Result<Vec<crate::scheduler::ScheduledJob>, String> {
     let root = crate::commands::atria_root();
     let _guard = crate::scheduler::jobs_lock();
     let mut jobs = crate::scheduler::load_jobs(&root);
     jobs.retain(|j| j.id != id);
-    let _ = crate::scheduler::save_jobs(&root, &jobs);
-    jobs
+    crate::scheduler::save_jobs(&root, &jobs)?;
+    Ok(jobs)
 }
 
 #[tauri::command]
@@ -1099,7 +1099,31 @@ pub fn schedule_ack(ran_at: String) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::files_read;
+    use super::{files_read, stash_name, sync_chats, ChatFile};
+
+    #[test]
+    fn long_upload_names_keep_their_extension() {
+        assert_eq!(stash_name("C:\\docs\\report 1.pdf"), "report_1.pdf");
+        let long = stash_name(&format!("{}.docx", "گ".repeat(200)));
+        assert!(long.len() <= 80 && long.ends_with("_.docx"), "{long}");
+        assert_eq!(stash_name(".env"), ".env");
+        assert_eq!(stash_name("  "), "upload");
+    }
+
+    #[test]
+    fn one_chat_that_cannot_be_saved_does_not_block_the_rest() {
+        let dir = std::env::temp_dir().join(format!("atria-chat-sync-{}", std::process::id()));
+        // A folder sits where the first file belongs.
+        std::fs::create_dir_all(dir.join("a.json")).unwrap();
+        std::fs::write(dir.join("gone.json"), "{}").unwrap();
+        let chat = |id: &str| ChatFile { id: id.into(), data: format!("{{\"id\":\"{id}\"}}") };
+        let result = sync_chats(&dir, vec![chat("a"), chat("b")], vec!["gone".into(), "never-saved".into()]);
+        assert!(result.unwrap_err().contains("a.json"));
+        assert_eq!(std::fs::read_to_string(dir.join("b.json")).unwrap(), "{\"id\":\"b\"}");
+        assert!(!dir.join("gone.json").exists());
+        assert!(sync_chats(&dir, vec![chat("b")], vec![]).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn dropped_files_between_200kb_and_10mb_are_attached() {

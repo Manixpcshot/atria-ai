@@ -33,7 +33,7 @@ function rustCommands() {
   const map = new Map();
   for (const file of ['commands.rs', 'net.rs']) {
     const src = read('crates/atria-app/src/' + file);
-    for (const m of src.matchAll(/#\[tauri::command\]\s*(?:#\[[^\]]*\]\s*)*pub (?:async )?fn (\w+)\s*\(([\s\S]*?)\)\s*(?:->|\{)/g)) {
+    for (const m of src.matchAll(/#\[tauri::command(?:\(async\))?\]\s*(?:#\[[^\]]*\]\s*)*pub (?:async )?fn (\w+)\s*\(([\s\S]*?)\)\s*(?:->|\{)/g)) {
       const args = [];
       let depth = 0, part = '';
       for (const ch of m[2] + ',') {

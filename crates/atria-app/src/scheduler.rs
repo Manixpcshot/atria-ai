@@ -27,6 +27,9 @@ const TICK_SECS: u64 = 30;
 /// the UI commands both edit it.
 static JOBS_LOCK: Mutex<()> = Mutex::new(());
 
+/// Guards the result log: a job may finish while the UI marks older results as read.
+static LOG_LOCK: Mutex<()> = Mutex::new(());
+
 pub fn jobs_lock() -> MutexGuard<'static, ()> {
     JOBS_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
@@ -89,17 +92,13 @@ fn conn_path(root: &Path) -> PathBuf {
 }
 
 pub fn load_jobs(root: &Path) -> Vec<ScheduledJob> {
-    let raw = match std::fs::read_to_string(jobs_path(root)) {
-        Ok(r) => r,
-        Err(_) => return Vec::new(),
-    };
-    serde_json::from_str(&raw).unwrap_or_default()
+    atria_core::store::read_json(&jobs_path(root)).unwrap_or_default()
 }
 
 pub fn save_jobs(root: &Path, jobs: &[ScheduledJob]) -> Result<(), String> {
     let json = serde_json::to_string_pretty(jobs)
         .map_err(|e| format!("serialize jobs failed: {e}"))?;
-    std::fs::write(jobs_path(root), json).map_err(|e| format!("cannot save jobs: {e}"))
+    atria_core::store::write_atomic(&jobs_path(root), json.as_bytes()).map_err(|e| format!("cannot save jobs: {e}"))
 }
 
 pub fn load_conn(root: &Path) -> Option<SchedulerConn> {
@@ -123,7 +122,7 @@ pub fn save_conn(root: &Path, conn: &SchedulerConn) -> Result<(), String> {
     }
     let stored = SchedulerConn { api_key: String::new(), ..conn.clone() };
     let json = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
-    std::fs::write(conn_path(root), json).map_err(|e| format!("cannot save scheduler connection: {e}"))
+    atria_core::store::write_atomic(&conn_path(root), json.as_bytes()).map_err(|e| format!("cannot save scheduler connection: {e}"))
 }
 
 pub fn clear_conn(root: &Path) {
@@ -144,10 +143,14 @@ pub fn read_log(root: &Path) -> Vec<ScheduleResult> {
 /// Truncate the log up to (and including) the newest processed `ran_at`.
 /// Returns how many lines remain unprocessed.
 pub fn ack_log(root: &Path, up_to_ran_at: &str) -> usize {
+    let _guard = LOG_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let entries = read_log(root);
+    // Compared as times: older versions wrote whole seconds.
+    let time = |text: &str| chrono::DateTime::parse_from_rfc3339(text).ok();
+    let Some(up_to) = time(up_to_ran_at) else { return entries.len() };
     let idx = entries
         .iter()
-        .rposition(|e| e.ran_at.as_str() <= up_to_ran_at)
+        .rposition(|e| time(&e.ran_at).is_none_or(|at| at <= up_to))
         .map(|i| i + 1)
         .unwrap_or(0);
     let rest: Vec<String> = entries[idx..]
@@ -156,15 +159,16 @@ pub fn ack_log(root: &Path, up_to_ran_at: &str) -> usize {
         .collect();
     let joined = rest.join("\n");
     let out = if joined.is_empty() { String::new() } else { joined + "\n" };
-    if std::fs::write(log_path(root), out).is_ok() {
+    if atria_core::store::write_atomic(&log_path(root), out.as_bytes()).is_ok() {
         rest.len()
     } else {
         entries.len() - idx
     }
 }
 
+/// With milliseconds: results are told apart by this time.
 fn now_rfc3339() -> String {
-    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 /// Parse the job's ISO-8601 next_run as a unix timestamp (seconds).
@@ -325,7 +329,11 @@ fn claim_due(root: &Path, now: i64) -> Vec<ScheduledJob> {
             rest.push(next);
         }
     }
-    let _ = save_jobs(root, &rest);
+    // Without the new times on disk the same jobs would fire on every tick.
+    if let Err(error) = save_jobs(root, &rest) {
+        eprintln!("atria scheduler: {error}");
+        return Vec::new();
+    }
     due
 }
 
@@ -334,15 +342,18 @@ fn claim_due(root: &Path, now: i64) -> Vec<ScheduledJob> {
 pub fn tick(root: &Path, emit: &dyn Fn(ScheduleResult)) {
     for job in claim_due(root, chrono::Utc::now().timestamp()) {
         let result = fire_job(root, &job);
-        let _ = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(log_path(root))
-            .and_then(|mut f| {
-                use std::io::Write;
-                f.write_all((serde_json::to_string(&result).unwrap_or_default() + "\n").as_bytes())
-            });
+        append_log(root, &result);
         emit(result);
+    }
+}
+
+fn append_log(root: &Path, result: &ScheduleResult) {
+    use std::io::Write as _;
+    let _guard = LOG_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let line = serde_json::to_string(result).unwrap_or_default() + "\n";
+    let file = std::fs::OpenOptions::new().create(true).append(true).open(log_path(root));
+    if let Err(error) = file.and_then(|mut f| f.write_all(line.as_bytes())) {
+        eprintln!("atria scheduler: the result was not logged: {error}");
     }
 }
 
@@ -367,7 +378,7 @@ pub fn spawn(app: tauri::AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{claim_due, load_jobs, next_slot, save_jobs, ScheduledJob};
+    use super::{ack_log, append_log, claim_due, load_jobs, next_slot, read_log, save_jobs, ScheduleResult, ScheduledJob};
 
     fn job(id: &str, next_run: &str, every_minutes: u64) -> ScheduledJob {
         ScheduledJob {
@@ -406,6 +417,29 @@ mod tests {
         let left = load_jobs(&root);
         assert_eq!(left.len(), 2);
         assert_eq!(left.iter().find(|j| j.id == "hourly").unwrap().next_run, "2026-01-02T01:00:00Z");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_result_that_arrives_later_is_never_marked_as_read() {
+        let root = std::env::temp_dir().join(format!("atria-sched-ack-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let result = |id: &str, ran_at: &str| ScheduleResult {
+            job_id: id.into(),
+            label: id.into(),
+            ran_at: ran_at.into(),
+            prompt: "p".into(),
+            output: "o".into(),
+            is_error: false,
+            caught_up: false,
+        };
+        // The first line is from an older version, without milliseconds.
+        append_log(&root, &result("old", "2026-01-01T00:00:05Z"));
+        append_log(&root, &result("seen", "2026-01-01T00:00:05.120Z"));
+        append_log(&root, &result("new", "2026-01-01T00:00:05.480Z"));
+        assert_eq!(ack_log(&root, "nonsense"), 3);
+        assert_eq!(ack_log(&root, "2026-01-01T00:00:05.120Z"), 1);
+        assert_eq!(read_log(&root).iter().map(|r| r.job_id.as_str()).collect::<Vec<_>>(), ["new"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 

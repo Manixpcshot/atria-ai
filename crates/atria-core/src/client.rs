@@ -229,18 +229,21 @@ pub(crate) fn is_output_limit_stop_reason(reason: &str) -> bool {
 /// (a bad proxy must not break a working direct connection).
 pub(crate) fn proxy_for_url(url: &str) -> Option<reqwest::Proxy> {
     // reqwest happily accepts any parseable URL (even ftp://), so gate the
-    // schemes ourselves — same rules as `proxy::validate`.
+    // schemes ourselves.
     let u = url.trim();
-    if !(u.starts_with("http://") || u.starts_with("https://") || u.starts_with("socks5://")) {
+    if u.is_empty() || crate::proxy::validate(u).is_err() {
         return None;
     }
+    // Names are looked up at the far end, as browsers do: on a filtered
+    // network the local answer is often wrong.
+    let u = &u.replacen("socks5://", "socks5h://", 1);
     // Servers on this computer or the home network (Ollama, LM Studio) are
     // never behind the proxy.
     let local = reqwest::NoProxy::from_string("localhost,127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,.local");
     reqwest::Proxy::all(u).ok().map(|proxy| proxy.no_proxy(local))
 }
 
-pub(crate) fn current_proxy() -> Option<reqwest::Proxy> {
+pub fn current_proxy() -> Option<reqwest::Proxy> {
     crate::proxy::current().and_then(|u| proxy_for_url(&u))
 }
 

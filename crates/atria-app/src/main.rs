@@ -74,6 +74,8 @@ fn main() {
             .title("آتریا — دستیار هوشمند")
             .inner_size(1280.0, 840.0)
             .min_inner_size(900.0, 620.0)
+            // Small laptop screens: never larger than the space beside the taskbar.
+            .prevent_overflow()
             .decorations(false)
             .transparent(transparent)
             .shadow(true)

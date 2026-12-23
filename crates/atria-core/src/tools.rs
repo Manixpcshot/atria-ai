@@ -449,15 +449,21 @@ pub fn execute_with_data_root(
             if title.is_empty() || content.is_empty() {
                 ToolOutcome { output: "title and content are required".to_string(), is_error: true }
             } else {
-                mem.add(title.clone(), content);
-                ToolOutcome { output: format!("Saved note \"{title}\" to memory."), is_error: false }
+                match mem.add(title.clone(), content) {
+                    Ok(()) => ToolOutcome { output: format!("Saved note \"{title}\" to memory."), is_error: false },
+                    Err(e) => ToolOutcome { output: format!("the note was not saved: {e}"), is_error: true },
+                }
             }
         }
         "recall" => {
             let q = input["query"].as_str().map(str::trim).filter(|s| !s.is_empty());
             let notes = mem.search(q);
             if notes.is_empty() {
-                ToolOutcome { output: "(memory is empty)".to_string(), is_error: false }
+                let output = match q {
+                    Some(q) if !mem.notes().is_empty() => format!("(no note contains {q:?}; {} notes are saved)", mem.notes().len()),
+                    _ => "(memory is empty)".to_string(),
+                };
+                ToolOutcome { output, is_error: false }
             } else {
                 let mut out = String::new();
                 for (i, n) in notes.iter().enumerate().take(20) {

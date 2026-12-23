@@ -93,10 +93,8 @@ fn client(timeout: Duration) -> Result<reqwest::Client, String> {
         .user_agent(format!("Atria/{}", env!("CARGO_PKG_VERSION")))
         .timeout(timeout)
         .connect_timeout(Duration::from_secs(15));
-    if let Some(p) = atria_core::proxy::current() {
-        if let Ok(pr) = reqwest::Proxy::all(&p) {
-            b = b.proxy(pr);
-        }
+    if let Some(proxy) = atria_core::client::current_proxy() {
+        b = b.proxy(proxy);
     }
     b.build()
         .map_err(|e| format!("cannot initialize update client: {e}"))
@@ -187,6 +185,7 @@ pub async fn download_verified_executable() -> Result<(String, std::path::PathBu
 
 #[cfg(windows)]
 pub fn launch_replacement(source: &std::path::Path, target: &std::path::Path, pid: u32) -> Result<(), String> {
+    use std::os::windows::process::CommandExt as _;
     use std::process::Command;
     let parent = target.parent().ok_or_else(|| "application install folder is unavailable".to_string())?;
     let probe = parent.join(format!(".atria-write-test-{pid}"));
@@ -198,14 +197,18 @@ for ($i=0; $i -lt 180; $i++) {
   try { Get-Process -Id $WaitPid -ErrorAction Stop | Out-Null; Start-Sleep -Milliseconds 500 }
   catch { break }
 }
-try {
-  $backup = "$Target.previous"
-  Copy-Item -LiteralPath $Target -Destination $backup -Force
-  Move-Item -LiteralPath $Source -Destination $Target -Force
-  Start-Process -FilePath $Target
-} catch {
-  exit 1
+$backup = "$Target.previous"
+Copy-Item -LiteralPath $Target -Destination $backup -Force -ErrorAction SilentlyContinue
+# A virus scanner or a second window may still hold the file for a moment.
+for ($i=0; $i -lt 40; $i++) {
+  try { Copy-Item -LiteralPath $Source -Destination $Target -Force -ErrorAction Stop; $done = $true; break }
+  catch { Start-Sleep -Milliseconds 500 }
 }
+if ($done) { Remove-Item -LiteralPath $Source -Force -ErrorAction SilentlyContinue }
+elseif (Test-Path -LiteralPath $backup) { Copy-Item -LiteralPath $backup -Destination $Target -Force -ErrorAction SilentlyContinue }
+# Atria comes back either way: as the new version, or as the one that was there.
+Start-Process -FilePath $Target
+Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 "#;
     std::fs::write(&script_path, script).map_err(|e| format!("cannot create update helper: {e}"))?;
     Command::new("powershell.exe")
@@ -214,6 +217,7 @@ try {
         .arg("-Source").arg(source)
         .arg("-Target").arg(target)
         .arg("-WaitPid").arg(pid.to_string())
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW: no console flashes up
         .spawn().map_err(|e| format!("cannot start update helper: {e}"))?;
     Ok(())
 }

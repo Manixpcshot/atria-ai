@@ -2,6 +2,15 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
+
+/// Held from reading the file to writing it back, so two holders in this
+/// program cannot drop each other's notes.
+static FILE: Mutex<()> = Mutex::new(());
+
+fn lock() -> MutexGuard<'static, ()> {
+    FILE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 /// A single saved note.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,6 +36,7 @@ impl MemoryStore {
     /// Open (or create) a store at `path`.
     pub fn open(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
+        let _guard = lock();
         let notes = read_notes(&path).unwrap_or_default();
         Self { path: Some(path), notes }
     }
@@ -45,31 +55,33 @@ impl MemoryStore {
         Self { path: None, notes: Vec::new() }
     }
 
-    pub fn add(&mut self, title: String, content: String) {
+    pub fn add(&mut self, title: String, content: String) -> Result<(), String> {
         let ts = chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string();
+        let _guard = lock();
         self.refresh();
         self.notes.push(Note { title, content, ts });
-        self.save();
+        self.save()
     }
 
     /// Remove one note. Returns false when no such note exists (any more).
-    pub fn remove(&mut self, title: &str, content: &str, ts: &str) -> bool {
+    pub fn remove(&mut self, title: &str, content: &str, ts: &str) -> Result<bool, String> {
+        let _guard = lock();
         self.refresh();
         let Some(at) = self
             .notes
             .iter()
             .position(|n| n.title == title && n.content == content && n.ts == ts)
         else {
-            return false;
+            return Ok(false);
         };
         self.notes.remove(at);
-        self.save();
-        true
+        self.save().map(|()| true)
     }
 
-    pub fn clear(&mut self) {
+    pub fn clear(&mut self) -> Result<(), String> {
+        let _guard = lock();
         self.notes.clear();
-        self.save();
+        self.save()
     }
 
     pub fn notes(&self) -> &[Note] {
@@ -92,26 +104,15 @@ impl MemoryStore {
         }
     }
 
-    fn save(&self) {
-        if let Some(p) = &self.path {
-            if let Some(dir) = p.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            let st = Store { notes: self.notes.clone() };
-            if let Ok(s) = serde_json::to_string_pretty(&st) {
-                // Write aside, then swap: a crash midway must not lose the notes.
-                let tmp = p.with_extension("json.tmp");
-                if std::fs::write(&tmp, &s).is_err() || std::fs::rename(&tmp, p).is_err() {
-                    let _ = std::fs::write(p, s);
-                }
-            }
-        }
+    fn save(&self) -> Result<(), String> {
+        let Some(path) = &self.path else { return Ok(()) };
+        let text = serde_json::to_string_pretty(&Store { notes: self.notes.clone() }).map_err(|e| e.to_string())?;
+        crate::store::write_atomic(path, text.as_bytes())
     }
 }
 
 fn read_notes(path: &std::path::Path) -> Option<Vec<Note>> {
-    let raw = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str::<Store>(&raw).ok().map(|st| st.notes)
+    crate::store::read_json::<Store>(path).map(|st| st.notes)
 }
 
 #[cfg(test)]
@@ -125,8 +126,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
 
         let mut mem = MemoryStore::open(&path);
-        mem.add("قهوه".into(), "قهوه با شیر بدون شکر".into());
-        mem.add("project".into(), "Atria uses Rust".into());
+        mem.add("قهوه".into(), "قهوه با شیر بدون شکر".into()).unwrap();
+        mem.add("project".into(), "Atria uses Rust".into()).unwrap();
 
         let mut mem2 = MemoryStore::open(&path);
         assert_eq!(mem2.notes().len(), 2, "store must persist to disk");
@@ -134,7 +135,7 @@ mod tests {
         assert_eq!(mem2.search(Some("قهوه")).len(), 1);
         assert_eq!(mem2.search(None).len(), 2);
 
-        mem2.clear();
+        mem2.clear().unwrap();
         assert_eq!(MemoryStore::open(&path).notes().len(), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -147,14 +148,14 @@ mod tests {
 
         let mut chat = MemoryStore::open(&path);
         let mut page = MemoryStore::open(&path);
-        page.add("from page".into(), "a".into());
-        chat.add("from chat".into(), "b".into());
+        page.add("from page".into(), "a".into()).unwrap();
+        chat.add("from chat".into(), "b".into()).unwrap();
         let all = MemoryStore::open(&path);
         assert_eq!(all.notes().len(), 2);
 
         let first = all.notes()[0].clone();
-        assert!(chat.remove(&first.title, &first.content, &first.ts));
-        assert!(!chat.remove(&first.title, &first.content, &first.ts));
+        assert!(chat.remove(&first.title, &first.content, &first.ts).unwrap());
+        assert!(!chat.remove(&first.title, &first.content, &first.ts).unwrap());
         let left = MemoryStore::open(&path);
         assert_eq!(left.notes().len(), 1);
         assert_eq!(left.notes()[0].title, "from chat");
