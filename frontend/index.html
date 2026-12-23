@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Atria</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="theme-terminal.css">
+  <!-- before the first paint, or the other design would flash -->
+  <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}').theme === 'terminal' ? 'terminal' : 'dawn'; } catch { /* dawn */ }</script>
 </head>
 <body>
   <svg class="ic-sprite" aria-hidden="true">
@@ -55,6 +58,7 @@
     <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3.5L5.5 13.5h6L11 20.5l7.5-10h-6z"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></symbol>
     <symbol id="i-bench" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M10 4.5v15M13.5 9.5h4M13.5 13h4"/></symbol>
+    <symbol id="i-look" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M12 4.5v15M6.5 9h2.5M6.5 12.5h2.5M15 15l2.5-2.5L15 10"/></symbol>
     <symbol id="i-side" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M15 4.5v15"/></symbol>
   </svg>
 
@@ -101,8 +105,14 @@
         <div class="messages" id="messages"></div>
 
         <div class="empty" id="empty">
-          <h1>سلام! من <bdi class="grad-text">Atria</bdi> هستم</h1>
-          <p id="homeText">بپرس، یا کاری را به من بسپار.</p>
+          <div class="wl-name" aria-hidden="true" dir="ltr">Atria <span>Dawn</span></div>
+          <div class="wl-hello">
+            <div class="wl-only" id="wlArt"></div>
+            <h1>سلام! من <bdi class="grad-text">Atria</bdi> هستم</h1>
+            <p id="homeText">بپرس، یا کاری را به من بسپار.</p>
+            <div class="wl-only wl-facts" id="wlFacts"></div>
+          </div>
+          <div class="wl-only wl-list" id="wlList"></div>
         </div>
 
         <div class="composer-zone">
@@ -145,6 +155,7 @@
               <button class="send-btn stop hidden" id="btnStop" type="button" title="توقف پاسخ" aria-label="توقف پاسخ"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg></button>
             </div>
           </div>
+          <div class="key-hints" id="keyHints" aria-hidden="true"></div>
           <div class="suggestions" aria-label="پیشنهادها">
             <div class="idea-row" id="ideasChat">
             <button class="chip" type="button" data-q="خبرهای مهم این هفتهٔ هوش مصنوعی را از وب پیدا کن و با لینک منبع خلاصه کن."><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg>خبرهای این هفته</button>
@@ -182,6 +193,7 @@
       <nav class="sp-nav" aria-label="بخش‌های تنظیمات">
         <button class="stab active" type="button" data-tab="conn"><svg class="ic"><use href="#i-conn"/></svg><span>اتصال‌ها و مدل‌ها</span><i class="stab-flag hidden" id="navConnFlag"></i></button>
         <button class="stab" type="button" data-tab="behavior"><svg class="ic"><use href="#i-tune"/></svg><span>رفتار و پاسخ‌گویی</span></button>
+        <button class="stab" type="button" data-tab="look"><svg class="ic"><use href="#i-look"/></svg><span>ظاهر</span></button>
         <button class="stab" type="button" data-tab="access"><svg class="ic"><use href="#i-shield"/></svg><span>دسترسی و ابزارها</span><i class="stab-flag hidden" id="navAccessFlag"></i></button>
         <button class="stab" type="button" data-tab="integrations"><svg class="ic"><use href="#i-link"/></svg><span>GitHub و MCP</span></button>
         <button class="stab" type="button" data-tab="sys"><svg class="ic"><use href="#i-system"/></svg><span>سیستم</span><i class="stab-flag hidden" id="navSysFlag"></i></button>
@@ -486,6 +498,23 @@
           </section>
         </div>
 
+        <!-- ===== the two designs ===== -->
+        <div class="stab-body" data-tab="look">
+          <div class="looks" role="radiogroup" aria-label="طراحی برنامه">
+            <label class="look">
+              <input type="radio" name="theme" value="dawn">
+              <span class="look-shot shot-dawn" aria-hidden="true"><i class="s-side"></i><i class="s-sun"></i><i class="s-hi"></i><i class="s-box"></i></span>
+              <span class="look-copy"><b>سپیده‌دم</b><span>پنجره‌ای با افق صبح، حباب پیام و کارت‌های گرد.</span></span>
+            </label>
+            <label class="look">
+              <input type="radio" name="theme" value="terminal">
+              <span class="look-shot shot-term" aria-hidden="true"><i class="s-me"></i><i class="s-a"></i><i class="s-b"></i><i class="s-diff"></i><i class="s-c"></i><i class="s-ask"></i></span>
+              <span class="look-copy"><b>ترمینال</b><span>به سبک <bdi dir="ltr">Claude Code</bdi>: خط فرمان، هر کار در یک خط و نتیجه‌اش زیر همان خط.</span></span>
+            </label>
+          </div>
+          <p class="fhint">در طراحی ترمینال چند کلید هم کار می‌کند: <bdi dir="ltr">Shift+Tab</bdi> دسترسی کدکس را عوض می‌کند، <bdi dir="ltr">Esc</bdi> پاسخ را متوقف می‌کند و <bdi dir="ltr">1</bdi>، <bdi dir="ltr">2</bdi> و <bdi dir="ltr">3</bdi> به سؤال اجازه جواب می‌دهند. ظاهر را با دستور <bdi dir="ltr">/theme</bdi> هم می‌شود عوض کرد.</p>
+        </div>
+
         <!-- ===== system ===== -->
         <div class="stab-body" data-tab="sys">
           <section class="set-group">
@@ -753,6 +782,7 @@
   <script src="js/providers.js"></script>
   <script src="js/projects.js"></script>
   <script src="js/state.js"></script>
+  <script src="js/theme.js"></script>
   <script src="js/connections.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/tools.js"></script>

@@ -9,6 +9,7 @@ const DEFAULTS = {
   model: 'Atria-Dawn-Preview',
   thinking: true,
   codex: false,
+  theme: 'dawn', // or 'terminal'
   code_access: 'auto', // or 'ask', 'read'
   temp: 0.7,
   stream: true,
@@ -73,6 +74,7 @@ function loadSettings() {
   for (const key of ['web_tools', 'github_tools', 'full_access_profile', 'computer_tools', 'terminal_tools', 'speech_out']) s[key] = s[key] !== false;
   for (const key of ['autonomous_mode', 'full_access_mode', 'full_access_system', 'auto_mem']) s[key] = s[key] === true;
   if (!['read', 'ask', 'auto'].includes(s.code_access)) s.code_access = DEFAULTS.code_access;
+  if (!['dawn', 'terminal'].includes(s.theme)) s.theme = DEFAULTS.theme;
   s.downloads_root = typeof s.downloads_root === 'string' ? s.downloads_root : '';
   s.mcp_servers = Array.isArray(s.mcp_servers) ? s.mcp_servers : [];
   return s;

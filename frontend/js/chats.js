@@ -23,6 +23,7 @@ function renderConvList() {
   // A name being typed is left alone; the list is drawn again when it is done.
   if (!els.convList || els.convList.querySelector('.conv-rename')) return;
   els.convList.innerHTML = '';
+  if (els.frame.classList.contains('home')) paintWelcome(); // it lists the last chats too
   if (!st.chats.length) { els.convList.appendChild(h('div.empty-note', { text: 'هنوز گفتگویی نیست.' })); return; }
   const sorted = [...st.chats].sort((a, b) => chatTime(b) - chatTime(a));
   for (const [key, label] of CHAT_GROUPS) {
@@ -199,6 +200,7 @@ const PALETTE_COMMANDS = [
   ['clock', 'زمان‌بندی', () => openSchedule()],
   ['memory', 'حافظهٔ بلندمدت', () => openMemory()],
   ['snippet', 'متن‌های آماده', () => openSnippets()],
+  ['look', 'عوض کردن ظاهر', () => toggleTheme()],
   ['gear', 'تنظیمات', () => openSettings()],
 ];
 let cmdkRows = [];

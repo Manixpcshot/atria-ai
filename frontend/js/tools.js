@@ -160,15 +160,20 @@ function planCardEl(steps) {
 // A line that says what was done. It opens to the command, the diff or the
 // output. `item` is the same object that is saved with the answer.
 function toolCardEl(item, pending) {
+  const toggle = () => { card.classList.toggle('open'); card._touched = true; };
   const card = h('div.tool-card', { cls: pending ? 'pending' : '', data: { tool: item.name || '' } },
-    h('button.tool-head', { onclick: () => { card.classList.toggle('open'); card._touched = true; } },
+    h('button.tool-head', { onclick: toggle },
       iconEl(toolIcon(item.name), 'tool-ic'),
       h('span.tool-label', { text: item.title || toolLabel(item.name) }),
       h('span.tool-desc', { attrs: { dir: 'auto' } }),
       h('span.tool-stat'),
       h('span.tool-state'),
       iconEl('chev', 'chev')),
-    h('div.tool-io', null,
+    // Only the terminal design shows these two: the result in words, and the end
+    // of what a command printed.
+    h('div.tool-sum', { attrs: { dir: 'auto' }, onclick: toggle }),
+    h('pre.tool-tail.hidden', { attrs: { dir: 'ltr' }, onclick: toggle }),
+    h('div.tool-io', { onclick: () => { if (!card.classList.contains('open') && !String(getSelection())) toggle(); } },
       h('pre.tool-in.hidden', { attrs: { dir: 'ltr' } }),
       h('pre.tool-out.hidden', { attrs: { dir: 'auto' } })));
   card._item = item;
@@ -181,6 +186,7 @@ function setToolState(card, text, tone) {
   const node = card.querySelector('.tool-state');
   node.textContent = text;
   node.dataset.tone = tone || '';
+  setToolSum(card, text, tone);
 }
 // The input the way a person reads it; null shows the raw arguments.
 function inputText(name, input) {
@@ -227,6 +233,7 @@ function paintToolResult(card, item) {
   card.classList.add(failed ? 'failed' : 'done');
   const diffAt = raw.indexOf(DIFF_HEAD);
   const run = commandResult(item.name, raw);
+  setToolTail(card, run ? run.text : '');
   if (run) setToolOutput(card, cleanTerminal(run.text).trim() || 'بدون خروجی');
   else setToolOutput(card, stagedText(diffAt >= 0 ? raw.slice(0, diffAt) : raw));
   if (diffAt >= 0) {
@@ -243,6 +250,7 @@ function paintToolResult(card, item) {
   else if (item.ok === false) setToolState(card, 'خطا' + took, 'bad');
   else if (item.ok) setToolState(card, 'انجام شد' + took, 'ok');
   else setToolState(card, 'ناتمام', '');
+  if (!review && !item.state && item.ok !== null) setToolSum(card, resultText(item), failed ? 'bad' : 'ok');
   if (!review && canUndo(item)) paintUndo(card, item);
 }
 
@@ -275,6 +283,7 @@ function stagedText(output) {
   return command ? command[1] : text;
 }
 const DIFF_MAX_LINES = 600;
+const DIFF_FIRST_LINES = 13; // what the terminal design shows of a closed card; the same number is in its stylesheet
 function renderDiff(card, rawOutput) {
   const at = String(rawOutput || '').indexOf(DIFF_HEAD);
   if (at < 0 || card.querySelector('.diff-lines')) return;
@@ -282,12 +291,30 @@ function renderDiff(card, rawOutput) {
     .replace(/\n*Edit applied to [^\n]*\n\[ATRIA_BACKUP:[^\]]+\]\s*$/, '') // the engine's note after an automatic edit
     .trimEnd().split('\n');
   const box = h('pre.diff-lines', { attrs: { dir: 'ltr' } });
+  addDiffLines(box, lines);
+  const io = card.querySelector('.tool-io');
+  io.appendChild(box);
+  card.classList.add('has-diff');
+  if (lines.length > DIFF_FIRST_LINES) io.dataset.more = `… ${faNum(lines.length - DIFF_FIRST_LINES)} خط دیگر`;
+}
+// Each line carries its number in the file as `data-n`; the text stays as it is,
+// so a copied diff is still a diff.
+function addDiffLines(box, lines) {
+  let before = 0;
+  let after = 0;
   for (const line of lines.slice(0, DIFF_MAX_LINES)) {
-    const kind = line[0] === '+' ? 'dl-add' : line[0] === '-' ? 'dl-del' : line[0] === ' ' ? 'dl-ctx' : 'dl-head';
-    box.appendChild(mk('div', kind, line));
+    const sign = line[0] === undefined ? ' ' : line[0];
+    const node = mk('div', { '+': 'dl-add', '-': 'dl-del', ' ': 'dl-ctx' }[sign] || 'dl-head', line);
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (hunk) { [before, after] = [Number(hunk[1]), Number(hunk[2])]; node.classList.add('dl-hunk'); }
+    else if (after && !node.classList.contains('dl-head')) {
+      node.dataset.n = sign === '-' ? before : after;
+      if (sign !== '+') before++;
+      if (sign !== '-') after++;
+    }
+    box.appendChild(node);
   }
   if (lines.length > DIFF_MAX_LINES) box.appendChild(h('div.dl-head', { text: `… ${faNum(lines.length - DIFF_MAX_LINES)} خط دیگر نمایش داده نشد`, attrs: { dir: 'rtl' } }));
-  card.querySelector('.tool-io').appendChild(box);
 }
 
 /* ---------------- approval ---------------- */
@@ -413,6 +440,7 @@ function paintDecision(card, item) {
   const kind = reviewKind(item.name);
   const spec = REVIEWS[kind] || REVIEWS.edit;
   card.classList.remove('needs-approval');
+  card.dataset.state = item.state || '';
   const box = card.querySelector('.tool-review');
   if (box) box.remove();
   const exit = kind === 'command' && item.state === 'applied' ? /کد خروجی: (-?\d+)/.exec(item.out || '') : null;
@@ -420,6 +448,7 @@ function paintDecision(card, item) {
   else setToolState(card, spec[item.state] || '', { applied: 'ok', failed: 'bad' }[item.state] || '');
   if (String(item.out || '').includes(DIFF_HEAD)) return;
   const run = commandResult(item.name, item.out);
+  setToolTail(card, run ? run.text : '');
   setToolOutput(card, run ? cleanTerminal(run.text).trim() || 'بدون خروجی' : clearMarkerOutput(item.out));
 }
 async function undoEdit(item) {

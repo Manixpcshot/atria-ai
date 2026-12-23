@@ -553,7 +553,7 @@ await section('حالت‌ها و دسترسی', async () => {
 await section('اتصال‌ها', async () => {
   const a = await launch({ chats: chatsFixture() });
   await a.click('#btnSettings');
-  eq('پنج بخش، هرکدام با بدنهٔ خودش', a.$$('.stab').map((x) => !!a.$(`.stab-body[data-tab="${x.dataset.tab}"]`)), [true, true, true, true, true]);
+  eq('شش بخش، هرکدام با بدنهٔ خودش', a.$$('.stab').map((x) => !!a.$(`.stab-body[data-tab="${x.dataset.tab}"]`)), Array(6).fill(true));
   for (const tab of a.$$('.stab')) { await a.click(tab); ok('بخش ' + tab.dataset.tab, a.$('.stab-body.active').dataset.tab === tab.dataset.tab); }
   await a.click(a.$('.stab[data-tab="conn"]'));
   const before = a.of('secret_set').length;
@@ -1234,6 +1234,108 @@ await section('کارت مدل', async () => {
   a.key('.mp-search', 'Enter');
   ok('Enter اولین مدل را برمی‌دارد', a.hidden('#modelMenu') && a.settings().model === 'vendor/alpha' && a.$('#mpName').textContent === 'vendor/alpha');
   a.close();
+});
+
+await section('ظاهر: دو طراحی', async () => {
+  const css = read('frontend/theme-terminal.css');
+  const a0 = await launch({ settings: { theme: 'terminal' } });
+  const source = read('frontend/index.html') + readdirSync(join(ROOT, 'frontend/js')).map((f) => read('frontend/js/' + f)).join('\n');
+  const names = new Set([...css.replace(/\/\*[\s\S]*?\*\/|url\([^)]*\)|\{[^{}]*\}/g, ' ').matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]));
+  eq('هر کلاسی که طراحی ترمینال رنگ می‌کند در برنامه هست', [...names].filter((x) => !x.startsWith('px-') && !new RegExp('(?<![\\w-])' + x + '(?![\\w-])').test(source)), []);
+  ok('خانه‌های نقاشی خانه رنگ دارند', [...new Set(a0.$$('.wl-art rect').map((r) => r.getAttribute('class')))].every((x) => names.has(x)) && a0.$$('.wl-art rect').length > 10);
+  a0.close();
+  ok('همهٔ قاعده‌ها فقط برای طراحی ترمینال‌اند', css.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^\s*[.#:*[]/.test(x)).every((x) => x.includes('[data-theme="terminal"]')));
+  const tokens = (text) => new Set([...text.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
+  const known = new Set([...tokens(css), ...tokens(read('frontend/styles.css')), '--bench-w', '--depth']);
+  eq('هر متغیری که استایل‌ها می‌خواهند تعریف شده است', [...new Set([...(css + read('frontend/styles.css')).matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))].filter((x) => !known.has(x)), []);
+
+  const a = await launch({ chats: chatsFixture() });
+  const root = a.w.document.documentElement;
+  eq('پیش‌فرض همان سپیده‌دم است', [root.dataset.theme, a.$('input[name="theme"]:checked').value], ['dawn', 'dawn']);
+  a.ev("openSettings('look')");
+  ok('بخش ظاهر باز می‌شود', a.$('.stab-body.active').dataset.tab === 'look');
+  await a.click('input[name="theme"][value="terminal"]');
+  eq('انتخاب همان لحظه اعمال و ذخیره می‌شود', [root.dataset.theme, a.settings().theme], ['terminal', 'terminal']);
+  a.ev('closeModal(els.settingsModal)');
+  await a.click('#btnNew');
+  eq('خانه گفتگوهای اخیر را دارد', a.$$('.wl-chat span').map((x) => x.textContent), ['اولی', 'دومی']);
+  ok('خانه مدل را می‌گوید', a.$('#wlFacts').textContent.includes('Atria-Dawn-Preview') && !!a.$('.wl-art rect'));
+  await a.click(a.$$('.wl-chat')[1]);
+  eq('از خانه به گفتگو می‌رود', [a.st.currentId, a.$('#frame').classList.contains('home')], ['c2', false]);
+  a.type('#input', '/the');
+  eq('دستورها با / پیدا می‌شوند', a.$$('.sm-name').map((x) => x.textContent), ['/theme']);
+  a.key('#input', 'Enter'); await sleep(10);
+  eq('دستور اجرا می‌شود و چیزی فرستاده نمی‌شود', [root.dataset.theme, a.$('#input').value, a.of('chat_send').length], ['dawn', '', 0]);
+  a.type('#input', '/model'); a.key('#input', 'Enter'); await sleep(10);
+  ok('/model کارت مدل را باز نگه می‌دارد', !a.hidden('#modelMenu'));
+  a.type('#input', '/home/me را ببین'); a.key('#input', 'Enter'); await sleep(5);
+  eq('مسیری که با / شروع می‌شود یک پیام است', a.of('chat_send').length, 1);
+  a.key(a.w.document.body, 'Escape'); a.key(a.w.document.body, 'Escape'); await sleep(5);
+  eq('در سپیده‌دم Escape پاسخ را متوقف نمی‌کند', a.of('chat_stop').length, 0);
+  a.close();
+
+  const broken = await launch({ settings: { theme: 'neon' } });
+  eq('ظاهر ناشناخته به پیش‌فرض برمی‌گردد', [broken.w.document.documentElement.dataset.theme, broken.st.settings.theme], ['dawn', 'dawn']);
+  broken.close();
+});
+
+await section('طراحی ترمینال: کلیدها و نتیجه‌ها', async () => {
+  const DIFF = '[ATRIA_DIFF_STAT:2-1]\n--- current\n+++ proposed\n@@ -10 +10 @@\n a\n-b\n+c\n+d\n e\n';
+  const a = await launch({ chats: chatsFixture(), settings: { theme: 'terminal', codex: true, code_access: 'ask' } });
+  eq('از اول با همین طراحی بالا می‌آید', [a.w.document.documentElement.dataset.theme, a.ev('bootErrors')], ['terminal', []]);
+  a.ev('setCodex(true)');
+  const cycle = () => { a.key('#input', 'Tab', { shiftKey: true }); return a.settings().code_access; };
+  eq('Shift+Tab دسترسی را می‌چرخاند', [cycle(), cycle(), cycle()], ['auto', 'read', 'ask']);
+  await a.say('درستش کن');
+  const sums = () => a.$$('.msg:last-child .tool-sum').map((x) => x.textContent);
+  await a.emit('atria:tool_start', { id: '1', name: 'read_file', label: '', input: { path: 'a.js' } });
+  await a.emit('atria:tool_end', { id: '1', ok: true, output: 'x\ny\nz\n' });
+  await a.emit('atria:tool_start', { id: '2', name: 'search_files', label: '', input: { query: 'q' } });
+  await a.emit('atria:tool_end', { id: '2', ok: true, output: 'a.js:1:q\na.js:9:q\nb.js:2:q' });
+  eq('نتیجه زیر هر کار', sums(), ['۳ خط خوانده شد', '۳ نتیجه در ۲ فایل']);
+  await a.emit('atria:tool_start', { id: '3', name: 'edit_file', label: '', input: { path: 'a.js' } });
+  await a.emit('atria:approval', { id: '3', ask: 'q1', preview: DIFF });
+  ok('سؤال باز است', !a.hidden('#askBar') && a.$('.msg.live').classList.contains('waiting'));
+  a.type('#input', 'x'); a.key('#input', '1', { code: 'Digit1' }); await sleep(5);
+  eq('رقم وسط نوشتن جواب نیست', a.of('code_decide').length, 0);
+  a.type('#input', ''); a.key('#input', '۱', { code: 'Digit1' }); await sleep(5);
+  eq('۱ یعنی اجازه، با صفحه‌کلید فارسی هم', a.of('code_decide'), [{ id: 'q1', answer: 'yes' }]);
+  ok('سؤال بسته شد', a.hidden('#askBar') && !a.$('.msg.live').classList.contains('waiting'));
+  await a.emit('atria:tool_end', { id: '3', ok: true, output: DIFF + '\nEdit applied to a.js. Undo is available in Atria.\n[ATRIA_BACKUP:b1]' });
+  eq('ویرایش در یک جمله', sums()[2], '۲ خط اضافه و ۱ خط حذف شد');
+  eq('شمارهٔ خط‌ها در فایل', a.$$('.msg:last-child .diff-lines > div').map((x) => x.dataset.n || ''), ['', '10', '11', '11', '12', '13']);
+  eq('متن دیف همان دیف است', a.$$('.msg:last-child .diff-lines > div').map((x) => x.textContent).join('\n') + '\n', DIFF.split('+++ proposed\n')[1]);
+  await a.emit('atria:tool_start', { id: '4', name: 'run_command', label: '', input: { command: 'npm test' } });
+  await a.emit('atria:approval', { id: '4', ask: 'q2', preview: '' });
+  a.key('#input', 'Escape'); await sleep(5);
+  eq('Escape سر سؤال یعنی نه، نه توقف', [a.last('code_decide').answer, a.of('chat_stop').length], ['no', 0]);
+  await a.emit('atria:tool_end', { id: '4', ok: false, output: '[ATRIA_REJECTED] The user refused this action.' });
+  eq('کار ردشده', [a.$$('.msg:last-child .tool-card')[3].dataset.state, sums()[3]], ['rejected', 'رد شد']);
+  await a.emit('atria:tool_start', { id: '5', name: 'run_command', label: '', input: { command: 'npm test' } });
+  await a.emit('atria:tool_output', { id: '5', text: 'l1\nl2\nl3\n' });
+  ok('خروجی زنده زیر دستور است و کارت بسته می‌ماند', a.$$('.msg:last-child .tool-tail')[4].textContent === 'l1\nl2\nl3' && !a.$$('.msg:last-child .tool-card')[4].classList.contains('open'));
+  await a.emit('atria:tool_end', { id: '5', ok: true, output: 'کد خروجی: 2\nپوشهٔ اجرا: /h\nخروجی:\n1\n2\n3\n4\n5\n6' });
+  const tail = a.$$('.msg:last-child .tool-tail')[4];
+  eq('آخر خروجی و شمار بقیه', [sums()[4], tail.textContent, tail.dataset.more], ['کد خروجی ۲', '3\n4\n5\n6', '… ۲ خط پیش از این']);
+  ok('راهنمای کلیدها توقف را می‌گوید', /Esc/.test(a.$('#keyHints').textContent));
+  a.key('#input', 'Escape'); await sleep(5);
+  eq('Escape پاسخ را متوقف می‌کند', a.of('chat_stop').length, 1);
+  a.ev("setTheme('dawn')");
+  ok('عوض کردن ظاهر وسط پاسخ کار را به هم نمی‌زند', !!a.$('.msg.live .tool-card') && a.st.sending);
+  a.ev("setTheme('terminal')");
+  await a.emit('atria:stopped', {});
+  eq('پس از پایان هم نتیجه‌ها می‌مانند', sums().slice(0, 3), ['۳ خط خوانده شد', '۳ نتیجه در ۲ فایل', '۲ خط اضافه و ۱ خط حذف شد']);
+  ok('راهنمای کلیدها به حالت عادی برگشت', !/Esc/.test(a.$('#keyHints').textContent));
+  a.close();
+
+  const lines = Array.from({ length: 30 }, (_, i) => '+' + i).join('\n');
+  const long = await launch({ settings: { theme: 'terminal' }, chats: [{ id: 'c1', title: 't', createdAt: NOW, messages: [user('x', NOW), ai('y', NOW, { flow: [{ k: 'p', name: 'write_file', title: 'نوشتن فایل', ok: true, desc: 'a', in: '{}', out: '--- current\n+++ proposed\n@@ -1 +1 @@\n' + lines + '\n' }] })] }] });
+  const shown = Number(long.ev('DIFF_FIRST_LINES'));
+  eq('دیف بلند می‌گوید چند خط مانده', long.$('.tool-io').dataset.more, '… ' + (31 - shown).toLocaleString('fa-IR') + ' خط دیگر');
+  ok('همان تعداد خط در استایل آمده است', read('frontend/theme-terminal.css').includes(`:nth-child(n + ${shown + 1})`));
+  await long.click('.tool-io');
+  ok('کلیک روی دیف همه‌اش را باز می‌کند', long.$('.tool-card').classList.contains('open'));
+  long.close();
 });
 
 

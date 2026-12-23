@@ -39,7 +39,9 @@ function updateScrollButton() {
 /* ---------------- steps of an answer (thinking + tools) ---------------- */
 
 function thinkStepEl(item) {
-  return h('div.step', null, h('div.step-text', { text: item.text || item.title || '', attrs: { dir: 'auto' } }));
+  // The terminal design shows the first lines of a thought; a click shows the rest.
+  const step = h('div.step', null, h('div.step-text', { text: item.text || item.title || '', attrs: { dir: 'auto' }, onclick: () => { if (!String(window.getSelection() || '')) step.classList.toggle('open'); } }));
+  return step;
 }
 function roundChipEl(text) { return h('div.round-chip', { text }); }
 

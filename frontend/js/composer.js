@@ -160,7 +160,7 @@ function renderAttachTray() {
 }
 function clearAttach() { st.pendingImgs = []; st.pendingFiles = []; renderAttachTray(); }
 
-/* ---------------- snippets («/نام») ---------------- */
+/* ---------------- «/» : commands and snippets ---------------- */
 
 const LS_SNIPS = 'atria.snippets.v1';
 const SNIP_NAME = '[\\p{L}\\p{N}_.\\-\\u200c]';
@@ -184,9 +184,26 @@ function snippetName() {
   const m = new RegExp('^\\s*/(' + SNIP_NAME + '*)$', 'u').exec(els.input.value);
   return m ? m[1] : null;
 }
+// What the app can do by name. A snippet with the same name comes first.
+const SLASH = [
+  ['new', 'گفتگوی جدید', () => newChat()],
+  ['model', 'انتخاب مدل', () => openModelMenu()],
+  ['resume', 'برگشت به یک گفتگوی قبلی', () => openCmdk()],
+  ['code', 'کدکس: کار روی یک پوشهٔ کد', () => setCodex(true)],
+  ['chat', 'گفتگوی معمولی', () => setCodex(false)],
+  ['project', 'انتخاب پروژهٔ این گفتگو', () => openProjectMenu()],
+  ['think', 'نمایش یا پنهان‌کردن تفکر مدل', () => { toggleThinking(); toast(st.settings.thinking ? 'تفکر مدل نشان داده می‌شود.' : 'تفکر مدل نشان داده نمی‌شود.', 'ok'); }],
+  ['theme', 'عوض کردن ظاهر برنامه', () => toggleTheme()],
+  ['memory', 'حافظهٔ بلندمدت', () => openMemory()],
+  ['schedule', 'زمان‌بندی', () => openSchedule()],
+  ['snippets', 'متن‌های آماده', () => openSnippets()],
+  ['settings', 'تنظیمات', () => openSettings()],
+].map(([name, text, run]) => ({ name, text, run }));
 function matchingSnippets() {
   const name = snippetName();
-  return name === null ? [] : snippets().filter((x) => foldText(x.name).startsWith(foldText(name)));
+  if (name === null) return [];
+  const own = snippets();
+  return [...own, ...SLASH.filter((x) => !own.some((s) => foldText(s.name) === x.name))].filter((x) => foldText(x.name).startsWith(foldText(name)));
 }
 // Replaces a complete «/name» at the start with its text, with or without
 // words after it.
@@ -204,7 +221,7 @@ function paintSnippetMenu() {
   const items = matchingSnippets();
   if (!items.length) return closeSnippetMenu();
   if (!snipMenu) {
-    snipMenu = h('div.snippet-menu', { attrs: { role: 'listbox', 'aria-label': 'متن‌های آماده' } });
+    snipMenu = h('div.snippet-menu', { attrs: { role: 'listbox', 'aria-label': 'دستورها و متن‌های آماده' } });
     els.input.closest('.composer').appendChild(snipMenu);
   }
   snipSel = Math.min(snipSel, items.length - 1);
@@ -213,12 +230,16 @@ function paintSnippetMenu() {
     cls: i === snipSel ? 'sel' : '', attrs: { role: 'option', 'aria-selected': String(i === snipSel) },
     onmousedown: (e) => { e.preventDefault(); applySnippet(it); },
   }, h('span.sm-name', { text: '/' + it.name, attrs: { dir: 'ltr' } }), h('span.sm-prev', { text: clip(it.text.replace(/\s+/g, ' '), 90), attrs: { dir: 'auto' } }))));
+  const sel = snipMenu.querySelector('.sel');
+  if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
 }
 function applySnippet(it) {
-  els.input.value = it.text;
+  els.input.value = it.run ? '' : it.text;
   closeSnippetMenu();
   autosize();
   els.input.focus();
+  // After this click or key is over: it would close a menu that opens now.
+  if (it.run) setTimeout(it.run, 0);
 }
 // True when the open menu used the key, so the composer must not act on it.
 function snippetKey(e) {
@@ -316,6 +337,7 @@ function syncChips() {
   syncModeNote();
   paintAccessPick();
   paintHome();
+  paintHints();
   syncBench();
 }
 // What the user should know before sending: Full Access for as long as it is on,
@@ -392,7 +414,7 @@ function bindComposer() {
   els.input.addEventListener('click', updateMention);
   els.input.addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229) return; // an input method is still writing a word
-    if (snippetKey(e) || mentionKey(e)) return;
+    if (snippetKey(e) || mentionKey(e) || terminalKey(e)) return;
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
   });
   els.input.addEventListener('blur', () => setTimeout(() => { closeSnippetMenu(); closeMention(); }, 150));

@@ -56,6 +56,7 @@ function onShortcut(e) {
     if (closeMenus()) return;
     if (topModal()) dismiss(topModal());
     else if (!els.chatSearchBar.classList.contains('hidden')) closeSearch();
+    else terminalEscape();
   } else trapTab(e);
 }
 
@@ -144,7 +145,7 @@ async function boot() {
   localStorage.setItem(LS_ACTIVE_CONN, st.activeConnId);
   if (!projectById(st.currentProjectId)) setCurrentProject('');
 
-  for (const [name, fn] of [['settings', bindSettings], ['connection form', bindConns], ['chats', bindChats], ['projects', bindProjects],
+  for (const [name, fn] of [['theme', bindTheme], ['settings', bindSettings], ['connection form', bindConns], ['chats', bindChats], ['projects', bindProjects],
     ['composer', bindComposer], ['code', bindBench], ['models', bindModels], ['memory', bindMemory], ['schedule', bindSchedule], ['updates', bindUpdates]]) part(name, fn);
   els.btnSettings.onclick = () => openSettings();
   els.btnMemory.onclick = openMemory;

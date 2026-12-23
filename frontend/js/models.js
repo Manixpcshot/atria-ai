@@ -9,6 +9,7 @@ function updateModelPick() {
   els.modelPick.classList.toggle('needs-setup', !!problem);
   els.modelPick.title = conn ? `${model || kindLabel(conn.kind)} · ${conn.name}${problem ? '\n' + problem : ''}` : 'هنوز اتصالی نساخته‌ای';
   els.modelPick.setAttribute('aria-label', conn ? `مدل: ${model || kindLabel(conn.kind)}؛ اتصال: ${conn.name}` : 'انتخاب مدل');
+  paintWelcome();
 }
 // Guessed from the model name until the user corrects it in settings.
 function modelCapabilities(conn, model) {

@@ -58,6 +58,7 @@ const CODE_IDEAS = [
 // The home screen of Codex: which folder first, then what to do in it.
 function paintHome() {
   const codex = codexOn();
+  paintWelcome();
   setHidden(els.ideasChat, codex);
   setHidden(els.ideasCode, !codex);
   els.homeText.textContent = codex ? 'پوشهٔ پروژه را انتخاب کن و بگو چه چیزی بسازم یا درست کنم.' : 'بپرس، یا کاری را به من بسپار.';
@@ -290,8 +291,7 @@ function diffLinesEl(text) {
   // after it «--- x» is a removed line that starts with two dashes (SQL, Lua).
   const from = all.findIndex((x) => x.startsWith('@@'));
   const lines = from >= 0 ? all.slice(from) : all.filter((x) => !/^(diff --git|index |--- |\+\+\+ |similarity |rename )/.test(x));
-  for (const line of lines.slice(0, DIFF_MAX_LINES)) box.appendChild(mk('div', line[0] === '+' ? 'dl-add' : line[0] === '-' ? 'dl-del' : line[0] === '@' ? 'dl-head' : 'dl-ctx', line));
-  if (lines.length > DIFF_MAX_LINES) box.appendChild(h('div.dl-head', { text: `… ${faNum(lines.length - DIFF_MAX_LINES)} خط دیگر`, attrs: { dir: 'rtl' } }));
+  addDiffLines(box, lines);
   return box;
 }
 function pathEl(path) {

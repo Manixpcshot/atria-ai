@@ -31,7 +31,8 @@ function newRun(chat) {
 function liveViewEl() {
   const now = h('span.live-now');
   const clock = h('span.run-time');
-  const typing = h('div.typing', { attrs: { role: 'status' } }, h('span.dots', null, mk('i'), mk('i'), mk('i')), now, clock);
+  const typing = h('div.typing', { attrs: { role: 'status' } }, h('span.dots', null, mk('i'), mk('i'), mk('i')),
+    h('b.live-word', { text: workWord() }), now, clock, h('span.live-esc', { text: 'Esc برای توقف' }));
   const stack = h('div.stack', null, typing);
   return { wrap: h('div.msg.ai.live', null, aiMark(), stack), stack, typing, now, clock };
 }
@@ -240,7 +241,8 @@ function onToolOutput(id, text) {
     if (!card || cardDone(card) || !text) return;
     card._live = ((card._live || '') + text).slice(-LIVE_OUTPUT_MAX);
     setToolOutput(card, cleanTerminal(card._live).trimEnd());
-    if (!card._touched && !card._auto && Date.now() - card._t0 > 1000) { card._auto = true; card.classList.add('open'); }
+    setToolTail(card, card._live);
+    if (!terminalOn() && !card._touched && !card._auto && Date.now() - card._t0 > 1000) { card._auto = true; card.classList.add('open'); }
     const out = card.querySelector('.tool-out');
     out.scrollTop = out.scrollHeight;
   });
@@ -288,6 +290,7 @@ function paintWaiting() {
   const run = st.run;
   const waiting = run && run.waiting;
   setHidden(els.askBar, !waiting);
+  if (run) run.view.wrap.classList.toggle('waiting', !!waiting);
   renderConvList();
   if (!waiting) return;
   const item = waiting.card._item;
@@ -367,6 +370,7 @@ function onRetry(attempt) {
 
 function setSending(on) {
   st.sending = on;
+  paintHints();
   setHidden(els.btnSend, on);
   setHidden(els.btnStop, !on);
   els.btnStop.disabled = false;
