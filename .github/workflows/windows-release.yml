@@ -110,7 +110,9 @@ jobs:
       - name: Build Atria (universal .dmg)
         run: |
           set -o pipefail
-          export PATH="$(npm prefix -g)/bin:$PATH"
+          # Last, not first: on Intel this folder also holds Homebrew's cargo,
+          # which has no arm64 target.
+          export PATH="$PATH:$(npm prefix -g)/bin"
           tauri build --bundles dmg --target universal-apple-darwin 2>&1 | tee "$RUNNER_TEMP/tauri.log" || {
             # Repeat the end of the log on the run's summary page.
             echo "::error title=tauri build::$(tail -n 40 "$RUNNER_TEMP/tauri.log" | perl -pe 's/\e\[[0-9;]*m//g; s/%/%25/g; s/\r//g; s/\n/%0A/')"
