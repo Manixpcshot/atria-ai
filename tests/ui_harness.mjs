@@ -1141,6 +1141,76 @@ await section('پاسخ دیگر و ویرایش پیام', async () => {
   b.close();
 });
 
+await section('باگ‌هایی که یک بار بودند', async () => {
+  let max = false;
+  const w = await launch({ engine: { 'plugin:window|is_maximized': () => max } });
+  const resized = async () => { w.w.dispatchEvent(new w.w.Event('resize')); await sleep(90); };
+  ok('پنجرهٔ معمولی گوشهٔ گرد دارد', !w.w.document.body.classList.contains('maxed'));
+  max = true; await resized();
+  ok('پنجرهٔ تمام‌صفحه گوشهٔ صاف دارد و دکمه‌اش برمی‌گرداند', w.w.document.body.classList.contains('maxed') && /برگشت/.test(w.$('#btnMax').title));
+  max = false; await resized();
+  ok('و بعد از برگشتن دوباره گرد می‌شود', !w.w.document.body.classList.contains('maxed') && w.$('#btnMax').title === 'بزرگ‌کردن');
+  w.close();
+
+  // An older copy that is slow to write must not land after a newer one.
+  const written = [];
+  const slow = await launch({ chats: chatsFixture(), disk: chatsFixture(), engine: { chats_sync: async ({ files }) => {
+    const names = files.map((f) => JSON.parse(f.data).title);
+    if (!written.length) { written.push('…'); await sleep(60); }
+    written.push(...names);
+  } } });
+  slow.ev("st.chats[0].title = 'یک'; saveChats('c1'); flushChats()");
+  slow.ev("st.chats[0].title = 'دو'; saveChats('c1'); flushChats()");
+  await sleep(150);
+  eq('نسخهٔ تازه‌تر آخر از همه روی دیسک می‌رود', written.slice(1).pop(), 'دو');
+
+  // Redrawing the list must not take away a name that is being typed.
+  await slow.click(slow.$$('.conv')[0].querySelector('.conv-act[title="تغییر نام"]'));
+  slow.$('.conv-rename').value = 'نیمه';
+  slow.ev('renderConvList()');
+  eq('نامی که نوشته می‌شود با بازکشیدن فهرست نمی‌پرد', slow.$('.conv-rename') && slow.$('.conv-rename').value, 'نیمه');
+  slow.key('.conv-rename', 'Escape');
+  ok('و بعد از انصراف فهرست برمی‌گردد', !slow.$('.conv-rename') && slow.$$('.conv-title').length === 2);
+
+  // The browser's copy is full: what stays there must not revive deleted chats.
+  slow.ev(`(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'atria.chats.v1') throw new Error('full'); return set.call(this, k, v); }; })()`);
+  slow.ev("saveChats('c1')");
+  eq('نسخهٔ کهنهٔ مرورگر نمی‌ماند', slow.w.localStorage.getItem('atria.chats.v1'), null);
+  slow.close();
+
+  const d = await launch({ chats: [{ ...chatsFixture()[0], codex: true, projectId: 'p1' }], projects: [{ id: 'p1', name: 'P', notes: '', tasks: [], folder: '/code/shop', repo: '' }], engine: {
+    project_diff: () => 'diff --git a/q.sql b/q.sql\nindex 1..2\n--- a/q.sql\n+++ b/q.sql\n@@ -1,2 +1,2 @@\n--- old comment\n+++ counter\n select 1;\n' } });
+  await d.ev('toggleBench(true)'); await sleep(20);
+  await d.click('.bench-row'); await sleep(20);
+  const shown = d.$('#benchPane .diff-lines').textContent;
+  ok('خط حذف‌شده‌ای که با دو خط تیره شروع می‌شود دیده می‌شود', /-- old comment/.test(shown) && /\+\+ counter/.test(shown) && !/a\/q\.sql/.test(shown), shown);
+  eq('رنگ‌ها و فرمان‌های ترمینال در متن نمی‌مانند', d.ev(`cleanTerminal('\\u001b[1;32mok\\u001b[0m\\u001b(B \\u001b[?25ldone\\u001b7')`), 'ok done');
+  d.close();
+
+  const r = await launch({ chats: chatsFixture(), engine: { update_check: () => ({ available: true, can_install: true, current_version: '1.0.0', latest_version: '1.1.0' }) } });
+  await r.say('سلام');
+  await r.ev('checkForUpdate(true)');
+  await r.ev('installUpdate()');
+  ok('وسط نوشتن پاسخ به‌روزرسانی نصب نمی‌شود', !r.of('update_install').length && /پاسخی هنوز/.test(r.$('#updateStatus').textContent + r.$('#updatePromptStatus').textContent));
+  await r.done('پایان');
+  r.ev("openSearch()"); r.type('#chatSearchInput', 'پایان'); await sleep(200);
+  ok('جست‌وجو نتیجه دارد', !!r.$('mark.chat-hit'));
+  r.ev('renderHistory()');
+  ok('جست‌وجو با بازکشیدن گفتگو بسته می‌شود', r.hidden('#chatSearchBar') && !r.$('mark.chat-hit'));
+  r.close();
+
+  const m = await launch({ chats: chatsFixture() });
+  await m.click('#modelPick');
+  await m.click(m.$$('.mp-tones button')[0]);
+  eq('دمای کارت مدل در تنظیمات هم دیده می‌شود', [m.settings().temp, m.$('#tempVal').value], [0.2, '0.2']);
+  m.ev('closeMenus()');
+  const line = 'a=1;'.repeat(5000);
+  const host = m.w.document.createElement('div');
+  m.w.md.renderAll(host, '```js\n' + line + '\n```');
+  ok('یک خط بی‌پایان پنجره را نگه نمی‌دارد', host.querySelectorAll('.code-line *').length < 5 && host.textContent.includes('a=1;a=1;'));
+  m.close();
+});
+
 await section('کارت مدل', async () => {
   const conns = [CONN, { ...LOCAL, models: ['vendor/alpha', 'vendor/beta-vision'] }];
   const a = await launch({ conns });

@@ -386,7 +386,7 @@ function procsPane() {
   const reading = old && old.dataset.id === bench.proc && old.scrollHeight - old.scrollTop - old.clientHeight > 40 ? old.scrollTop : -1;
   for (const p of [...bench.procs].reverse()) {
     const open = bench.proc === p.id;
-    const state = p.running ? 'در حال اجرا · ' + agoText(p.started_at * 1000) : p.exit === null ? 'متوقف شد' : 'تمام شد، کد خروجی ' + ltr(p.exit);
+    const state = p.running ? 'در حال اجرا، ' + agoText(p.started_at * 1000) : p.exit === null ? 'متوقف شد' : 'تمام شد، کد خروجی ' + faNum(p.exit);
     box.appendChild(h('div.proc', { cls: (p.running ? 'running' : '') + (open ? ' open' : '') },
       h('button.bench-row', { title: p.command, attrs: { 'aria-expanded': String(open) }, onclick: async () => {
         bench.proc = open ? '' : p.id;

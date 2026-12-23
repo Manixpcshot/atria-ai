@@ -1066,6 +1066,13 @@ fn file_read(input: &Value, root: &Path, system_scope: bool) -> ToolOutcome {
     let mut output = text.to_string();
     if truncated {
         output.push_str("\n… (truncated)");
+        // The last line may be cut, so reading goes on with that same line.
+        let line = text.matches('\n').count() + 1;
+        if line > 1 && metadata.len() <= MAX_RANGE_FILE as u64 {
+            output.push_str(&format!(" [read on with offset {line}]"));
+        } else if metadata.len() > MAX_RANGE_FILE as u64 {
+            output.push_str(" [too large to read on]");
+        }
     }
     ToolOutcome { output, is_error: false }
 }
@@ -2986,6 +2993,14 @@ mod tests {
         let returned_text = &result.output[..marker];
         assert!(returned_text.is_char_boundary(returned_text.len()));
         assert_eq!(returned_text.len(), MAX_READ - 1);
+
+        // A long file says where to go on.
+        std::fs::write(root.join("lines.txt"), "0123456789abcde\n".repeat(MAX_READ / 16 + 100)).unwrap();
+        let mut read = |input: Value| execute_with_data_root("read_file", &input, &mut mem, &root, &root.join("data"), false).output;
+        let whole = read(serde_json::json!({"path":"lines.txt"}));
+        let next = MAX_READ / 16 + 1;
+        assert!(whole.ends_with(&format!("[read on with offset {next}]")), "{}", &whole[whole.len() - 80..]);
+        assert!(read(serde_json::json!({"path":"lines.txt","offset":next})).starts_with(&format!("[lines {next}-{} of", MAX_READ / 16 + 100)));
         let _ = std::fs::remove_dir_all(root);
     }
 

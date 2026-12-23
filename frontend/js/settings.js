@@ -281,7 +281,7 @@ async function storeMcpEnv(sv) {
 }
 async function hydrateMcpEnv() {
   for (const sv of mcpServers()) {
-    if (sv._status === MCP_BUSY) sv._status = ''; // the app was closed during a test
+    if (/^در حال آزمون/.test(sv._status)) sv._status = ''; // the app was closed during a test
     if (sv._envId) {
       try {
         const stored = await window.__atria.secret_get({ id: sv._envId });
@@ -294,7 +294,7 @@ async function hydrateMcpEnv() {
   }
   saveSettings();
 }
-const MCP_BUSY = 'در حال آزمون…';
+const MCP_BUSY = 'در حال آزمون… بار اول که برنامهٔ سرور دریافت می‌شود، شاید تا سه دقیقه طول بکشد.';
 function mcpRender() {
   if (!els.mcpList) return;
   els.mcpList.innerHTML = '';
@@ -358,7 +358,7 @@ async function mcpTestServer(i) {
     const res = await window.__atria.mcp_test_server({ name: sv.name, command: sv.command, args: sv.args || [], env: sv.env || [] });
     sv._ok = true;
     sv._tools = (res && res.tools) || [];
-    sv._status = 'وصل شد · ' + faNum(sv._tools.length) + ' ابزار';
+    sv._status = 'وصل شد، ' + faNum(sv._tools.length) + ' ابزار';
   } catch (e) {
     sv._ok = false;
     sv._tools = [];

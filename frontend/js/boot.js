@@ -82,11 +82,29 @@ function saveEverything() {
   return Promise.race([Promise.all([written, connSaveQueue]), new Promise((done) => setTimeout(done, 1500))]);
 }
 
+// The window is transparent around its rounded corners, so a maximised window
+// has to square them or the desktop shows through. The system also maximises it
+// by a double click or a shortcut, hence the look at every change of size.
+function watchMaximized() {
+  let timer = 0;
+  const look = async () => {
+    let on;
+    try { on = await window.__atria.invoke('plugin:window|is_maximized', { label: 'main' }); } catch { return; }
+    document.body.classList.toggle('maxed', on === true);
+    const name = on === true ? 'برگشت به اندازهٔ قبلی' : 'بزرگ‌کردن';
+    els.btnMax.title = name;
+    els.btnMax.setAttribute('aria-label', name);
+  };
+  window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(look, 60); });
+  look();
+}
+
 function bindWindow() {
   const win = (name) => () => window.__atria[name]().catch((e) => console.error(name, e));
   els.btnMin.onclick = win('minimize_win');
   els.btnMax.onclick = win('maximize_win');
   els.btnClose.onclick = async () => { await saveEverything(); win('close_win')(); };
+  watchMaximized();
   // The buttons sit on the drag strip of the frameless window.
   document.querySelectorAll('.titlebar button').forEach((b) => b.addEventListener('mousedown', (e) => e.stopPropagation()));
   const side = (hidden) => {

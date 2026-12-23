@@ -236,10 +236,10 @@ function paintToolResult(card, item) {
     stat.textContent = '';
     stat.appendChild(statEl(diffStat(raw)));
   }
-  const took = item.ms >= 2000 ? ' · ' + tookText(item.ms) : '';
+  const took = item.ms >= 2000 ? '، ' + tookText(item.ms) : ''; // «·» beside a Persian digit looks like «۰»
   if (review) paintReview(card, review.kind, review.id);
   else if (item.state) paintDecision(card, item);
-  else if (run && run.exit) setToolState(card, 'کد خروجی ' + ltr(run.exit) + took, 'bad');
+  else if (run && run.exit) setToolState(card, 'کد خروجی ' + faNum(run.exit) + took, 'bad');
   else if (item.ok === false) setToolState(card, 'خطا' + took, 'bad');
   else if (item.ok) setToolState(card, 'انجام شد' + took, 'ok');
   else setToolState(card, 'ناتمام', '');
@@ -409,7 +409,7 @@ function paintDecision(card, item) {
   const box = card.querySelector('.tool-review');
   if (box) box.remove();
   const exit = kind === 'command' && item.state === 'applied' ? /کد خروجی: (-?\d+)/.exec(item.out || '') : null;
-  if (exit && exit[1] !== '0') setToolState(card, 'اجرا شد، کد خروجی ' + ltr(exit[1]), 'bad');
+  if (exit && exit[1] !== '0') setToolState(card, 'اجرا شد، کد خروجی ' + faNum(exit[1]), 'bad');
   else setToolState(card, spec[item.state] || '', { applied: 'ok', failed: 'bad' }[item.state] || '');
   if (String(item.out || '').includes(DIFF_HEAD)) return;
   const run = commandResult(item.name, item.out);

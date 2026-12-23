@@ -237,7 +237,7 @@ function messageFoot(m, text) {
   if (m.versions && m.versions.length > 1) foot.appendChild(versionsEl(m));
   const meta = [m.ts ? whenText(m.ts) : '', m.role === 'user' ? '' : tookText(m.took)];
   if (m.usage && (m.usage.in || m.usage.out)) meta.push(`${fmtN(m.usage.in)} توکن ورودی، ${fmtN(m.usage.out)} خروجی`);
-  foot.appendChild(h('span.msg-meta', { text: meta.filter(Boolean).join(' · '), title: fullDateText(m.ts) }));
+  foot.appendChild(h('span.msg-meta', { text: meta.filter(Boolean).join('، '), title: fullDateText(m.ts) }));
   return foot;
 }
 

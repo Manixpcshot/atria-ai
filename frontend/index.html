@@ -62,7 +62,7 @@
     <header class="titlebar" data-tauri-drag-region>
       <div class="win-controls">
         <button class="wc" id="btnMin" type="button" title="کوچک‌کردن" aria-label="کوچک‌کردن"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></button>
-        <button class="wc" id="btnMax" type="button" title="بزرگ‌کردن" aria-label="بزرگ‌کردن"><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1"/></svg></button>
+        <button class="wc" id="btnMax" type="button" title="بزرگ‌کردن" aria-label="بزرگ‌کردن"><svg class="wc-grow" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1"/></svg><svg class="wc-shrink" viewBox="0 0 12 12"><rect x="1.5" y="3.5" width="7" height="7" rx="1"/><path d="M3.8 1.5h5.7a1 1 0 0 1 1 1v5.7"/></svg></button>
         <button class="wc wc-close" id="btnClose" type="button" title="بستن" aria-label="بستن برنامه"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></button>
       </div>
       <div class="brand">
@@ -420,7 +420,7 @@
               <label class="flabel" for="fullAccessProfileVal">محدودهٔ نوشتن خودکار فایل</label>
               <select id="fullAccessProfileVal">
                 <option value="workspace">فقط ورک‌اسپیس</option>
-                <option value="profile">پروفایل کاربر ویندوز — گسترده</option>
+                <option value="profile">پوشهٔ کاربر — گسترده</option>
                 <option value="system">کل سیستم — مسیر مطلق (با محافظت)</option>
               </select>
               <span class="fhint">از هر فایلی که عوض می‌شود نسخهٔ پشتیبان می‌ماند.</span>

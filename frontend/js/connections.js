@@ -289,7 +289,7 @@ function paintConnHead() {
   if (!c || !els.cfState) return;
   const state = connState(c);
   const ago = agoText(state.at);
-  els.cfState.textContent = state.text + (ago ? ' · ' + ago : '');
+  els.cfState.textContent = state.text + (ago ? '، ' + ago : '');
   els.cfState.dataset.tone = state.tone;
   const live = c.id === st.activeConnId;
   els.cfSetActive.disabled = live;
@@ -366,6 +366,7 @@ function renderProviderGallery() {
       const copy = mk('span', 'cc-copy');
       copy.appendChild(mk('bdi', 'cc-name', t.label));
       const sub = mk(t.base ? 'bdi' : 'span', 'cc-sub', t.base ? hostOf(t.base) : 'آدرس را خودت وارد کن');
+      sub.title = sub.textContent;
       if (t.base) sub.dir = 'ltr';
       copy.appendChild(sub);
       b.appendChild(copy);

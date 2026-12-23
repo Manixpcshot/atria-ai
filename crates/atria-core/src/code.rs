@@ -358,9 +358,10 @@ fn find_files(pattern: &str, folder: &str, root: &Path) -> Result<String, String
         let part = pattern.to_lowercase().replace('\\', "/");
         files.retain(|f| f.to_lowercase().contains(&part));
     }
-    let total = files.len();
     // git also lists files that were deleted but not committed yet.
-    let mut shown: Vec<String> = files.into_iter().take(SHOWN).filter(|f| root.join(f).is_file()).collect();
+    files.retain(|f| root.join(f).is_file());
+    let total = files.len();
+    let mut shown: Vec<String> = files.into_iter().take(SHOWN).collect();
     if shown.is_empty() {
         return Ok(if pattern.is_empty() { "(no files)".into() } else { format!("no file matches '{pattern}'") });
     }
@@ -953,11 +954,14 @@ impl Process {
 
     /// The output since the last call.
     fn news(&self) -> String {
+        let over = self.ended().is_some();
         let tail = locked(&self.output);
         let mut seen = locked(&self.seen);
         let from = seen.saturating_sub(tail.lost).min(tail.bytes.len());
-        *seen = tail.lost + tail.bytes.len();
-        let text = String::from_utf8_lossy(&tail.bytes[from..]).to_string();
+        // A letter whose second half is still on its way waits for the next call.
+        let to = if over { tail.bytes.len() } else { from + whole_letters(&tail.bytes[from..]) };
+        *seen = tail.lost + to;
+        let text = String::from_utf8_lossy(&tail.bytes[from..to]).to_string();
         cap_output(&text, 30_000)
     }
 
@@ -968,6 +972,16 @@ impl Process {
             let _ = child.wait();
         }
         self.ended();
+    }
+}
+
+/// How many of these bytes are complete letters: all but a UTF-8 sequence that
+/// was cut off at the very end.
+fn whole_letters(bytes: &[u8]) -> usize {
+    let start = (1..=bytes.len().min(3)).map(|back| bytes.len() - back).find(|&at| bytes[at] & 0xC0 != 0x80);
+    match start.map(|at| (at, std::str::from_utf8(&bytes[at..]))) {
+        Some((at, Err(e))) if e.error_len().is_none() => at,
+        _ => bytes.len(),
     }
 }
 
@@ -1326,9 +1340,9 @@ pub fn entries(root: &Path, path: &str) -> Result<Vec<Entry>, String> {
             let size = if kind.is_dir() { 0 } else { entry.metadata().map(|m| m.len()).unwrap_or(0) };
             Some(Entry { name, path, folder: kind.is_dir(), size })
         })
-        .take(LISTED)
         .collect();
     out.sort_by(|a, b| b.folder.cmp(&a.folder).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    out.truncate(LISTED); // after sorting: the folder gives its files in no order
     Ok(out)
 }
 

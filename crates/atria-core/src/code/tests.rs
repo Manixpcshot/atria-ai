@@ -262,3 +262,14 @@ fn the_catalog_fits_the_access() {
     let names: Vec<&str> = read.iter().filter_map(|t| t["name"].as_str()).collect();
     assert_eq!(names, ["list_files", "read_file", "extract_text"]);
 }
+
+#[test]
+fn a_letter_cut_in_half_waits_for_its_other_half() {
+    let text = "سلام✓".as_bytes();
+    assert_eq!(whole_letters(text), text.len());
+    assert_eq!(whole_letters(&text[..text.len() - 1]), 8, "the mark has three bytes and two of them are here");
+    assert_eq!(whole_letters(&text[..text.len() - 2]), 8);
+    assert_eq!(whole_letters(&text[..1]), 0);
+    assert_eq!(whole_letters(b""), 0);
+    assert_eq!(whole_letters(b"ok\xff"), 3, "bytes that are no text at all do not wait for ever");
+}

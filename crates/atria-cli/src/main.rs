@@ -391,11 +391,14 @@ fn write_starter(path: &Path) {
 
 /* ---------------- session ---------------- */
 
-fn system_prompt(full: bool) -> String {
+fn system_prompt(full: bool, tools: bool) -> String {
     let base = "You are Atria, a terminal agent embedded in the user's command line. \
 Be concise and terminal-friendly: short answers, plain text over heavy markdown, \
 fenced code blocks only when needed. Match the user's language.";
-    if full {
+    if !tools {
+        // Told about tools it does not have, a model writes made-up calls as text.
+        base.to_string() + " You have no tools here: answer from what you know and from the text you are given."
+    } else if full {
         base.to_string()
             + " You have full Claude-Code-style powers in the current working directory: \
 file tools (any path), terminal (run_command, run_code — PowerShell/Python/Node/sh) and \
@@ -418,7 +421,29 @@ struct Session {
     full: bool,
 }
 
+/// Where a key belongs: scheme, host and port of an address.
+fn site(base_url: &str) -> String {
+    let url = base_url.trim();
+    let from = url.find("://").map_or(0, |at| at + 3);
+    let end = url[from..].find('/').map_or(url.len(), |at| from + at);
+    url[..end].to_ascii_lowercase()
+}
+
 impl Session {
+    /// Another provider gets its own key, never the one of the provider before it.
+    fn move_to(&mut self, base_url: &str, keys: &mut std::collections::HashMap<String, String>) {
+        let (old, new) = (site(&self.base_url), site(base_url));
+        if old != new {
+            let left = std::mem::replace(&mut self.api_key, keys.get(&new).cloned().unwrap_or_default());
+            keys.insert(old, left);
+        }
+        self.base_url = base_url.to_string();
+    }
+
+    fn needs_key(&self) -> bool {
+        self.api_key.trim().is_empty() && !is_local_server(&self.base_url)
+    }
+
     fn cwd_string() -> String {
         std::env::current_dir()
             .map(|p| p.to_string_lossy().to_string())
@@ -434,7 +459,7 @@ impl Session {
             model: self.model.clone(),
             max_tokens: 8192,
             temperature: 0.4,
-            system: system_prompt(self.full),
+            system: system_prompt(self.full, self.tools),
             stream: true,
             tools: self.tools,
             tool_use_enabled: false,
@@ -1094,6 +1119,8 @@ Usage:
   atria-cli                        start an interactive session
   atria-cli \"prompt\"               single turn, then exit
   echo \"text\" | atria-cli          single turn from stdin
+  cat log | atria-cli \"why?\"       a question about piped text
+  atria-cli -- --text              everything after -- is the prompt
   atria-cli --init                 write a starter ~/.atria/cli.json
   atria-cli --config PATH          alternate config file
   atria-cli --model NAME           override the configured model
@@ -1121,19 +1148,23 @@ Config (~/.atria/cli.json):
   {{ \"base_url\": \"...\", \"model\": \"...\", \"kind\": \"openai|anthropic|deepseekweb\" }}
 
 The API key comes from the ATRIA_API_KEY environment variable and is never
-written to disk. In standard mode, file tools are scoped to
+written to disk. Switching with /provider keeps every key with its own provider.
+Without --full a file change is shown first and applied only if you answer y;
+a single turn has no tools unless you pass --tools or --full. In standard mode, file tools are scoped to
 ~/.atria/workspace; with --full they work in the current directory, like
 Claude Code. Self-update replaces only the atria-cli binary after a SHA-256 check."
     );
 }
 
 fn print_help_fa() {
-    println!("{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+    println!("{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
         rtl("atria-cli — ایجنت ترمینالی آتریا"),
         rtl("استفاده:"),
         rtl("  atria-cli                        شروع جلسهٔ تعاملی"),
         rtl("  atria-cli \"prompt\"               یک گفتگو، سپس خروج"),
         rtl("  echo \"متن\" | atria-cli          یک گفتگو از stdin"),
+        rtl("  cat log | atria-cli \"چرا؟\"       پرسش دربارهٔ متن واردشده"),
+        rtl("  atria-cli -- --text              هرچه بعد از -- بیاید متن پرسش است"),
         rtl("  atria-cli --init                 نوشتن ~/.atria/cli.json نمونه"),
         rtl("  atria-cli --config PATH          فایل تنظیمات جایگزین"),
         rtl("  atria-cli --model NAME           تغییر مدل بدون تغییر فایل"),
@@ -1158,9 +1189,11 @@ fn print_help_fa() {
         rtl("  /key [VALUE]          وضعیت کلید یا تنظیم آن (فقط این جلسه)"),
         rtl("  /exit                 خروج (Ctrl+D هم کار می‌کند)"),
     );
-    println!("{}\n{}\n{}\n{}\n{}",
+    println!("{}\n{}\n{}\n{}\n{}\n{}\n{}",
         rtl("کلید API فقط از متغیر محیطی ATRIA_API_KEY خوانده می‌شود و هرگز در"),
-        rtl("دیسک ذخیره نمی‌شود. در حالت استاندارد، ابزارهای فایل محدود به"),
+        rtl("دیسک ذخیره نمی‌شود. با /provider کلید هر ارائه‌دهنده پیش خودش می‌ماند."),
+        rtl("بدون --full تغییر فایل اول نشان داده می‌شود و فقط با y اعمال می‌شود."),
+        rtl("یک گفتگوی تکی بدون --tools یا --full ابزار ندارد. ابزارهای فایل محدود به"),
         rtl("~/.atria/workspace است؛ با --full در دایرکتوری فعلی کار می‌کنند،"),
         rtl("مثل Claude Code. خودبه‌روزرسانی فقط بعد از بررسی SHA-256 فایل"),
         rtl("atria-cli را جایگزین می‌کند."),
@@ -1457,6 +1490,8 @@ fn run_repl(
         full,
     };
     let mut history: Vec<atria_core::Message> = Vec::new();
+    // The keys of the providers left behind in this session, by their address.
+    let mut keys: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     print_banner(&session, cfg_path);
 
     // One-line update notice. A slow or missing network must not hold the
@@ -1558,18 +1593,17 @@ fn run_repl(
                     Some((nm, kind, url)) => {
                         session.kind = kind.to_string();
                         let target = custom_url.unwrap_or(url);
-                        let moved = target != session.base_url && !session.api_key.is_empty() && !is_local_server(target);
-                        session.base_url = target.to_string();
-                        if moved {
-                            eprintln!("{}", tx!("the API key is still the one from before; if this provider needs another, set it with /key <value>",
-                                "کلید API هنوز همان قبلی است؛ اگر این ارائه‌دهنده کلید دیگری می‌خواهد، با /key <value> واردش کن"));
-                        }
+                        session.move_to(target, &mut keys);
                         eprintln!(
                             "{} {nm}  ({})  {}",
                             tx!("provider set to:", "ارائه‌دهنده تنظیم شد:"),
                             c(&session.base_url, "90"),
                             tx!("— /model to pick a model", "— با /model مدل را انتخاب کن")
                         );
+                        if session.needs_key() {
+                            eprintln!("{}", tx!("this provider has no key yet: /key <value>. The key from before is not sent to it.",
+                                "این ارائه‌دهنده هنوز کلید ندارد: /key <value>. کلید قبلی برایش فرستاده نمی‌شود."));
+                        }
                     }
                     None => eprintln!(
                         "{}",
@@ -1633,7 +1667,12 @@ fn run_repl(
                 tx!(format!("unknown command: /{name} — try /help"),
                     format!("دستور ناشناخته: /{name} — /help را ببین"))
             ),
+            Cmd::Plain if session.needs_key() => {
+                eprintln!("{}", tx!("no API key for this provider: /key <value>", "این ارائه‌دهنده کلید ندارد: /key <value>"));
+            }
             Cmd::Plain => {
+                let told = decisions.clone();
+                let before = history.len();
                 let turn_line = if decisions.is_empty() { line.clone() } else {
                     format!("[ACTION REVIEW — outcome of what you prepared in your previous answer]\n{}\n\n{line}", std::mem::take(&mut decisions).trim_end())
                 };
@@ -1646,7 +1685,8 @@ fn run_repl(
                     Ok(_) => {}
                     Err(e) => {
                         eprintln!("{} {}", c(&tx!("error:", "خطا:"), "31;1"), e);
-                        history.pop(); // drop the failed user turn so it can be retried
+                        history.truncate(before); // the failed turn goes, so it can be asked again
+                        decisions = told;
                     }
                 }
                 for item in staged {
@@ -1684,6 +1724,34 @@ mod tests {
         for remote in ["https://api.openai.com/v1", "https://localhost.example.com", "https://example.com/localhost", ""] {
             assert!(!is_local_server(remote), "{remote}");
         }
+    }
+
+    #[test]
+    fn a_key_stays_with_its_provider() {
+        let mut keys = std::collections::HashMap::new();
+        let mut session = Session {
+            base_url: "https://api.atria-asi.ai".into(), model: "m".into(), kind: "anthropic".into(),
+            api_key: "sk-first".into(), tools: true, full: false,
+        };
+        session.move_to("https://API.atria-asi.ai/v1", &mut keys);
+        assert_eq!(session.api_key, "sk-first", "the same server under another path");
+        session.move_to("https://api.openai.com/v1", &mut keys);
+        assert!(session.api_key.is_empty() && session.needs_key());
+        session.api_key = "sk-second".into();
+        session.move_to("http://127.0.0.1:11434/v1", &mut keys);
+        assert!(session.api_key.is_empty() && !session.needs_key(), "a local server gets no key and needs none");
+        session.move_to("https://api.atria-asi.ai", &mut keys);
+        assert_eq!(session.api_key, "sk-first");
+        session.move_to("https://api.openai.com/v1", &mut keys);
+        assert_eq!(session.api_key, "sk-second");
+    }
+
+    #[test]
+    fn a_model_without_tools_is_not_told_to_use_them() {
+        assert!(!system_prompt(false, false).contains("Use the built-in tools"));
+        assert!(!system_prompt(true, false).contains("run_command"));
+        assert!(system_prompt(false, true).contains("Use the built-in tools"));
+        assert!(system_prompt(true, true).contains("run_command"));
     }
 
     #[test]
