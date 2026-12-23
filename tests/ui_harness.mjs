@@ -478,7 +478,15 @@ await section('تأیید کارها', async () => {
   await a.click(cards[0].querySelector('.review-undo'));
   eq('برگرداندن', [a.last('file_restore_backup'), cards[0].querySelector('.tool-state').textContent], [{ id: 'b1' }, 'برگردانده شد']);
 
+  let end;
+  const normal = a.engine.command_apply_command;
+  a.engine.command_apply_command = () => new Promise((resolve) => { end = () => resolve(normal()); });
   await a.click(cards[1].querySelector('.review-yes'));
+  const halt = cards[1].querySelector('.review-no');
+  ok('دستور تأییدشده را وسط کار می‌شود متوقف کرد', halt.textContent === 'توقف' && !halt.disabled);
+  await a.click(halt);
+  eq('توقف فقط همان دستور را می‌گیرد', [a.last('command_stop_command'), a.of('chat_stop').length, a.of('command_reject_command').length], [{ id: 'cmd1' }, 0, 0]);
+  end(); await sleep(5);
   ok('خروجی دستورِ تأییدشده دیده می‌شود', /hello-out/.test(cards[1].textContent));
   ok('و ذخیره می‌ماند', /hello-out/.test(a.saved()[0].messages[1].flow[1].out) && !a.ev('flowNeedsReview')([a.st.chats[0].messages[1].flow[1]]));
   await a.click(cards[2].querySelector('.review-yes'));
@@ -560,6 +568,13 @@ await section('اتصال‌ها', async () => {
   ok('مدل‌های سرور', /srv-a/.test(a.$('#settingsModal').textContent));
   a.type('#cfKey', ''); await sleep(450);
   ok('پاک‌کردن کلید آن را از مخزن هم برمی‌دارد', !('k1' in a.secrets));
+  // Clearing the key while the previous save is still on its way.
+  let slow;
+  a.engine.secret_set = ({ id, value }) => new Promise((resolve) => { slow = () => { a.secrets[id] = value; resolve(); }; });
+  a.type('#cfKey', 'sk-late'); await sleep(400);
+  a.type('#cfKey', ''); await sleep(10);
+  slow(); await sleep(450);
+  ok('کلیدی که وسط ذخیره پاک شود برنمی‌گردد', !('k1' in a.secrets));
   await a.click('#settingsX');
   ok('دکمهٔ بازگشت تنظیمات کار می‌کند', a.hidden('#settingsModal'));
   await a.say('بدون کلید');
@@ -832,10 +847,26 @@ await section('GitHub، MCP و شبکه', async () => {
   ok('هیچ رازی در حافظهٔ مرورگر نیست', !/ghp_secret|sk-test/.test(JSON.stringify({ ...a.w.localStorage })));
   await a.click('.mcp-card .danger'); await a.answer(true);
   eq('حذف سرور', a.settings().mcp_servers, []);
+  a.engine.github_connect = () => { throw 'اینترنت قطع است: ghp_again'; };
+  a.type('#githubTokenInput', 'ghp_again'); await a.click('#githubConnect'); await sleep(10);
+  ok('توکن با قطعی شبکه از فیلد نمی‌پرد و در متن خطا نیست', a.$('#githubTokenInput').value === 'ghp_again' && !/ghp_/.test(a.$('#githubStatus').textContent));
   a.type('#netProxy', 'http://127.0.0.1:7890'); await a.click('#netProxySave'); await sleep(5);
   eq('پروکسی', a.last('net_set_proxy'), { url: 'http://127.0.0.1:7890' });
   await a.click('#netConnTest'); await sleep(10);
   ok('آزمون شبکه نشانی اتصال فعال را می‌فرستد', a.last('net_test_conn').baseUrl === CONN.base && /وصل است/.test(a.$('#netConnResult').textContent));
+  a.close();
+});
+
+await section('مخزن امن و توکن خراب', async () => {
+  const server = { name: 'fs', command: 'npx', args: [], env: ['TOKEN='], _envId: 'mcp-env-1' };
+  const a = await launch({ settings: { mcp_servers: [server] }, engine: {
+    secret_get: ({ id }) => { if (id === 'mcp-env-1') throw 'keyring locked'; return 'sk-test'; },
+    github_status: () => { throw 'توکن باطل شده است'; },
+  } });
+  await a.click('#btnSettings'); await sleep(10);
+  ok('توکن باطل‌شدهٔ GitHub را می‌شود برداشت', !a.$('#githubDisconnect').disabled && /باطل/.test(a.$('#githubStatus').textContent));
+  eq('نام متغیرهای محیطی با قفل‌بودن مخزن از دست نمی‌رود', a.settings().mcp_servers[0].env, ['TOKEN=']);
+  ok('و دلیلش روی کارت سرور است', /keyring locked/.test(a.$('.mcp-status').textContent));
   a.close();
 });
 

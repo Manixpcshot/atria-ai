@@ -466,8 +466,11 @@ pub fn execute_with_data_root(
                 ToolOutcome { output, is_error: false }
             } else {
                 let mut out = String::new();
-                for (i, n) in notes.iter().enumerate().take(20) {
+                for (i, n) in notes.iter().enumerate().take(RECALLED) {
                     out.push_str(&format!("{}. [{}] {} — {}\n", i + 1, n.ts, n.title, n.content));
+                }
+                if notes.len() > RECALLED {
+                    out.push_str(&format!("… {} older notes; use a query to find them\n", notes.len() - RECALLED));
                 }
                 ToolOutcome { output: out, is_error: false }
             }
@@ -663,6 +666,7 @@ fn user_data_root() -> PathBuf {
 // ---------------------------------------------------------------------------
 
 const MAX_READ: usize = 256 * 1024;
+const RECALLED: usize = 40;
 
 pub(crate) struct ScopedPath {
     pub(crate) root: PathBuf,
@@ -704,7 +708,9 @@ pub(crate) fn is_protected_file_component(component: &str) -> bool {
         || lower.starts_with(".env")
         || (!source && lower.starts_with("cookies-"))
         || lower.starts_with("login data ")
-        || (!source && ["credential", "password", "passwd", "apikey"].iter().any(|word| compact.contains(word)))
+        || (!source && lower.contains('.') && ["credential", "password", "passwd", "apikey"].iter().any(|word| compact.contains(word)))
+        // Without an extension only the bare word: `app/forgot-password/` is a page.
+        || matches!(compact.as_str(), "credential" | "credentials" | "password" | "passwords" | "passwd" | "apikey" | "apikeys")
         || matches!(compact.as_str(), "secret" | "secrets")
         || matches!(compact.as_str(), "token" | "accesstoken" | "refreshtoken" | "authtoken")
         || matches!(Path::new(normalized).extension().and_then(|ext| ext.to_str()).map(str::to_ascii_lowercase).as_deref(),
@@ -839,7 +845,7 @@ fn split_system_path(raw: &str) -> Result<(PathBuf, String), String> {
 
 /// `raw` relative to `root`, when it is an absolute path inside it. Commands
 /// print absolute paths, so the model uses them for project files too.
-fn inside_root(raw: &str, root: &Path) -> Option<String> {
+pub(crate) fn inside_root(raw: &str, root: &Path) -> Option<String> {
     let plain = |s: &str| s.trim().trim_start_matches(r"\\?\").replace('\\', "/").trim_end_matches('/').to_string();
     let (path, base) = (plain(raw), plain(&root.to_string_lossy()));
     if base.is_empty() || base.ends_with(':') {
@@ -1443,20 +1449,13 @@ fn validate_auto_write_path(
 ) -> Result<PathBuf, String> {
     if system_scope {
         // The drive root is the write base; the absolute target is re-checked
-        // here (defense in depth) and the private Atria data root is refused
-        // in both directions.
+        // here (defense in depth) and the private Atria data root is refused.
         let (drive, rest) = split_system_path(raw)?;
         if rest.is_empty() {
             return Err("مسیر فایل باید یک فایل مشخص باشد، نه ریشهٔ درایو".into());
         }
-        if let Ok(private_root) = std::fs::canonicalize(data_root) {
-            if private_root.starts_with(&drive) {
-                if let Ok(drive_canon) = std::fs::canonicalize(&drive) {
-                    if drive_canon == private_root || private_root.starts_with(&drive_canon) {
-                        return Err("نوشتن در داده‌های خصوصی Atria مسدود است".into());
-                    }
-                }
-            }
+        if std::fs::canonicalize(data_root).is_ok_and(|private| inside_root(raw, &private).is_some()) {
+            return Err("نوشتن در داده‌های خصوصی Atria مسدود است".into());
         }
         return std::fs::canonicalize(&drive)
             .map_err(|error| format!("خواندن ریشهٔ درایو ناموفق بود: {error}"));
@@ -1614,6 +1613,13 @@ pub fn apply_pending_edit(id: &str, data_root: &Path) -> Result<String, String> 
     let backup_id = new_id("backup");
     let backup_dir = data_root.join("backups");
     std::fs::create_dir_all(&backup_dir).map_err(|e| e.to_string())?;
+    static TIDIED: std::sync::Once = std::sync::Once::new();
+    TIDIED.call_once(|| {
+        remove_old_files(&backup_dir, 90);
+        for staged in ["pending-edits", "pending-commands", "pending-browser-actions"] {
+            remove_old_files(&data_root.join(staged), 30);
+        }
+    });
     let existed = current.is_some();
     let backup_path = if existed {
         let p = backup_dir.join(format!("{backup_id}.bak"));
@@ -1711,9 +1717,24 @@ struct Parser<'a> {
 
 /// Evaluate an arithmetic expression. Errors are user-safe strings.
 pub fn calc(expr: &str) -> Result<f64, String> {
-    let chars: Vec<char> = expr.chars().collect();
+    // As people write it: Persian digits, × ÷ −, and ** for powers.
+    let plain = |c: char| match c {
+        '۰'..='۹' => char::from(b'0' + (c as u32 - '۰' as u32) as u8),
+        '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
+        '×' | '·' => '*',
+        '÷' => '/',
+        '−' | '–' => '-',
+        '٫' => '.',
+        '٪' => '%',
+        c => c,
+    };
+    let chars: Vec<char> = expr.chars().filter(|&c| c != '٬').map(plain).collect::<String>().replace("**", "^").chars().collect();
     if chars.is_empty() {
         return Err("empty expression".to_string());
+    }
+    // Every nested bracket or sign is a nested call.
+    if chars.iter().filter(|c| matches!(c, '(' | '-' | '+' | '^')).count() > 500 {
+        return Err("the expression is too long".to_string());
     }
     let mut p = Parser { s: &chars, i: 0 };
     let v = p.expr()?;
@@ -1821,6 +1842,16 @@ impl<'a> Parser<'a> {
                 {
                     self.i += 1;
                 }
+                // 1.5e-3
+                if matches!(self.s.get(self.i), Some('e' | 'E')) {
+                    let sign = usize::from(matches!(self.s.get(self.i + 1), Some('+' | '-')));
+                    if self.s.get(self.i + 1 + sign).is_some_and(char::is_ascii_digit) {
+                        self.i += 1 + sign;
+                        while self.s.get(self.i).is_some_and(char::is_ascii_digit) {
+                            self.i += 1;
+                        }
+                    }
+                }
                 let num: String = self.s[start..self.i].iter().collect();
                 num.parse::<f64>().map_err(|_| format!("bad number \"{num}\""))
             }
@@ -1829,13 +1860,25 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// A program without a console window of its own.
+fn quiet(program: &str) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut command = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 /// Fixed, read-only system snapshot. Commands are hard-coded (no user input
 /// is ever passed to a shell), so there is no injection surface.
 fn system_info() -> ToolOutcome {
     let mut lines: Vec<String> = Vec::new();
     lines.push(format!("platform: {}", std::env::consts::OS));
     if cfg!(windows) {
-        if let Ok(out) = std::process::Command::new("cmd").arg("/C").arg("ver").output() {
+        if let Ok(out) = quiet("cmd").arg("/C").arg("ver").output() {
             if out.status.success() {
                 let v = String::from_utf8_lossy(&out.stdout).trim().to_string();
                 if !v.is_empty() {
@@ -1843,7 +1886,7 @@ fn system_info() -> ToolOutcome {
                 }
             }
         }
-    } else if let Ok(out) = std::process::Command::new("uname").arg("-sr").output() {
+    } else if let Ok(out) = quiet("uname").arg("-sr").output() {
         if out.status.success() {
             lines.push(format!("os: {}", String::from_utf8_lossy(&out.stdout).trim()));
         }
@@ -1851,7 +1894,7 @@ fn system_info() -> ToolOutcome {
     if let Ok(n) = std::thread::available_parallelism() {
         lines.push(format!("cpu_cores: {}", n.get()));
     }
-    if let Ok(out) = std::process::Command::new("hostname").output() {
+    if let Ok(out) = quiet("hostname").output() {
         if out.status.success() {
             let h = String::from_utf8_lossy(&out.stdout).trim().to_string();
             if !h.is_empty() {
@@ -1976,6 +2019,38 @@ pub fn stop_running_commands() {
 
 const COMMAND_STOPPED: &str = "دستور با توقف کاربر قطع شد";
 
+/// How many commands run at this moment.
+static RUNNING_COMMANDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// Commands the user started from a card in the chat and stopped again there.
+static STOPPED_CARDS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// The stop button on the card of an approved command.
+pub fn stop_approved_command(id: &str) {
+    STOPPED_CARDS.lock().unwrap_or_else(|e| e.into_inner()).push(id.to_string());
+}
+
+/// The app is closing: end what still runs and give it a moment to do so.
+pub fn end_running_commands() {
+    stop_running_commands();
+    let begun = std::time::Instant::now();
+    while RUNNING_COMMANDS.load(Ordering::SeqCst) > 0 && begun.elapsed() < std::time::Duration::from_secs(2) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+struct Running;
+impl Running {
+    fn new() -> Self {
+        RUNNING_COMMANDS.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+impl Drop for Running {
+    fn drop(&mut self) {
+        RUNNING_COMMANDS.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
@@ -2079,14 +2154,15 @@ pub(crate) fn shell(command: &str, cwd: Option<&Path>) -> std::process::Command 
     cmd
 }
 
-/// Spawn the shell with the command, bounded by `timeout`. stdout+stderr are
-/// drained on separate threads (avoids pipe deadlocks), the child is killed
-/// on timeout. Returns (exit code, capped combined output).
+#[cfg(test)]
 fn run_command_capped(command: &str, cwd: Option<&std::path::Path>, timeout: std::time::Duration) -> Result<(i32, String), String> {
     run_command_until(command, cwd, timeout, None, || false)
 }
 
-/// Same as `run_command_capped`, and also ends when `stopped` turns true.
+/// Spawn the shell with the command, bounded by `timeout`. stdout+stderr are
+/// drained on separate threads (avoids pipe deadlocks); the child and what it
+/// started are killed at the time limit or when `stopped` turns true. Returns
+/// (exit code, capped combined output).
 fn run_command_until(
     command: &str,
     cwd: Option<&std::path::Path>,
@@ -2094,6 +2170,7 @@ fn run_command_until(
     live: Option<LiveBuffer>,
     stopped: impl Fn() -> bool,
 ) -> Result<(i32, String), String> {
+    let _running = Running::new();
     let mut child = shell(command, cwd).spawn().map_err(|e| format!("اجرای دستور ناموفق بود: {e}"))?;
     let (out_reader, out) = collect_output(child.stdout.take().expect("stdout piped"), live.clone());
     let (err_reader, err) = collect_output(child.stderr.take().expect("stderr piped"), live);
@@ -2104,17 +2181,18 @@ fn run_command_until(
             Ok(None) => {}
             Err(e) => return Err(format!("پیگیری اجرای دستور ناموفق بود: {e}")),
         }
-        if stopped() {
-            kill_command_tree(&mut child);
-            let _ = child.wait();
-            return Err(COMMAND_STOPPED.into());
-        }
-        if start.elapsed() > timeout {
+        let reason = if stopped() {
+            Some(COMMAND_STOPPED.to_string())
+        } else if start.elapsed() > timeout {
+            Some(format!("دستور بیش از {} ثانیه طول کشید و متوقف شد", timeout.as_secs()))
+        } else {
+            None
+        };
+        if let Some(mut message) = reason {
             kill_command_tree(&mut child);
             let _ = child.wait();
             // Say what it printed until then; that is usually the reason.
             let so_far = cap_output(&format!("{}{}", output_text(&out), output_text(&err)), COMMAND_OUTPUT_CAP);
-            let mut message = format!("دستور بیش از {} ثانیه طول کشید و متوقف شد", timeout.as_secs());
             if !so_far.trim().is_empty() {
                 message.push_str(&format!("\nخروجی تا آن لحظه:\n{so_far}"));
             }
@@ -2213,7 +2291,13 @@ pub fn apply_pending_command(id: &str, data_root: &Path, timeout_secs: u64) -> R
     command_folder(&Value::Null, &pending.cwd)?;
     let cwd_path = std::path::PathBuf::from(&pending.cwd);
     let cwd_arg = if cwd_path.is_dir() { Some(cwd_path.as_path()) } else { None };
-    let (exit, output) = run_command_capped(&pending.command, cwd_arg, std::time::Duration::from_secs(timeout_secs))?;
+    let epoch = COMMAND_STOP_EPOCH.load(Ordering::SeqCst);
+    let stopped = || {
+        COMMAND_STOP_EPOCH.load(Ordering::SeqCst) != epoch || STOPPED_CARDS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|s| s == id)
+    };
+    let result = run_command_until(&pending.command, cwd_arg, std::time::Duration::from_secs(timeout_secs), None, stopped);
+    STOPPED_CARDS.lock().unwrap_or_else(|e| e.into_inner()).retain(|s| s != id);
+    let (exit, output) = result?;
     Ok(format!("دستور اجرا شد (تأییده‌شده توسط کاربر). کد خروجی: {exit}\nپوشهٔ اجرا: {}\nخروجی:\n{output}", pending.cwd))
 }
 
@@ -2239,9 +2323,21 @@ pub fn reject_pending_command(id: &str, data_root: &Path) -> Result<(), String> 
 const MAX_CODE_CHARS: usize = 40_000;
 
 fn detect_lang(code: &str) -> &'static str {
-    let c = code.trim_start();
+    let c = code.trim_start_matches('\u{feff}').trim_start();
     if c.starts_with("#!") {
-        return "sh";
+        let first = c.lines().next().unwrap_or("");
+        return if first.contains("python") {
+            "python"
+        } else if first.contains("node") {
+            "javascript"
+        } else if first.contains("bash") {
+            "bash"
+        } else {
+            "sh"
+        };
+    }
+    if is_js_module(code) {
+        return "javascript";
     }
     if c.starts_with("@echo") || c.starts_with("::") || c.starts_with("REM ") {
         return "bat";
@@ -2268,6 +2364,27 @@ fn detect_lang(code: &str) -> &'static str {
     "python"
 }
 
+/// `import x from "y"` is JavaScript, `import x` is Python.
+fn is_js_module(code: &str) -> bool {
+    code.lines().map(str::trim).any(|l| {
+        let from = [" from '", " from \"", "}from'", "}from\"", "import '", "import \""].iter().any(|p| l.contains(p));
+        (l.starts_with("import ") || l.starts_with("import{") || l.starts_with("export {")) && from
+            || ["export default ", "export const ", "export function "].iter().any(|p| l.starts_with(p))
+    })
+}
+
+/// The names models use for the supported languages.
+fn known_lang(name: &str) -> &str {
+    match name {
+        "py" | "python3" => "python",
+        "js" | "node" | "nodejs" | "mjs" => "javascript",
+        "ps" | "ps1" | "pwsh" => "powershell",
+        "cmd" | "batch" => "bat",
+        "shell" | "zsh" => "sh",
+        other => other,
+    }
+}
+
 fn code_command(lang: &str, script: &Path) -> Result<String, String> {
     let quoted = format!("\"{}\"", script.display());
     let command = match lang {
@@ -2288,7 +2405,7 @@ fn code_command(lang: &str, script: &Path) -> Result<String, String> {
             }
             quoted // run_command already wraps with cmd /C
         }
-        "sh" => format!("sh {quoted}"),
+        "sh" | "bash" => format!("{lang} {quoted}"),
         other => return Err(format!("زبان \'{other}\' پشتیبانی نمی‌شود (python/javascript/powershell/bat/sh)")),
     };
     if command.chars().count() > MAX_COMMAND_CHARS {
@@ -2297,13 +2414,13 @@ fn code_command(lang: &str, script: &Path) -> Result<String, String> {
     Ok(command)
 }
 
-/// Scripts stay for a week, so the path shown in the chat still works for a
-/// while; before, they piled up for good.
-fn remove_old_scripts(dir: &Path) {
-    const WEEK: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
+/// Atria's own helper files, such as scripts and undo copies, stay for a while
+/// so that older chats still work, but do not pile up for good.
+fn remove_old_files(dir: &Path, days: u64) {
+    let limit = std::time::Duration::from_secs(days * 24 * 3600);
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let age = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
-        if age.is_some_and(|age| age > WEEK) {
+        if age.is_some_and(|age| age > limit) {
             let _ = std::fs::remove_file(entry.path());
         }
     }
@@ -2318,22 +2435,23 @@ async fn run_code_tool(input: &Value, full_access_mode: bool, command_cwd: &str,
         return Err(format!("کد بیش از {MAX_CODE_CHARS} نویسه است"));
     }
     let lang = match input.get("lang").and_then(Value::as_str) {
-        Some(l) if !l.trim().is_empty() => l.trim().to_ascii_lowercase(),
+        Some(l) if !l.trim().is_empty() => known_lang(&l.trim().to_ascii_lowercase()).to_string(),
         _ => detect_lang(&code).to_string(),
     };
     let ext = match lang.as_str() {
         "python" => "py",
+        "javascript" if is_js_module(&code) => "mjs",
         "javascript" => "js",
         "powershell" => "ps1",
         "bat" => "bat",
-        "sh" => "sh",
+        "sh" | "bash" => "sh",
         other => return Err(format!("زبان \'{other}\' پشتیبانی نمی‌شود (python/javascript/powershell/bat/sh)")),
     };
     let command_cwd = command_folder(input, command_cwd)?;
     let id = new_id("code");
     let dir = data_root.join("code");
     std::fs::create_dir_all(&dir).map_err(|e| format!("ساخت پوشهٔ کد موقت نشد: {e}"))?;
-    remove_old_scripts(&dir);
+    remove_old_files(&dir, 7);
     let script = dir.join(format!("{id}.{ext}"));
     // Windows PowerShell reads a script without this mark in the system's old
     // encoding and garbles Persian text.
@@ -3024,10 +3142,10 @@ mod tests {
 
     #[test]
     fn source_files_about_passwords_are_not_secrets() {
-        for open in ["password.rs", "PasswordReset.vue", "credentials.ts", "api-key.go", "tokens", "browser", ".env.example"] {
+        for open in ["password.rs", "PasswordReset.vue", "credentials.ts", "api-key.go", "tokens", "browser", ".env.example", "forgot-password", "PasswordReset"] {
             assert!(!is_protected_file_component(open), "{open}");
         }
-        for closed in ["passwords.csv", "credentials.json", "credentials", "password.txt", "token", ".env", ".env.local", "id_rsa", "server.key"] {
+        for closed in ["passwords.csv", "credentials.json", "credentials", "Passwords", "password.txt", "my-passwords.docx", "token", ".env", ".env.local", "id_rsa", "server.key"] {
             assert!(is_protected_file_component(closed), "{closed}");
         }
     }
@@ -3038,6 +3156,10 @@ mod tests {
         assert_eq!(calc("1/4096000000"), "1/4096000000 = 0.000000000244140625");
         assert_eq!(calc("0.1+0.2"), "0.1+0.2 = 0.3");
         assert_eq!(calc("10/4"), "10/4 = 2.5");
+        assert_eq!(calc("۱۲×۳ − ۴٫۵"), "۱۲×۳ − ۴٫۵ = 31.5");
+        assert_eq!(calc("2**10 + 1.5e3"), "2**10 + 1.5e3 = 2524");
+        assert!(calc(&"(".repeat(200_000)).starts_with("calc error"));
+        assert!(calc(&"-".repeat(200_000)).starts_with("calc error"));
     }
 
     #[tokio::test]
@@ -3231,6 +3353,28 @@ mod tests {
         let _ = std::fs::remove_dir_all(&data_root);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn an_approved_command_can_be_stopped_from_its_card() {
+        let data_root = terminal_temp("stop-card");
+        let staged = stage_command("echo started; sleep 30", &data_root.to_string_lossy(), &data_root);
+        let id = staged.output.split_once("[ATRIA_PENDING_COMMAND:").unwrap().1.split(']').next().unwrap().to_string();
+        let begun = std::time::Instant::now();
+        let stopper = {
+            let id = id.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(400));
+                stop_approved_command(&id);
+            })
+        };
+        let error = apply_pending_command(&id, &data_root, 60).unwrap_err();
+        stopper.join().unwrap();
+        assert!(begun.elapsed().as_secs() < 10);
+        assert!(error.starts_with(COMMAND_STOPPED) && error.contains("started"), "{error}");
+        assert!(STOPPED_CARDS.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&data_root);
+    }
+
     #[tokio::test]
     async fn terminal_ask_mode_reject_drops_stage() {
         let data_root = terminal_temp("reject");
@@ -3326,6 +3470,10 @@ mod tests {
         assert_eq!(detect_lang("def f():\n    return 1"), "python");
         assert_eq!(detect_lang("console.log(1)"), "javascript");
         assert_eq!(detect_lang("#!/bin/sh\necho hi"), "sh");
+        assert_eq!(detect_lang("#!/usr/bin/env python3\nprint(1)"), "python");
+        assert_eq!(detect_lang("import fs from 'node:fs'\nfs.readdirSync('.')"), "javascript");
+        assert_eq!(detect_lang("import os\nfrom sys import argv"), "python");
+        assert_eq!(known_lang("node"), "javascript");
         assert_eq!(detect_lang("@echo off\necho hi"), "bat");
         let p = PathBuf::from("/tmp/code/code-x.py");
         let c = code_command("python", &p).unwrap();

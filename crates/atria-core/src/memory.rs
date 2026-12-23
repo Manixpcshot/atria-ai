@@ -88,20 +88,28 @@ impl MemoryStore {
         &self.notes
     }
 
-    /// Case-insensitive search in title + content. `None` lists everything.
+    /// Case-insensitive search in title + content, newest first; notes with
+    /// more of the words come before those with fewer. `None` lists everything.
     pub fn search(&self, q: Option<&str>) -> Vec<&Note> {
-        match q {
-            None | Some("") => self.notes.iter().collect(),
-            Some(q) => {
-                let ql = q.to_lowercase();
-                self.notes
-                    .iter()
-                    .filter(|n| {
-                        n.title.to_lowercase().contains(&ql) || n.content.to_lowercase().contains(&ql)
-                    })
-                    .collect()
-            }
+        // Persian text comes with Arabic letters from some keyboards.
+        let plain = |s: &str| s.to_lowercase().replace('ي', "ی").replace('ك', "ک");
+        let query = plain(q.unwrap_or("").trim());
+        if query.is_empty() {
+            return self.notes.iter().rev().collect();
         }
+        let words: Vec<&str> = query.split_whitespace().collect();
+        let mut found: Vec<(usize, &Note)> = self
+            .notes
+            .iter()
+            .rev()
+            .filter_map(|n| {
+                let text = plain(&format!("{}\n{}", n.title, n.content));
+                let hits = words.iter().filter(|w| text.contains(**w)).count() + usize::from(text.contains(&query));
+                (hits > 0).then_some((hits, n))
+            })
+            .collect();
+        found.sort_by_key(|(hits, _)| std::cmp::Reverse(*hits));
+        found.into_iter().map(|(_, n)| n).collect()
     }
 
     fn save(&self) -> Result<(), String> {
@@ -133,7 +141,10 @@ mod tests {
         assert_eq!(mem2.notes().len(), 2, "store must persist to disk");
         assert_eq!(mem2.search(Some("rust")).len(), 1);
         assert_eq!(mem2.search(Some("قهوه")).len(), 1);
-        assert_eq!(mem2.search(None).len(), 2);
+        assert_eq!(mem2.search(None)[0].title, "project", "newest first");
+        assert_eq!(mem2.search(Some("which language does Atria use"))[0].title, "project");
+        assert_eq!(mem2.search(Some("قهوه شكر")).len(), 1, "Arabic letters are the same word");
+        assert!(mem2.search(Some("nothing")).is_empty());
 
         mem2.clear().unwrap();
         assert_eq!(MemoryStore::open(&path).notes().len(), 0);

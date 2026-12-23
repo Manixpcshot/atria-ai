@@ -6,7 +6,7 @@
 //! (`tools::resolve_scoped_path`), and git is only ever asked to read.
 
 use crate::tools::{
-    cap_output, command_folder, contains_credential_material, is_protected_file_component, kill_command_tree, new_id,
+    cap_output, command_folder, contains_credential_material, inside_root, is_protected_file_component, kill_command_tree, new_id,
     plain_path, read_utf8_file_capped, resolve_file_target, resolve_scoped_path, shell, user_profile_root,
     validate_command, ToolOutcome, MAX_WRITE,
 };
@@ -208,10 +208,16 @@ pub async fn execute_code_tool(name: &str, input: &Value, root: &Path) -> Option
 pub fn at_home(input: &Value, root: &Path, allowed: bool) -> (PathBuf, Value) {
     let raw = input["path"].as_str().unwrap_or("").trim();
     let rest = if raw == "~" { Some("") } else { raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) };
-    match (rest, user_profile_root()) {
-        (Some(rest), Some(home)) if allowed => {
+    let home = user_profile_root().filter(|_| allowed);
+    // Commands print absolute paths; those below the home folder work too.
+    let rest = rest.map(str::to_string).or_else(|| {
+        let home = home.as_ref()?;
+        if inside_root(raw, root).is_some() { None } else { inside_root(raw, home) }
+    });
+    match (rest, home) {
+        (Some(rest), Some(home)) => {
             let mut input = input.clone();
-            input["path"] = Value::String(rest.to_string());
+            input["path"] = Value::String(rest);
             (home, input)
         }
         _ => (root.to_path_buf(), input.clone()),

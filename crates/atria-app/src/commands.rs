@@ -254,6 +254,12 @@ pub async fn command_apply_command(id: String, state: State<'_, AppState>) -> Re
         .map_err(|e| e.to_string())?
 }
 
+/// Stop an approved command that is still running.
+#[tauri::command]
+pub fn command_stop_command(id: String) {
+    atria_core::tools::stop_approved_command(&id);
+}
+
 #[tauri::command]
 pub fn command_reject_command(id: String, state: State<'_, AppState>) -> Result<(), String> {
     let root = state.mem_path.parent().unwrap_or_else(|| std::path::Path::new("."));

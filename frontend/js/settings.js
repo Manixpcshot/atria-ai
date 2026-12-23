@@ -207,7 +207,6 @@ function paintGithubStatus(identity, error) {
   if (!els.githubStatus) return;
   if (error) {
     els.githubStatus.textContent = 'وضعیت GitHub: ' + error;
-    if (els.githubDisconnect) els.githubDisconnect.disabled = true;
     return;
   }
   if (identity && identity.login) {
@@ -222,7 +221,10 @@ async function refreshGithubStatus() {
   if (!els.githubStatus || !window.__atria || !window.__atria.github_status) return;
   els.githubStatus.textContent = 'در حال بررسی مخزن امن سیستم…';
   try { paintGithubStatus(await window.__atria.github_status()); }
-  catch (e) { paintGithubStatus(null, errText(e)); }
+  catch (e) {
+    paintGithubStatus(null, errText(e));
+    if (els.githubDisconnect) els.githubDisconnect.disabled = false; // an expired token must be removable
+  }
 }
 async function connectGithub() {
   if (!els.githubTokenInput || !window.__atria || !window.__atria.github_connect) return;
@@ -236,8 +238,8 @@ async function connectGithub() {
     paintGithubStatus(identity);
     toast('اتصال GitHub با موفقیت ذخیره شد.', 'ok');
   } catch (e) {
+    // The token stays in its field: the network may be all that failed.
     const message = errText(e).split(token).join('[پنهان]');
-    els.githubTokenInput.value = '';
     paintGithubStatus(null, message);
     toast('ذخیرهٔ GitHub ناموفق بود؛ جزئیات در تنظیمات است.', 'err');
   } finally {
@@ -281,8 +283,13 @@ async function hydrateMcpEnv() {
   for (const sv of mcpServers()) {
     if (sv._status === MCP_BUSY) sv._status = ''; // the app was closed during a test
     if (sv._envId) {
-      try { sv.env = JSON.parse(await window.__atria.secret_get({ id: sv._envId }) || '[]'); }
-      catch { sv.env = []; }
+      try {
+        const stored = await window.__atria.secret_get({ id: sv._envId });
+        if (stored) sv.env = JSON.parse(stored);
+      } catch (e) { // the names stay, so the user sees what is missing
+        sv._ok = false;
+        sv._status = 'مقدارهای محیطی از مخزن امن خوانده نشد: ' + errText(e);
+      }
     } else await storeMcpEnv(sv); // values saved in plain text by older versions
   }
   saveSettings();

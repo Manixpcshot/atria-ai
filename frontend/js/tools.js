@@ -298,6 +298,7 @@ const REVIEWS = {
     marker: 'PENDING_COMMAND', tools: ['run_command', 'run_code'],
     note: 'دستور هنوز اجرا نشده است.', yes: 'اجرا', no: 'رد', busy: 'در حال اجرا…',
     apply: (id) => window.__atria.command_apply_command({ id }), reject: (id) => window.__atria.command_reject_command({ id }),
+    stop: (id) => window.__atria.command_stop_command({ id }),
     applied: 'اجرا شد', rejected: 'رد شد', failed: 'اجرا نشد',
   },
   github: {
@@ -355,6 +356,12 @@ function paintReview(card, kind, id) {
   yes.onclick = async () => {
     lock(true);
     note.textContent = spec.busy;
+    if (spec.stop) { // a build may take minutes
+      no.textContent = 'توقف';
+      no.disabled = false;
+      no.onclick = () => { no.disabled = true; note.textContent = 'در حال توقف…'; spec.stop(id).catch(() => {}); };
+      no.focus();
+    }
     try {
       decide('applied', appliedOutput(kind, item.out, String(await spec.apply(id) || '')));
     } catch (e) {

@@ -111,6 +111,7 @@ fn main() {
             commands::reject_pending_url,
             commands::command_apply_command,
             commands::command_reject_command,
+            commands::command_stop_command,
             commands::dirs_info,
             commands::downloads_root_info,
             commands::chats_load,
@@ -164,6 +165,7 @@ fn main() {
             // A dev server the model started must not outlive the app.
             if let tauri::RunEvent::Exit = event {
                 atria_core::code::stop_all_processes();
+                atria_core::tools::end_running_commands();
             }
         });
 }

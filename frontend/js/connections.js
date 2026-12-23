@@ -53,7 +53,8 @@ function saveConns() {
           await window.__atria.secret_delete({ id: c.id });
         }
         const live = st.conns.find((item) => item.id === c.id);
-        if (live) live._secretDelete = false;
+        // The key may have been cleared while this older copy was being written.
+        if (live && c._secretDelete) live._secretDelete = false;
       } catch (error) { failures.push(errText(error)); }
     }
     // Even if the OS credential store rejects a write, never keep plaintext in browser storage.
