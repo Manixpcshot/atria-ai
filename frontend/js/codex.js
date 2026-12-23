@@ -148,15 +148,15 @@ function syncBench() {
     bench.tree.clear();
     bench.folders.clear();
   }
-  if (!shown) { clearTimeout(bench.poll); bench.poll = 0; return; }
   paintBench();
-  refreshBench();
+  if (codexOn()) refreshBench(); else { clearTimeout(bench.poll); bench.seq++; }
 }
 // Something may have changed on the disk. Several signals in a row ask once.
 function codeChanged() {
   clearTimeout(bench.timer);
-  bench.timer = setTimeout(() => { if (benchShown()) refreshBench(); }, 400);
+  bench.timer = setTimeout(() => { if (codexOn()) refreshBench(); }, 400);
 }
+function changedFiles() { const git = bench.info && bench.info.git; return git ? git.changes.length + git.more : 0; }
 async function refreshBench() {
   const seq = ++bench.seq;
   const root = bench.key;
@@ -167,6 +167,8 @@ async function refreshBench() {
   if (seq !== bench.seq || root !== bench.key) return;
   bench.info = info || { error: 'پاسخی از موتور نرسید.' };
   bench.procs = procs || [];
+  els.btnBench.dataset.count = changedFiles() ? faNum(changedFiles()) : '';
+  if (!benchShown()) return;
   // Whatever is open is read again, because it may be what changed.
   await Promise.all([
     ...[...bench.opened.keys()].map((path) => loadDiff(path)),
@@ -242,16 +244,14 @@ function paintBench() {
   setHidden(els.benchPick, !!projectFolder());
   paintBenchPlan();
 
-  const changed = info && info.git ? info.git.changes.length + info.git.more : 0;
   const running = bench.procs.filter((p) => p.running).length;
-  const counts = { changes: changed, procs: running };
+  const counts = { changes: changedFiles(), procs: running };
   els.benchTabs.innerHTML = '';
   for (const [key, label] of BENCH_TABS) {
     const on = bench.tab === key;
     els.benchTabs.appendChild(h('button.bench-tab', { cls: on ? 'on' : '', data: { tab: key }, attrs: { role: 'tab', 'aria-selected': String(on) }, onclick: () => openBenchTab(key) },
       label, counts[key] ? h('b', { text: faNum(counts[key]) }) : null));
   }
-  els.btnBench.dataset.count = changed ? faNum(changed) : '';
 
   const pane = els.benchPane;
   const top = pane.scrollTop;

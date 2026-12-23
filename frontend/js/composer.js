@@ -45,6 +45,7 @@ function send() {
   els.input.value = '';
   clearAttach();
   startTurn();
+  syncModeNote();
 }
 
 /* ---------------- attachments ---------------- */
@@ -325,15 +326,17 @@ function syncModeNote() {
   const full = st.settings.full_access_mode === true;
   const folder = projectFolder();
   const terminal = st.settings.terminal_tools !== false;
-  const shown = full || (codex && (!folder || !terminal));
+  // The home screen of Codex offers the folders itself.
+  const home = !(currentChat() && currentChat().messages.length);
+  const shown = full || (codex && ((!folder && !home) || !terminal));
   setHidden(els.modeNote, !shown);
   if (!shown) return;
   els.modeNote.dataset.tone = full ? 'warn' : '';
   els.modeNoteText.textContent = full
     ? 'Full Access روشن است: همهٔ ابزارها بدون پرسش کار می‌کنند.'
-    : !folder ? 'پوشه‌ای انتخاب نشده است؛ کدکس در ورک‌اسپیس آتریا کار می‌کند.' : 'ترمینال در تنظیمات خاموش است؛ کدکس دستوری اجرا نمی‌کند.';
-  els.modeNoteBtn.textContent = full ? 'خاموش کن' : !folder ? 'انتخاب پوشه' : 'روشن کردن';
-  els.modeNoteBtn.onclick = (e) => { e.stopPropagation(); if (full) setFullAccessMode(false); else if (!folder) openProjectMenu(); else openSettings('access'); };
+    : !terminal ? 'ترمینال در تنظیمات خاموش است؛ کدکس دستوری اجرا نمی‌کند.' : 'پوشه‌ای انتخاب نشده است؛ کدکس در ورک‌اسپیس آتریا کار می‌کند.';
+  els.modeNoteBtn.textContent = full ? 'خاموش کن' : !terminal ? 'روشن کردن' : 'انتخاب پوشه';
+  els.modeNoteBtn.onclick = (e) => { e.stopPropagation(); if (full) setFullAccessMode(false); else if (!terminal) openSettings('access'); else openProjectMenu(); };
 }
 
 /* ---------------- ⋯ menu ---------------- */

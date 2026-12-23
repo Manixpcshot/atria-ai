@@ -274,19 +274,16 @@ function onApproval(id, askId, preview) {
   live((run) => {
     let card = findCard(run, id);
     if (!card || cardDone(card)) card = newToolCard(run, id, 'run_command');
-    if (run.group) setPanelOpen(run.group.panel, true);
-    run.waiting = { card, answer: paintQuestion(card, askId, preview, () => {
-      card._t0 = Date.now();
-      if (st.run === run) { run.waiting = null; setNow(run, card._item.title); }
-      paintWaiting();
-      if (!card._touched) card.classList.remove('open');
-    }) };
+    paintQuestion(card, preview);
+    const group = card.closest('.run-panel');
+    if (group) setPanelOpen(group, true);
+    run.waiting = { card, id: askId };
     setNow(run, 'منتظر اجازهٔ تو');
+    paintWaiting();
   });
-  paintWaiting();
 }
-// The same question above the composer. It stays in one place, so several
-// questions in a row need no hunting, and it is there in every chat.
+// The question sits above the composer: in one place however many there are, and
+// in reach from every chat.
 function paintWaiting() {
   const run = st.run;
   const waiting = run && run.waiting;
@@ -297,10 +294,24 @@ function paintWaiting() {
   els.askBarText.textContent = item.title;
   els.askBarDesc.textContent = item.desc;
   els.askBarDesc.title = item.desc;
-  const send = (value) => () => waiting.answer(value);
-  els.askBarNo.onclick = send('no');
-  els.askBarAll.onclick = send('all');
-  els.askBarYes.onclick = send('yes');
+  const buttons = [els.askBarNo, els.askBarAll, els.askBarYes];
+  const lock = (on) => buttons.forEach((b) => { b.disabled = on; });
+  lock(false);
+  buttons.forEach((b, i) => { b.onclick = async () => {
+    const answer = ['no', 'all', 'yes'][i];
+    lock(true);
+    try { await window.__atria.code_decide({ id: waiting.id, answer }); }
+    catch (e) { lock(false); return toast('پاسخ به موتور نرسید: ' + errText(e), 'err'); }
+    if (run.waiting !== waiting) return; // the result was faster than this answer
+    run.waiting = null;
+    const card = waiting.card;
+    card.classList.remove('needs-approval');
+    card._t0 = Date.now();
+    if (!card._touched) card.classList.remove('open');
+    if (!cardDone(card)) setToolState(card, answer === 'no' ? 'رد کردی' : 'در حال اجرا…');
+    if (st.run === run) setNow(run, item.title);
+    paintWaiting();
+  }; });
   els.askBarShow.onclick = () => {
     if (run.chatId !== st.currentId) switchChat(run.chatId);
     waiting.card.scrollIntoView({ block: 'center' });

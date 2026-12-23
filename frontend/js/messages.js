@@ -252,7 +252,7 @@ function startEdit(m) {
   if (st.sending) return toast('پاسخ قبلی هنوز تمام نشده است.', 'warn');
   const row = els.messages.children[at];
   const later = chat.messages.length - at - 1;
-  const text = h('textarea.edit-text', { value: msgText(m), attrs: { dir: 'auto', 'aria-label': 'ویرایش پیام' } });
+  const text = h('textarea.edit-text', { rows: 1, value: msgText(m), attrs: { dir: 'auto', 'aria-label': 'ویرایش پیام' } });
   const size = () => { text.style.height = 'auto'; text.style.height = Math.min(320, text.scrollHeight) + 'px'; };
   const cancel = () => { if (box.isConnected) box.replaceWith(messageEl(m)); };
   const submit = () => {

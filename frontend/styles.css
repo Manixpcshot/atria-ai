@@ -376,7 +376,7 @@ pre.diff-lines { overflow: auto; font: 11.5px/1.75 var(--mono); user-select: tex
 /* files changed by an answer */
 .changes { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--raise); }
 .changes-head { display: flex; align-items: center; gap: 9px; padding: 8px 14px; font-size: 12.5px; }
-.changes-head b { color: var(--bright); font-weight: 600; }
+.changes-head > b { color: var(--bright); font-weight: 600; }
 .changes-head > .ico svg.ic { width: 16px; height: 16px; color: var(--accent-text); }
 .changes-head .linkish { align-self: center; }
 .change-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 5px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; }
@@ -604,7 +604,7 @@ mark.chat-hit.cur { background: var(--amber); color: #1b1330; }
 /* ================= Codex: the project beside the chat ================= */
 .bench-toggle { position: relative; }
 .bench-toggle.on { background: var(--press); color: var(--bright); }
-.bench-toggle[data-count]:not([data-count=""])::after { content: attr(data-count); position: absolute; top: -1px; left: -3px; min-width: 15px; padding: 0 4px; border-radius: 8px; background: var(--solid); color: #fff; font: 600 9.5px/15px var(--font); }
+.bench-toggle[data-count]:not([data-count=""], .on)::after { content: attr(data-count); position: absolute; top: -1px; left: -3px; min-width: 15px; padding: 0 4px; border-radius: 8px; background: var(--solid); color: #fff; font: 600 9.5px/15px var(--font); }
 .tb-find + .bench-toggle { margin-inline-start: -6px; }
 .bench { position: relative; display: flex; flex-direction: column; width: var(--bench-w, 380px); max-width: 60vw; flex: none; min-height: 0; border-inline-start: 1px solid var(--line); background: var(--side); }
 .bench-grip { position: absolute; inset: 0 -4px 0 auto; z-index: 3; width: 8px; cursor: ew-resize; }
@@ -946,7 +946,9 @@ label.set-row { cursor: pointer; }
   .mt-pick { flex-basis: calc(100% - 44px); }
   .mt-caps { order: 3; padding: 0 31px 6px; }
 }
-/* The workbench needs the room: the project's name is in its header already. */
+/* The workbench needs the room: the project's name is in its header already,
+   and so is the plan while the answer is being written. */
+.chat:has(+ .bench:not(.hidden)) .live .plan-card { display: none; }
 .chat:has(+ .bench:not(.hidden)) .project-chip > span:last-child { display: none; }
 @media (max-width: 1119px) {
   .bench { position: absolute; inset: 0 auto 0 0; z-index: 38; width: min(var(--bench-w, 380px), 86vw); max-width: none; box-shadow: var(--shadow); }
@@ -958,7 +960,7 @@ label.set-row { cursor: pointer; }
   .empty { padding-bottom: 20px; }
 }
 @media (max-width: 760px) {
-  .sidebar { position: absolute; inset: var(--tb) 0 0 auto; z-index: 40; box-shadow: var(--shadow); }
+  .sidebar { position: absolute; inset: 0 0 0 auto; z-index: 40; box-shadow: var(--shadow); }
   .tb-find span, .tb-find kbd { display: none; }
   .messages { padding-inline: 14px; }
   .composer-zone { padding-inline: 12px; }

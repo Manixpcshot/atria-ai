@@ -136,6 +136,16 @@ async function launch(opts = {}) {
     command_apply_command: () => 'دستور اجرا شد. کد خروجی: 0\nخروجی:\nhello-out',
     files_stash: ({ name }) => ({ path: '/h/.atria/uploads/' + name, text: /\.pdf$/.test(name) ? 'متن سند' : null }),
     conv_export: () => '/h/Desktop/chat.md',
+    project_overview: ({ root }) => ({ exists: true, root: root || '/h/.atria/workspace', stack: root ? ['Node.js'] : [], instructions: '', git: root ? { branch: 'main', ahead: 1, behind: 0, more: 0,
+      changes: [{ path: 'src/a.js', status: 'changed', added: 2, removed: 1 }, { path: 'b.txt', status: 'new', added: 1, removed: 0 }] } : null }),
+    project_entries: ({ path }) => (path ? [{ name: 'a.js', path: path + '/a.js', folder: false, size: 10 }] : [{ name: 'src', path: 'src', folder: true, size: 0 }, { name: 'b.txt', path: 'b.txt', folder: false, size: 5 }]),
+    project_file: ({ path }) => 'const file = "' + path + '";\n',
+    project_diff: () => 'diff --git a/src/a.js b/src/a.js\nindex 1..2\n--- a/src/a.js\n+++ b/src/a.js\n@@ -1 +1,2 @@\n-old\n+new\n+more\n',
+    project_suggest: ({ query }) => ['src/a.js', 'my notes.md', 'b.txt'].filter((x) => x.includes(query)),
+    code_processes: () => [{ id: 'p1', name: 'npm run dev', command: 'npm run dev', cwd: '', started_at: Math.floor(Date.now() / 1000) - 60, running: true, exit: null }],
+    code_process_output: () => '\u001b[32mready\u001b[0m\n',
+    code_process_stop: () => 'stopped',
+    code_decide: () => true,
     ...opts.engine,
   };
   const storage = {
@@ -232,7 +242,7 @@ await section('شروع برنامه', async () => {
   const a = await launch({ chats: chatsFixture(), disk: chatsFixture() });
   eq('همهٔ بخش‌ها بالا آمدند', a.ev('bootErrors'), []);
   eq('همهٔ رویدادهای موتور شنیده می‌شوند', a.events().sort(), ['atria:done', 'atria:error', 'atria:retry', 'atria:round', 'atria:schedule_result', 'atria:stopped',
-    'atria:text', 'atria:thinking', 'atria:tool_args', 'atria:tool_end', 'atria:tool_pending', 'atria:tool_start', 'tauri://drag-drop'].sort());
+    'atria:text', 'atria:thinking', 'atria:tool_args', 'atria:tool_end', 'atria:tool_output', 'atria:tool_pending', 'atria:tool_start', 'atria:approval', 'tauri://drag-drop'].sort());
   eq('نسخه از موتور خوانده شد', a.$('#spVersion').textContent, '9.9.9');
   eq('گفتگوها در فهرست‌اند', a.$$('.conv-title').map((x) => x.textContent), ['اولی', 'دومی']);
   eq('گفتگوی قبلی باز است', a.$$('#messages .msg').length, 2);
@@ -865,6 +875,253 @@ await section('مارک‌داون', async () => {
   eq('جهت', [md.direction('سلام'), md.direction('hello')], ['rtl', 'ltr']);
   a.close();
 });
+
+/* ---------------- Codex ---------------- */
+
+const SHOP = { id: 'p1', name: 'shop', notes: '', tasks: [], checkpoint: null, folder: '/code/shop', repo: '', updatedAt: NOW };
+const OUT = (exit, text) => `دستور اجرا شد. کد خروجی: ${exit}\nپوشهٔ اجرا: /code/shop\nخروجی:\n${text}`;
+const EDITED = (path, id) => `--- current\n+++ proposed\n-old\n+new\n+more\n\nEdit applied to ${path}. A backup is kept.\n[ATRIA_BACKUP:${id}]`;
+
+await section('کدکس: حالت، پوشه و دسترسی', async () => {
+  const a = await launch({ chats: chatsFixture(), projects: [SHOP] });
+  ok('در گفتگوی عادی محیط کد نیست', a.hidden('#bench') && a.hidden('#btnBench') && a.hidden('#accessPick'));
+  eq('برای گفتگوی عادی از پروژه پرسیده نمی‌شود', a.of('project_overview').length, 0);
+  await a.click('#codexCodeBtn');
+  ok('دکمهٔ دسترسی کنار جعبه است', !a.hidden('#accessPick') && /خودکار/.test(a.$('#accessPick').textContent));
+  await a.click(a.$$('.conv-main')[1]);
+  ok('گفتگوی دیگر هنوز حالت خودش را انتخاب نکرده و از آخرین انتخاب پیروی می‌کند', a.ev('codexOn()') === true);
+  await a.click('#codexChatBtn');
+  await a.click(a.$$('.conv-main')[0]);
+  ok('حالت هر گفتگو جدا می‌ماند', a.ev('codexOn()') === true && a.$('#codexCodeBtn').getAttribute('aria-pressed') === 'true' && a.saved().find((c) => c.id === 'c2').codex === false);
+  await a.say('go');
+  eq('بدون انتخاب، دسترسی خودکار است', a.last('chat_send').payload.code_access, 'auto');
+  await a.done('ok');
+
+  await a.click('#accessPick');
+  eq('سه دسترسی', a.$$('.access-option').map((x) => x.dataset.access), ['read', 'ask', 'auto']);
+  await a.click('.access-option[data-access="ask"]');
+  ok('انتخاب ذخیره و دیده می‌شود', a.settings().code_access === 'ask' && /اجازه/.test(a.$('#accessPick').textContent) && a.hidden('#accessMenu'));
+  await a.click('#modeNoteBtn');
+  await a.click(a.$$('.pm-option')[1]);
+  ok('با انتخاب پوشه یادآوری آن می‌رود', a.hidden('#modeNote'));
+  await a.say('build');
+  const p = a.last('chat_send').payload;
+  eq('پوشه و دسترسی به موتور می‌رسد', [p.codex_mode, p.code_access, p.project_root], [true, 'ask', '/code/shop']);
+  ok('دستور کار کدکس همراهش است', /CODEX MODE/.test(p.system) && /update_plan/.test(p.system) && /edit_file/.test(p.system));
+  await a.done('ok');
+  a.close();
+  const broken = await launch({ settings: { code_access: 'root' } });
+  eq('مقدار ناشناخته به پیش‌فرض برمی‌گردد', broken.st.settings.code_access, 'auto');
+  broken.close();
+});
+
+await section('کدکس: اجازه برای هر کار', async () => {
+  const chats = chatsFixture();
+  Object.assign(chats[0], { codex: true, projectId: 'p1' });
+  let release;
+  const a = await launch({ chats, projects: [SHOP], settings: { code_access: 'ask' }, engine: { code_decide: () => new Promise((done) => { release = done; }) } });
+  await a.say('fix');
+  await a.emit('atria:tool_start', { id: 't1', name: 'edit_file', input: { path: 'src/a.js' } });
+  ok('پیش از پرسش نواری نیست', a.hidden('#askBar'));
+  await a.emit('atria:approval', { id: 't1', ask: 'q1', preview: '[ATRIA_DIFF_STAT:2-1]\n--- current\n+++ proposed\n-old\n+new\n+more\n' });
+  ok('پرسش بالای جعبه است و تغییر در کارت دیده می‌شود', !a.hidden('#askBar') && a.$('#askBarDesc').textContent === 'src/a.js' && a.$$('.live .dl-add').length === 2 && !!a.$('.live .tool-card.needs-approval.open'));
+  ok('فهرست گفتگوها می‌گوید منتظر است', /منتظر/.test(a.$('.conv.running').textContent));
+  await a.click('#askBarYes');
+  ok('یک کلیک کافی است', a.$('#askBarYes').disabled && a.$('#askBarNo').disabled);
+  a.$('#askBarYes').click();
+  release(true);
+  await sleep(5);
+  eq('پاسخ به همان پرسش', a.of('code_decide'), [{ id: 'q1', answer: 'yes' }]);
+  ok('پرسش رفت', a.hidden('#askBar') && !a.$('.needs-approval'));
+  await a.emit('atria:tool_end', { id: 't1', ok: true, output: EDITED('src/a.js', 'b1') });
+
+  await a.emit('atria:tool_start', { id: 't2', name: 'run_command', input: { command: 'rm -r out' } });
+  await a.emit('atria:approval', { id: 't2', ask: 'q2', preview: '' });
+  await a.click(a.$$('.conv-main')[1]);
+  ok('در گفتگوی دیگر هم دیده می‌شود', !a.hidden('#askBar') && a.$('#askBarDesc').textContent === 'rm -r out');
+  await a.click('#askBarShow');
+  eq('«دیدن» به همان گفتگو می‌رود', a.st.currentId, 'c1');
+  await a.click('#askBarNo');
+  release(true);
+  await a.emit('atria:tool_end', { id: 't2', ok: false, output: '[ATRIA_REJECTED] The user rejected this.' });
+  ok('رد شدن خطا شمرده نمی‌شود', !a.$('.tool-card.failed') && /رد شد/.test(a.$$('.live .tool-state').pop().textContent));
+  await a.done('done');
+  const flow = a.saved()[0].messages.at(-1).flow;
+  eq('سرنوشت کارها ذخیره شد', flow.filter((x) => x.k === 'p').map((x) => x.state || (x.ok ? 'ok' : 'bad')), ['ok', 'rejected']);
+  await a.say('next');
+  const sent = JSON.stringify(a.last('chat_send').payload.messages.at(-1));
+  ok('مدل می‌داند چه کرد و چه رد شد', /WORK LOG/.test(sent) && /edit_file src\/a\.js: ok/.test(sent) && /rejected by the user, not executed: run_command rm -r out/.test(sent), sent);
+  await a.emit('atria:tool_start', { id: 't3', name: 'run_command', input: { command: 'x' } });
+  await a.emit('atria:approval', { id: 't3', ask: 'q3', preview: '' });
+  await a.emit('atria:stopped', {});
+  ok('توقف، پرسش را هم می‌بندد', a.hidden('#askBar'));
+  a.close();
+  const down = await launch({ chats, projects: [SHOP], settings: { code_access: 'ask' }, engine: { code_decide: () => { throw 'قطع'; } } });
+  await down.say('fix');
+  await down.emit('atria:tool_start', { id: 't1', name: 'run_command', input: { command: 'x' } });
+  await down.emit('atria:approval', { id: 't1', ask: 'q1', preview: '' });
+  await down.click('#askBarYes');
+  ok('پاسخ نرسیده دوباره ممکن است', !down.hidden('#askBar') && !down.$('#askBarYes').disabled && down.toasts().some((t) => /قطع/.test(t)));
+  down.close();
+});
+
+await section('کدکس: ترتیب کار، نقشه و خروجی زنده', async () => {
+  const chats = chatsFixture();
+  Object.assign(chats[0], { codex: true, projectId: 'p1' });
+  const a = await launch({ chats, projects: [SHOP] });
+  await a.say('fix');
+  await a.emit('atria:text', { delta: 'اول می‌خوانم.' });
+  await a.emit('atria:tool_start', { id: '1', name: 'update_plan', input: { steps: [{ title: 'خواندن', status: 'active' }, { title: 'تست', status: 'pending' }] } });
+  await a.emit('atria:tool_end', { id: '1', ok: true, output: 'ok' });
+  await a.emit('atria:tool_start', { id: '2', name: 'run_command', input: { command: 'npm test' } });
+  a.ev("st.run.cards.get('2')._t0 -= 5000");
+  await a.emit('atria:tool_output', { id: '2', text: '\u001b[32mone\u001b[0m\n10%\r90%' });
+  ok('خروجی زنده بی کد رنگ و با آخرین حالت خط', a.$('.live .tool-out').textContent === 'one\n90%' && a.$('.live .tool-card').classList.contains('open'), a.$('.live .tool-out').textContent);
+  await a.emit('atria:tool_end', { id: '2', ok: true, output: OUT(1, 'boom') });
+  ok('کد خروجی غیر صفر ناموفق است', a.$('.live .tool-card').classList.contains('failed') && /۱ ناموفق/.test(a.$('.live .run-title').textContent));
+  await a.emit('atria:tool_start', { id: '3', name: 'update_plan', input: { steps: [{ title: 'خواندن', status: 'done' }, { title: 'تست', status: 'active' }] } });
+  await a.emit('atria:tool_end', { id: '3', ok: true, output: 'ok' });
+  eq('نقشه یکی است و پر می‌شود', [a.$$('.live .plan-card').length, a.$$('.live .plan-step.done').length], [1, 1]);
+  await a.emit('atria:text', { delta: 'تمام شد.' });
+  ok('با آمدن متن، گام‌ها جمع می‌شوند', !a.$('.live .run-panel').classList.contains('open'));
+  await a.emit('atria:done', { final_text: 'تمام شد.', new_messages: [{ role: 'assistant', content: [{ type: 'text', text: 'اول می‌خوانم.' }] }, { role: 'assistant', content: [{ type: 'text', text: 'تمام شد.' }] }], input_tokens: 1, output_tokens: 1 });
+  const order = () => [...a.$$('.msg.ai').pop().querySelector('.stack').children].map((n) => (n.classList.contains('plan-card') ? 'plan' : n.classList.contains('run-panel') ? 'steps' : n.classList.contains('bubble') ? n.textContent : '')).filter(Boolean);
+  eq('پاسخ به ترتیب کار نشان داده می‌شود', order(), ['اول می‌خوانم.', 'plan', 'steps', 'تمام شد.']);
+  a.ev("renderHistory()");
+  eq('و پس از باز کردن دوباره همان است', order(), ['اول می‌خوانم.', 'plan', 'steps', 'تمام شد.']);
+  a.close();
+});
+
+await section('کدکس: فایل‌های تغییرکرده و برگرداندن', async () => {
+  const card = (name, out, more) => ({ k: 'p', name, title: name, ok: true, in: '{}', out, ...more });
+  const flow = [card('edit_file', EDITED('src/a.js', 'b1'), { desc: 'src/a.js' }), card('edit_file', EDITED('src/a.js', 'b2'), { desc: 'src/a.js' }), card('write_file', EDITED('b.txt', 'b3'), { desc: 'b.txt' })];
+  const a = await launch({ chats: [{ id: 'c1', title: 't', codex: true, createdAt: NOW, messages: [user('q', NOW), ai('done', NOW, { flow })] }] });
+  eq('هر فایل یک بار با جمع خط‌ها', a.$$('.change-row').map((x) => x.textContent), ['src/a.js+4−2', 'b.txt+2−1']);
+  await a.click('.changes-undo');
+  await a.answer(false);
+  eq('لغو چیزی را برنمی‌گرداند', a.of('file_restore_backup').length, 0);
+  await a.click('.changes-undo');
+  await a.answer(true);
+  eq('آخرین تغییر اول برمی‌گردد', a.of('file_restore_backup').map((x) => x.id), ['b3', 'b2', 'b1']);
+  ok('فهرست خالی شد و در پاسخ ثبت شد', !a.$('.changes') && a.saved()[0].messages[1].flow.every((x) => x.state === 'undone'));
+  a.close();
+});
+
+await section('کدکس: میز کار', async () => {
+  const chats = chatsFixture();
+  Object.assign(chats[0], { codex: true, projectId: 'p1' });
+  const a = await launch({ chats, projects: [SHOP], settings: { codex: true }, storage: { 'atria.bench.v1': JSON.stringify({ open: true }) } });
+  await sleep(10);
+  ok('نام، پوشه و شاخه', a.$('#benchName').textContent === 'shop' && a.$('#benchPath').textContent === '/code/shop' && /main/.test(a.$('#benchFacts').textContent));
+  eq('فایل‌های تغییرکرده', a.$$('.bench-row').map((x) => x.dataset.status), ['changed', 'new']);
+  await a.click('.bench-row');
+  eq('diff بدون سربرگ git', [a.last('project_diff'), a.$$('.bench-list .dl-add').length, a.$$('.bench-list .dl-del').length], [{ root: '/code/shop', path: 'src/a.js' }, 2, 1]);
+  await a.click('.bench-tab[data-tab="files"]');
+  await a.click('.bench-row.tree');
+  eq('پوشه باز می‌شود', a.$$('.bench-row.tree bdi').map((x) => x.textContent), ['src', 'a.js', 'b.txt']);
+  await a.click(a.$$('.bench-row.tree')[1]);
+  ok('فایل خوانده می‌شود', /const file = "src\/a\.js"/.test(a.$('.bench-file').textContent));
+  await a.click('.bench-file-head .btn');
+  eq('افزودن فایل به پیام', a.$('#input').value, '@src/a.js ');
+  await a.click('.bench-file-head .icon-btn');
+  a.type('.bench-find', 'b.');
+  await sleep(200);
+  eq('پیدا کردن فایل', a.$$('.bench-list .bench-row').map((x) => x.textContent), ['b.txt']);
+  await a.click('.bench-tab[data-tab="procs"]');
+  await a.click('.proc .bench-row');
+  eq('خروجی فرایند', [a.last('code_process_output').id, a.$('.proc-out').textContent], ['p1', 'ready']);
+  await a.click('.proc > .btn');
+  eq('توقف فرایند', a.last('code_process_stop'), { id: 'p1' });
+  const before = a.of('project_overview').length;
+  await a.say('x');
+  await a.emit('atria:tool_start', { id: '1', name: 'run_command', input: { command: 'x' } });
+  await a.emit('atria:tool_end', { id: '1', ok: true, output: OUT(0, '') });
+  await sleep(450);
+  ok('پس از هر دستور دوباره خوانده می‌شود', a.of('project_overview').length > before);
+  await a.done('ok');
+  await a.click('#benchClose');
+  ok('بستن به یاد می‌ماند', a.hidden('#bench') && JSON.parse(a.w.localStorage.getItem('atria.bench.v1')).open === false);
+  await a.click('#btnBench');
+  await a.click(a.$$('.conv-main')[1]);
+  ok('گفتگوی دیگر پوشهٔ خودش را نشان می‌دهد', a.$('#benchPath').textContent !== '/code/shop' && !a.hidden('#benchPick'));
+  a.close();
+});
+
+await section('کدکس: نام بردن از فایل با @', async () => {
+  const chats = chatsFixture();
+  Object.assign(chats[0], { codex: true, projectId: 'p1' });
+  const a = await launch({ chats, projects: [SHOP] });
+  const type = async (v) => { a.$('#input').value = v; a.$('#input').setSelectionRange(v.length, v.length); a.$('#input').dispatchEvent(new a.w.Event('input', { bubbles: true })); await sleep(5); };
+  await type('mail me@b');
+  ok('ایمیل فهرست باز نمی‌کند', !a.$('.snippet-menu'));
+  await type('ببین @a');
+  eq('فهرست فایل‌ها', a.$$('.sm-item').map((x) => x.textContent), ['a.jssrc']);
+  a.key('#input', 'Enter');
+  eq('Enter فایل را می‌گذارد و پیام را نمی‌فرستد', [a.$('#input').value, a.of('chat_send').length, !!a.$('.snippet-menu')], ['ببین @src/a.js ', 0, false]);
+  await type('@notes');
+  a.key('#input', 'Tab');
+  eq('نام فاصله‌دار در گیومه', a.$('#input').value, '@"my notes.md" ');
+  await type('@b');
+  a.key('#input', 'Escape');
+  ok('Escape فقط فهرست را می‌بندد', !a.$('.snippet-menu') && a.$('#input').value === '@b');
+  await a.click('#codexChatBtn');
+  await type('@b');
+  ok('در گفتگوی عادی @ معنای ویژه ندارد', !a.$('.snippet-menu'));
+  a.close();
+});
+
+await section('پاسخ دیگر و ویرایش پیام', async () => {
+  const a = await launch({ chats: chatsFixture() });
+  await a.click('.msg.ai .act-again');
+  eq('پرسش دوباره می‌رود', a.last('chat_send').payload.messages.map((m) => m.role), ['user']);
+  await a.done('پاسخ دوم');
+  eq('هر دو پاسخ می‌مانند', a.saved()[0].messages.at(-1).versions.length, 2);
+  ok('شماره', /۲ از ۲/.test(a.$('.versions').textContent));
+  await a.click(a.$$('.versions button')[0]);
+  ok('پاسخ قبلی برمی‌گردد', /چه کنم/.test(a.$$('.msg.ai').pop().textContent) && /چه کنم/.test(a.saved()[0].messages.at(-1).text));
+  await a.say('ادامه');
+  ok('پاسخ دیده‌شده به مدل می‌رود', /چه کنم/.test(JSON.stringify(a.last('chat_send').payload.messages)) && !/پاسخ دوم/.test(JSON.stringify(a.last('chat_send').payload.messages)));
+  await a.done('ok');
+
+  await a.click('.msg.user .act-edit');
+  ok('ویرایشگر جای پیام و هشدار پیام‌های بعدی', a.$('.edit-text').value === 'سلام' && /۳/.test(a.$('.edit-foot').textContent));
+  a.key('.edit-text', 'Escape');
+  eq('انصراف چیزی را عوض نمی‌کند', [a.$$('.msg').length, !!a.$('.edit-text')], [4, false]);
+  await a.click('.msg.user .act-edit');
+  a.$('.edit-text').value = 'درود';
+  a.key('.edit-text', 'Enter');
+  await sleep(5);
+  eq('گفتگو از همان پیام دوباره شروع می‌شود', [a.saved()[0].messages.map((m) => m.text), a.last('chat_send').payload.messages.length], [['درود'], 1]);
+  await a.click('.msg.user .act-edit');
+  ok('وسط پاسخ ویرایش نمی‌شود', !a.$('.edit-text'));
+  await a.done('ok');
+  a.close();
+});
+
+await section('کارت مدل', async () => {
+  const conns = [CONN, { ...LOCAL, models: ['vendor/alpha', 'vendor/beta-vision'] }];
+  const a = await launch({ conns });
+  await a.click('#modelPick');
+  const shown = () => a.$$('.mp-row').filter((x) => !x.closest('.hidden')).map((x) => x.querySelector('.mp-model-name').textContent);
+  const all = shown();
+  ok('همهٔ مدل‌ها', all.includes('vendor/alpha') && all.length > 2);
+  await a.click(a.$$('.mp-side-item').pop());
+  eq('فقط مدل‌های یک اتصال', shown(), ['vendor/alpha', 'vendor/beta-vision']);
+  await a.click(a.$$('.mp-row').find((x) => /beta/.test(x.textContent)).querySelector('.mp-fav'));
+  await a.click(a.$$('.mp-side-item')[1]);
+  eq('ستاره‌دارها', shown(), ['vendor/beta-vision']);
+  a.type('.mp-search', 'alpha');
+  eq('جست‌وجو در همهٔ اتصال‌ها', shown(), ['vendor/alpha']);
+  await a.click(a.$$('.mp-tones button')[0]);
+  eq('لحن دقیق', a.settings().temp, 0.2);
+  const thinking = a.settings().thinking;
+  await a.click('.mp-think');
+  ok('تفکر از همین‌جا عوض می‌شود', a.settings().thinking === !thinking && !a.hidden('#modelMenu'));
+  a.key('.mp-search', 'Enter');
+  ok('Enter اولین مدل را برمی‌دارد', a.hidden('#modelMenu') && a.settings().model === 'vendor/alpha' && a.$('#mpName').textContent === 'vendor/alpha');
+  a.close();
+});
+
 
 area = 'قرارداد با موتور';
 eq('همهٔ فراخوانی‌ها با امضای Rust جورند', [...contractErrors], []);

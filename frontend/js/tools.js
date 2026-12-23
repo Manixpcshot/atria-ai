@@ -248,9 +248,9 @@ function paintToolResult(card, item) {
 
 /* ---------------- an action that waits for the user right now ---------------- */
 
-// With «با اجازهٔ من» the engine stops at each edit and command and goes on
-// after this click.
-function paintQuestion(card, askId, preview, onAnswer) {
+// With «با اجازهٔ من» the engine stops at each edit and command until the user
+// decides. The card shows what it is about; the buttons are above the composer.
+function paintQuestion(card, preview) {
   if (preview) {
     renderDiff(card, preview);
     setHidden(card.querySelector('.tool-in'), true);
@@ -261,22 +261,6 @@ function paintQuestion(card, askId, preview, onAnswer) {
   card.classList.remove('pending');
   card.classList.add('needs-approval', 'open');
   setToolState(card, 'منتظر اجازهٔ تو', 'warn');
-  const box = reviewBox(card);
-  const note = h('span.review-note', { text: preview ? 'فایل هنوز تغییر نکرده است.' : 'هنوز اجرا نشده است.', attrs: { role: 'status' } });
-  const buttons = [];
-  const answer = async (value) => {
-    buttons.forEach((b) => { b.disabled = true; });
-    let open = false;
-    try { open = await window.__atria.code_decide({ id: askId, answer: value }); }
-    catch (e) { note.textContent = 'پاسخ به موتور نرسید: ' + errText(e); buttons.forEach((b) => { b.disabled = false; }); return; }
-    card.classList.remove('needs-approval');
-    box.remove();
-    if (!cardDone(card)) setToolState(card, !open ? 'دیگر منتظر نیست' : value === 'no' ? 'رد کردی' : 'در حال اجرا…');
-    onAnswer(value);
-  };
-  const button = (cls, text, value) => { const b = h('button.btn', { cls, text, onclick: () => answer(value) }); buttons.push(b); return b; };
-  box.append(note, button('review-no', 'رد', 'no'), button('review-all', 'تا پایان این پاسخ نپرس', 'all'), button('primary review-yes', 'اجازه بده', 'yes'));
-  return answer;
 }
 
 /* ---------------- diff ---------------- */
