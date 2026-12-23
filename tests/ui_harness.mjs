@@ -1096,6 +1096,18 @@ await section('پاسخ دیگر و ویرایش پیام', async () => {
   ok('وسط پاسخ ویرایش نمی‌شود', !a.$('.edit-text'));
   await a.done('ok');
   a.close();
+
+  // After a restart the shown answer and its copy in `versions` are separate objects.
+  const answer = (text, ts, id) => ai(text, ts, { flow: [{ k: 'p', name: 'edit_file', title: 'e', desc: 'a.js', ok: true, in: '{}', out: EDITED('a.js', id) }] });
+  const versions = [answer('یک', NOW - 9, 'b1'), answer('دو', NOW - 5, 'b2')];
+  const b = await launch({ chats: [{ id: 'c1', title: 't', createdAt: NOW, messages: [user('q', NOW - 10), { ...versions[1], versions }] }] });
+  await b.click('.changes-undo');
+  await b.answer(true);
+  await b.click(b.$$('.versions button')[0]);
+  ok('پاسخ دیگر تغییرهای خودش را دارد', !!b.$('.changes'));
+  await b.click(b.$$('.versions button')[1]);
+  ok('برگرداندن پس از جابه‌جایی پاسخ‌ها به یاد می‌ماند', !b.$('.changes') && b.saved()[0].messages[1].flow[0].state === 'undone');
+  b.close();
 });
 
 await section('کارت مدل', async () => {
