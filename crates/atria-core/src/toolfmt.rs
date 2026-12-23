@@ -9,6 +9,14 @@
 use crate::types::{Block, Message};
 use serde_json::{json, Value};
 
+/// Where a `<tool>` or `<tool_call>` tag starts. `<tooltip>` and a `<tool` at
+/// the very end of the text are not such tags.
+fn tool_tag(text: &str) -> Option<usize> {
+    text.match_indices("<tool")
+        .find(|(at, m)| text[at + m.len()..].starts_with(['>', '_', ' ', '\n', '\r', '\t']))
+        .map(|(at, _)| at)
+}
+
 /// Full cleanup: strip every tool-markup family, return (clean, [(name, input)]).
 pub fn parse_tool_markup(text: &str) -> (String, Vec<(String, Value)>) {
     let mut calls: Vec<(String, Value)> = Vec::new();
@@ -17,7 +25,7 @@ pub fn parse_tool_markup(text: &str) -> (String, Vec<(String, Value)>) {
     let mut clean = String::new();
     let mut s = text;
     loop {
-        let start = match s.find("<tool") {
+        let start = match tool_tag(s) {
             Some(p) => p,
             None => break,
         };
@@ -25,7 +33,10 @@ pub fn parse_tool_markup(text: &str) -> (String, Vec<(String, Value)>) {
         let after = &s[start..];
         let open_end = match after.find('>') {
             Some(p) => p + 1,
-            None => break,
+            None => {
+                s = after;
+                break;
+            }
         };
         let body_all = &after[open_end..];
         let end = body_all.find("</tool>").unwrap_or(body_all.len());
@@ -100,11 +111,11 @@ fn strip_noise(s: &str) -> String {
     for line in s.split_inclusive('\n') {
         let pipes = line.matches('|').count() + line.matches("｜").count();
         let core = line.trim().trim_matches(|c| c == '|' || c == '｜').trim();
+        // Table rows have pipes too, so plain words are not enough.
         let is_debris = (pipes >= 2
             && (core.contains("DSML")
-                || core.contains("parameter name")
-                || core.contains("invoke name")
-                || core.contains("tool_calls")
+                || core.contains("parameter name=")
+                || core.contains("invoke name=")
                 || core.contains("calls>")))
             || core == "</tool>"
             || core == "tool_call>";
@@ -144,7 +155,7 @@ fn extract_dsml(s: &str, calls: &mut Vec<(String, Value)>) -> String {
         }
         let after = &rest[mp + "invoke name=\"".len()..];
         let name: String = after.split('"').next().unwrap_or("").to_string();
-        let mut region = &after[name.len() + 1..];
+        let mut region = after.get(name.len() + 1..).unwrap_or("");
         region = match region.find('>') {
             Some(p) => &region[p + 1..],
             None => region,
@@ -162,7 +173,7 @@ fn extract_dsml(s: &str, calls: &mut Vec<(String, Value)>) -> String {
             region = &region[pp..];
             let pa = &region["parameter name=\"".len()..];
             let pname: String = pa.split('"').next().unwrap_or("").to_string();
-            let r2 = &pa[pname.len() + 1..];
+            let r2 = pa.get(pname.len() + 1..).unwrap_or("");
             let is_string = r2.contains("string=\"true\"");
             let r2v = match r2.find('>') {
                 Some(p) => &r2[p + 1..],
@@ -374,8 +385,8 @@ pub fn extract_tool_calls(msg: &mut Message) {
             other => new_blocks.push(other),
         }
     }
-    for (i, (name, input)) in collected.into_iter().enumerate() {
-        new_blocks.push(Block::ToolUse { id: format!("call_tfm_{i}"), name, input });
+    for (name, input) in collected {
+        new_blocks.push(Block::ToolUse { id: crate::client::new_call_id(), name, input });
     }
     msg.content = new_blocks;
 }
@@ -394,8 +405,8 @@ impl LiveFilter {
         loop {
             if !self.holding {
                 let mut at: Option<usize> = None;
-                for m in ["<tool", "<｜"] {
-                    if let Some(p) = self.buf.find(m) {
+                for found in [tool_tag(&self.buf), self.buf.find("<｜")] {
+                    if let Some(p) = found {
                         at = Some(match at {
                             Some(a) if a < p => a,
                             _ => p,
@@ -562,6 +573,53 @@ mod tests {
         let (clean, calls) = parse_tool_markup("سلام! حالت چطوره؟ <toolx> این برچسب نیست.");
         assert!(calls.is_empty());
         assert!(clean.contains("سلام"));
+    }
+
+    #[test]
+    fn ordinary_text_is_never_changed() {
+        for text in [
+            "تگ <tooltip>راهنما</tooltip> و بعد متن",
+            "از <tool استفاده نکن",
+            "نوشتهٔ ناتمام <tool",
+            "| parameter name | type |\n|---|---|\n| path | string |",
+            "| tool_calls | list |\n| x | y |",
+        ] {
+            let (clean, calls) = parse_tool_markup(text);
+            assert_eq!(clean, text);
+            assert!(calls.is_empty());
+            let mut f = LiveFilter::default();
+            let mut shown = String::new();
+            for ch in text.chars() {
+                shown.extend(f.feed(&ch.to_string()));
+            }
+            shown.extend(f.finish());
+            assert_eq!(shown, text);
+        }
+    }
+
+    #[test]
+    fn cut_off_markup_does_not_panic() {
+        for text in ["invoke name=\"", "invoke name=\"x", "<｜DSML｜invoke name=\"a\"><｜DSML｜parameter name=\"p"] {
+            let _ = parse_tool_markup(text);
+        }
+    }
+
+    #[test]
+    fn calls_found_in_text_get_different_ids() {
+        let ids: Vec<String> = (0..2)
+            .map(|_| {
+                let mut m = Message {
+                    role: crate::types::Role::Assistant,
+                    content: vec![Block::Text { text: "<tool>{\"name\":\"calculator\",\"input\":{}}</tool>".into() }],
+                };
+                extract_tool_calls(&mut m);
+                match &m.content[0] {
+                    Block::ToolUse { id, .. } => id.clone(),
+                    other => panic!("expected a tool call, got {other:?}"),
+                }
+            })
+            .collect();
+        assert_ne!(ids[0], ids[1]);
     }
 
     #[test]

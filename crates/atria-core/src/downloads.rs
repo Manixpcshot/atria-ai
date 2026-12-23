@@ -252,7 +252,8 @@ fn resolve_extension(url: &Url, hint: &str, content_type: &str, bytes: &[u8]) ->
         "application/xml" | "text/xml" => Some("xml"),
         "text/html" => Some("html"),
         "text/csv" => Some("csv"),
-        "text/plain" | "text/markdown" => Some("md"),
+        "text/plain" => Some("txt"),
+        "text/markdown" => Some("md"),
         _ => None,
     } {
         return Ok(ext.to_string());
@@ -325,7 +326,8 @@ fn sanitize_stem(raw: &str) -> String {
     let mut out = String::new();
     let mut prev_dash = false;
     for c in stem.chars() {
-        if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+        // Letters of any script, so a Persian name stays readable.
+        if c.is_alphanumeric() || c == '-' || c == '_' {
             out.push(c.to_ascii_lowercase());
             prev_dash = c == '-';
         } else if !prev_dash {
@@ -806,6 +808,7 @@ mod tests {
         assert_eq!(sanitize_stem("../../../etc/passwd"), "passwd");
         assert_eq!(sanitize_stem("my%20cat.jpg"), "my-cat");
         assert_eq!(sanitize_stem("..."), "download");
+        assert_eq!(sanitize_stem("گزارش ماه.pdf"), "گزارش-ماه");
         let dir = tmp_root("uniq");
         std::fs::write(dir.join("a.jpg"), b"x").unwrap();
         let first = unique_path(&dir, "a", "jpg");

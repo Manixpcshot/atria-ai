@@ -320,6 +320,13 @@ fn resolve_provider(name: &str) -> Option<(&'static str, &'static str, &'static 
         .map(|(nm, kind, url, _)| (*nm, *kind, *url))
 }
 
+/// Servers on this computer (Ollama, LM Studio) answer without a key.
+fn is_local_server(base_url: &str) -> bool {
+    let rest = base_url.trim().split_once("://").map(|(_, r)| r).unwrap_or("");
+    let host = if rest.starts_with('[') { rest.split(']').next().unwrap_or("") } else { rest.split(['/', ':']).next().unwrap_or("") };
+    matches!(host.to_ascii_lowercase().as_str(), "localhost" | "127.0.0.1" | "0.0.0.0" | "[::1")
+}
+
 /* ---------------- config ---------------- */
 
 fn default_cfg_path() -> PathBuf {
@@ -532,6 +539,9 @@ fn run_turn(
             let first = Arc::clone(&first_output);
             let colors = colors_on();
             tokio::spawn(async move {
+                if !std::io::stderr().is_terminal() {
+                    return; // a log file has no use for a progress line
+                }
                 let mut iv = tokio::time::interval(std::time::Duration::from_millis(250));
                 loop {
                     iv.tick().await;
@@ -562,7 +572,7 @@ fn run_turn(
                 return;
             }
             let first = !first_output.swap(true, Ordering::SeqCst);
-            if first {
+            if first && std::io::stderr().is_terminal() {
                 eprint!("\r\x1b[2K"); // clear the thinking bar line
             }
             match ev {
@@ -637,10 +647,13 @@ fn run_turn(
                     ""
                 );
             }
-            if !cancelled {
-                history.extend(out.new_messages);
-            }
+            history.extend(out.new_messages);
             Ok(cancelled)
+        }
+        Err(atria_core::CoreError::Stopped) => {
+            println!();
+            eprintln!("  {}", c(tx!("(cancelled)", "(لغو شد)"), "33"));
+            Ok(true)
         }
         Err(e) => Err(format!("{e}")),
     }
@@ -760,6 +773,9 @@ fn update_available(rt: &tokio::runtime::Runtime) -> Result<Option<(String, Stri
 }
 
 fn run_update(rt: &tokio::runtime::Runtime) -> ! {
+    // The saved checksums may belong to the release before this one, and the
+    // download would then look tampered with.
+    let _ = std::fs::remove_file(home().join(".atria").join(".cli_update_check"));
     eprintln!("{}", tx!("checking for updates...", "در حال بررسی به‌روزرسانی..."));
     let want = match update_available(rt) {
         Ok(Some((_tag, w))) => w,
@@ -1131,7 +1147,7 @@ fn main() {
         }
     }
     let api_key = std::env::var("ATRIA_API_KEY").unwrap_or_default();
-    if api_key.trim().is_empty() {
+    if api_key.trim().is_empty() && !is_local_server(&cfg.base_url) {
         eprintln!("{}", tx!("ATRIA_API_KEY is not set. Export it — the key is never written to disk.",
             "ATRIA_API_KEY تنظیم نیست. آن را export کن — کلید هرگز در دیسک نوشته نمی‌شود."));
         if interactive {
@@ -1158,7 +1174,7 @@ fn main() {
         return;
     }
 
-    let tools = args.tools.unwrap_or(false);
+    let tools = args.tools.unwrap_or(args.full); // --full without its tools would be pointless
     let session = Session {
         base_url: cfg.base_url,
         model: args.model.clone().unwrap_or(cfg.model),
@@ -1205,15 +1221,15 @@ fn run_repl(
     let mut history: Vec<atria_core::Message> = Vec::new();
     print_banner(&session, cfg_path);
 
-    // One-line update notice (best-effort, never blocks startup meaningfully).
-    let check = std::thread::scope(|s| {
-        s.spawn(|| -> Result<Option<(String, String)>, String> {
-            update_available(&rt)
-        })
-        .join()
-    })
-    .ok();
-    if let Some(Ok(Some(_))) = check {
+    // One-line update notice. A slow or missing network must not hold the
+    // prompt back, so a late answer is dropped.
+    let (found, check) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        if let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
+            let _ = found.send(matches!(update_available(&rt), Ok(Some(_))));
+        }
+    });
+    if check.recv_timeout(std::time::Duration::from_millis(1500)) == Ok(true) {
         eprintln!(
             "{} {}",
             c("↑", "35;1"),
@@ -1390,6 +1406,16 @@ mod tests {
 
     fn to_string(x: &str) -> String {
         x.to_string()
+    }
+
+    #[test]
+    fn only_servers_on_this_computer_need_no_key() {
+        for local in ["http://localhost:11434/v1", "http://127.0.0.1:1234/v1", "http://[::1]:8080", "http://LOCALHOST"] {
+            assert!(is_local_server(local), "{local}");
+        }
+        for remote in ["https://api.openai.com/v1", "https://localhost.example.com", "https://example.com/localhost", ""] {
+            assert!(!is_local_server(remote), "{remote}");
+        }
     }
 
     #[test]

@@ -36,11 +36,11 @@ function wireMessage(m) {
   const content = [];
   for (const im of m.images || []) if (im && im.data) content.push({ type: 'image', data: im.data, media: im.media });
   for (const fl of m.files || []) {
-    if (fl.kind === 'text' && typeof fl.text === 'string') {
-      content.push({ type: 'text', text: '📎 فایل «' + fl.name + '» (پیوست):\n' + fl.text });
+    if (typeof fl.text === 'string') {
+      content.push({ type: 'text', text: '📎 فایل «' + fl.name + '» (' + (fl.kind === 'text' ? 'پیوست' : 'متن استخراج‌شده از پیوست') + '):\n' + fl.text });
     } else {
-      const where = fl.path ? '؛ در مسیر «' + fl.path + '» ذخیره شده است (با ابزارهای فایل قابل خواندن است)' : '';
-      content.push({ type: 'text', text: '📎 فایل «' + fl.name + '» (' + (fl.size || 0) + ' بایت، باینری)' + where });
+      const where = fl.path ? '؛ یک نسخه در «' + fl.path + '» است' : '';
+      content.push({ type: 'text', text: '📎 فایل «' + fl.name + '» (' + (fl.size || 0) + ' بایت، باینری؛ متنش در دسترس نیست)' + where });
     }
   }
   const text = msgText(m);

@@ -30,7 +30,7 @@ pub fn tool_catalog() -> Vec<Value> {
         }),
         serde_json::json!({
             "name": "current_time",
-            "description": "Get the current date and time (UTC and Tehran). Use whenever the user asks about time/date or for anything time-sensitive.",
+            "description": "Get the current date and time (this computer's local time, UTC and Tehran). Use whenever the user asks about time/date or for anything time-sensitive.",
             "input_schema": { "type": "object", "properties": {} }
         }),
         serde_json::json!({
@@ -73,9 +73,9 @@ pub fn file_tool_catalog_for_access(
 ) -> Vec<Value> {
     let write_description = if full_access_mode {
         let scope = if full_access_system {
-            "an absolute path on this computer (e.g. C:/Users/you/...); a restorable backup is created. System directories (Windows, Program Files, ProgramData, ...), Atria private data, credential/browser paths such as AppData, .ssh, .env, and symlinks are blocked"
+            "a path relative to the active project folder (or the workspace when no project is set), or an absolute path on this computer (e.g. C:/Users/you/...); a restorable backup is created. System directories (Windows, Program Files, ProgramData, ...), Atria private data, credential/browser paths such as AppData, .ssh, .env, and symlinks are blocked"
         } else if full_access_profile {
-            "a relative path under the current user's home folder (e.g. C:/Users/you on Windows, ~/ on Linux/macOS), excluding AppData, Atria private data, sensitive config/credential paths such as .ssh, .config, and .env, and symlinks"
+            "a path relative to the active project folder (or the workspace when no project is set), the same base list_files and read_file use; a path starting with ~/ reaches the current user's home folder, excluding AppData, Atria private data, sensitive config/credential paths such as .ssh, .config, and .env, and symlinks"
         } else {
             "a relative path inside the configured workspace"
         };
@@ -126,10 +126,21 @@ pub fn file_tool_catalog_for_access(
             "input_schema": {
                 "type": "object",
                 "properties": {
-                    "path": { "type": "string", "description": "relative file path" },
+                    "path": { "type": "string", "description": "file path, relative to the same folder list_files shows" },
                     "content": { "type": "string", "description": "new file content" }
                 },
                 "required": ["path", "content"]
+            }
+        }),
+        serde_json::json!({
+            "name": "extract_text",
+            "description": "Extract the readable text of a PDF, Word (docx) or Excel (xlsx) file. Takes the same paths as read_file.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "file path, e.g. 'reports/may.pdf'" }
+                },
+                "required": ["path"]
             }
         }),
     ]
@@ -156,6 +167,17 @@ pub fn web_tool_catalog_for_access(autonomous_mode: bool, full_access_mode: bool
                 "query": { "type": "string", "description": "Search query" },
                 "count": { "type": "integer", "description": "1 to 10 results (default 5)" }
             }, "required": ["query"] }
+        }),
+        serde_json::json!({
+            "name": "multi_search",
+            "description": "Run 2 to 5 different web searches at the same time. Use for research that needs several angles; results are untrusted external content.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "queries": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 5, "description": "the search phrases" }
+                },
+                "required": ["queries"]
+            }
         }),
         serde_json::json!({
             "name": "open_web_page",
@@ -395,7 +417,8 @@ pub fn execute_with_data_root(
             let tehran = now.with_timezone(&chrono::FixedOffset::east_opt(3 * 3600 + 1800).unwrap());
             ToolOutcome {
                 output: format!(
-                    "UTC: {}\nTehran (Asia/Tehran, UTC+3:30): {}\nUnix: {}\nISO: {}",
+                    "Local time of this computer: {}\nUTC: {}\nTehran (Asia/Tehran, UTC+3:30): {}\nUnix: {}\nISO: {}",
+                    chrono::Local::now().format("%Y-%m-%d %H:%M:%S (%A, UTC%:z)"),
                     now.format("%Y-%m-%d %H:%M:%S"),
                     tehran.format("%Y-%m-%d %H:%M:%S (%A)"),
                     now.timestamp(),
@@ -430,6 +453,10 @@ pub fn execute_with_data_root(
         "list_files" => file_list(input, root, system_scope),
         "read_file" => file_read(input, root, system_scope),
         "write_file" => file_write(input, root, data_root, system_scope),
+        "extract_text" => match extract_text_tool(input, root, system_scope) {
+            Ok(output) => ToolOutcome { output, is_error: false },
+            Err(output) => ToolOutcome { output, is_error: true },
+        },
         "system_info" => system_info(),
         "open_windows_settings" => open_windows_settings(input),
         other => ToolOutcome { output: format!("unknown tool \"{other}\""), is_error: true },
@@ -561,7 +588,6 @@ pub async fn execute_async_tool(
         }),
         "run_code" => Some(run_code_tool(input, full_access_mode || codex_mode, command_cwd, data_root).await),
         "multi_search" => Some(run_multi_search(input).await),
-        "extract_text" => Some(extract_text_tool(input, command_cwd, full_access_mode)),
         _ => None,
     }?;
     Some(match result {
@@ -615,6 +641,22 @@ pub(crate) fn is_protected_file_component(component: &str) -> bool {
             Some("pem" | "key" | "p12" | "pfx" | "jks" | "keystore" | "kdbx" | "ppk"))
 }
 
+/// Whether the text after `password:` or `api_key =` is program code: a type,
+/// a call or another variable. Without this no source file that merely handles
+/// a password could be read. `value` is lower case.
+fn is_code_value(value: &str) -> bool {
+    if value.starts_with(['"', '\'', '`']) {
+        return false;
+    }
+    let word = value.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | ')' | '}' | '#')).next().unwrap_or("");
+    let plain = !word.is_empty() && word.chars().all(|c| c.is_ascii_alphabetic() || c == '_' || c == '.');
+    word.contains(['(', '[', '{', '<', '&', '|', '$'])
+        || word.contains("::")
+        || (plain && word.contains('.'))
+        || (plain && value[word.len()..].starts_with([',', ';', ')']))
+        || matches!(word, "string" | "text" | "bytes" | "none" | "null" | "true" | "false" | "undefined" | "number" | "optional" | "varchar")
+}
+
 /// A conservative last-resort guard for common secret assignments and token
 /// formats, so a credential accidentally placed in an ordinary workspace file
 /// is not echoed into a model-visible read or diff.
@@ -635,6 +677,11 @@ fn contains_credential_material(text: &str) -> bool {
                 let tail = &lower[after_label..];
                 let Some(separator) = tail.find(|c| c == '=' || c == ':') else { break };
                 if separator > 16 { break; }
+                // `type="password" placeholder=…`: the `=` belongs to the next
+                // attribute of an HTML tag.
+                let next_attribute = tail[..separator]
+                    .strip_prefix(['"', '\''])
+                    .is_some_and(|t| t.starts_with(' ') && t.trim().starts_with(|c: char| c.is_ascii_alphabetic()));
                 let value = tail[separator + 1..].trim_start();
                 let value = value.strip_prefix("bearer ").unwrap_or(value);
                 let token = value.trim_start_matches(|c: char| c.is_whitespace() || c == '\'' || c == '"')
@@ -644,7 +691,7 @@ fn contains_credential_material(text: &str) -> bool {
                 let min_len = if *label == "password" || *label == "passwd" { 4 } else { 8 };
                 let placeholder = ["example", "placeholder", "redacted", "changeme", "your_", "your-", "dummy", "fake", "${", "{{", "os.environ", "process.env", "std::env", "env::var", "getenv"]
                     .iter().any(|p| candidate.contains(p));
-                if token.len() >= min_len && !placeholder {
+                if token.len() >= min_len && !placeholder && !next_attribute && !is_code_value(value) {
                     return true;
                 }
                 search_from = after_label;
@@ -719,10 +766,27 @@ fn split_system_path(raw: &str) -> Result<(PathBuf, String), String> {
     Ok((PathBuf::from(drive.to_string()), rest.to_string()))
 }
 
+/// `raw` relative to `root`, when it is an absolute path inside it. Commands
+/// print absolute paths, so the model uses them for project files too.
+fn inside_root(raw: &str, root: &Path) -> Option<String> {
+    let plain = |s: &str| s.trim().trim_start_matches(r"\\?\").replace('\\', "/").trim_end_matches('/').to_string();
+    let (path, base) = (plain(raw), plain(&root.to_string_lossy()));
+    if base.is_empty() || base.ends_with(':') {
+        return None; // a whole drive has its own, stricter rules
+    }
+    let head = path.get(..base.len())?;
+    let same = if cfg!(windows) { head.eq_ignore_ascii_case(&base) } else { head == base };
+    let rest = &path[base.len()..];
+    (same && (rest.is_empty() || rest.starts_with('/'))).then(|| rest.trim_start_matches('/').to_string())
+}
+
 /// Route a file-tool target: relative paths always stay workspace-scoped; in
 /// system scope, absolute drive paths are re-rooted at their drive root.
 fn resolve_file_target(root: &Path, raw: &str, system_scope: bool) -> Result<(PathBuf, String), String> {
     let trimmed = raw.trim();
+    if let Some(relative) = inside_root(trimmed, root) {
+        return Ok((root.to_path_buf(), relative));
+    }
     let bytes = trimmed.as_bytes();
     let absolute = trimmed.starts_with('/')
         || (bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':');
@@ -840,6 +904,9 @@ fn file_list(input: &Value, root: &Path, system_scope: bool) -> ToolOutcome {
         if entries.len() >= 300 { break; }
     }
     entries.sort();
+    if scanned > 1_000 || entries.len() >= 300 {
+        entries.push("… (the folder has more entries; list a subfolder to see them)".to_string());
+    }
     if entries.is_empty() {
         ToolOutcome { output: "(folder is empty)".to_string(), is_error: false }
     } else {
@@ -948,7 +1015,11 @@ fn diff_preview(old: &str, new: &str) -> String {
             out.push_str(&format!(" {line}\n"));
         }
     }
-    if out.len() > 12_000 { out.truncate(12_000); out.push_str("\n… diff truncated"); }
+    if out.len() > 12_000 {
+        let cut = (0..=12_000).rev().find(|&at| out.is_char_boundary(at)).unwrap_or(0);
+        out.truncate(cut);
+        out.push_str("\n… diff truncated");
+    }
     out
 }
 
@@ -1047,9 +1118,10 @@ pub fn auto_file_write(input: &Value, root: &Path, data_root: &Path) -> ToolOutc
     apply_auto_file_write(input, &canonical_root, data_root, "داخل ورک‌اسپیس", false, false)
 }
 
-/// Apply automatically in explicit Full Access mode. The selected base is either
-/// the configured workspace or the current user's profile; writes stay relative
-/// to that base and retain the same backup/undo flow.
+/// Apply automatically in Full Access or Code mode, with the same backup/undo
+/// flow. A relative path means the file `read_file` would open: one under the
+/// project or workspace. The profile scope adds `~/…`, the system scope adds
+/// absolute paths.
 pub fn auto_file_write_full_access(
     input: &Value,
     workspace_root: &Path,
@@ -1057,30 +1129,34 @@ pub fn auto_file_write_full_access(
     system_scope: bool,
     data_root: &Path,
 ) -> ToolOutcome {
-    if system_scope {
-        // System scope: the target must be an absolute drive path; the drive
-        // root becomes the write base and all relative-path machinery (guards,
-        // backup/undo, credential checks) applies unchanged underneath it.
-        let (drive, _) = match split_system_path(
-            input.get("path").and_then(Value::as_str).unwrap_or("").trim(),
-        ) {
+    let raw = input.get("path").and_then(Value::as_str).unwrap_or("").trim();
+    let at = |path: String| {
+        let mut input = input.clone();
+        input["path"] = Value::String(path);
+        input
+    };
+    if let Some(relative) = inside_root(raw, workspace_root) {
+        return auto_file_write_at_root(&at(relative), workspace_root, false, false, data_root);
+    }
+    let bytes = raw.as_bytes();
+    if system_scope && bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        // The drive root becomes the write base and all relative-path machinery
+        // (guards, backup/undo, credential checks) applies unchanged beneath it.
+        let (drive, _) = match split_system_path(raw) {
             Ok(v) => v,
             Err(e) => return ToolOutcome { output: e, is_error: true },
         };
         return auto_file_write_at_root(input, &drive, false, true, data_root);
     }
-    let root = if profile_scope {
-        match user_profile_root() {
-            Some(path) => path,
-            None => return ToolOutcome {
-                output: "مسیر پروفایل کاربر پیدا نشد؛ نوشتن خودکار انجام نشد".into(),
-                is_error: true,
-            },
+    if profile_scope || system_scope {
+        if let Some(home) = user_profile_root() {
+            let relative = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")).map(str::to_string);
+            if let Some(relative) = relative.or_else(|| inside_root(raw, &home)) {
+                return auto_file_write_at_root(&at(relative), &home, true, false, data_root);
+            }
         }
-    } else {
-        workspace_root.to_path_buf()
-    };
-    auto_file_write_at_root(input, &root, profile_scope, false, data_root)
+    }
+    auto_file_write_at_root(input, workspace_root, false, false, data_root)
 }
 
 fn auto_file_write_at_root(input: &Value, root: &Path, profile_scope: bool, system_scope: bool, data_root: &Path) -> ToolOutcome {
@@ -1243,8 +1319,12 @@ fn validate_auto_write_path(
 
     // Automatic writes must never overlap Atria's private state, whether the
     // selected scope is the profile or a workspace that contains the data root.
+    // The default workspace sits inside that folder, next to the private files,
+    // and is the one part of it meant for writing.
     if let Ok(private_root) = std::fs::canonicalize(data_root) {
-        if candidate.starts_with(&private_root) {
+        let in_workspace = !profile_scope
+            && std::fs::canonicalize(private_root.join("workspace")).is_ok_and(|ws| canonical_root.starts_with(ws));
+        if candidate.starts_with(&private_root) && !in_workspace {
             return Err("نوشتن در داده‌های خصوصی Atria مسدود است".into());
         }
     }
@@ -2041,16 +2121,44 @@ async fn run_multi_search(input: &Value) -> Result<String, String> {
     Ok(out.chars().take(16_000).collect())
 }
 
+fn document_text(ext: &str, bytes: &[u8]) -> Result<String, String> {
+    match ext {
+        "docx" => crate::archive::docx_text(bytes),
+        "xlsx" => crate::archive::xlsx_text(bytes),
+        _ => crate::archive::pdf_text(bytes),
+    }
+}
+
+/// Text of a document the user attached to a message, so every model can read
+/// it without a tool. `None` when the file is something else or holds no text
+/// (a scanned PDF, for example).
+pub fn attachment_text(name: &str, bytes: &[u8]) -> Option<String> {
+    const MAX_CHARS: usize = 40_000;
+    let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
+    if !matches!(ext.as_str(), "docx" | "xlsx" | "pdf") {
+        return None;
+    }
+    let text = document_text(&ext, bytes).ok()?;
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let mut out: String = text.chars().take(MAX_CHARS).collect();
+    if out.len() < text.len() {
+        out.push_str("\n… (بقیهٔ متن برای کوتاه ماندن پیام فرستاده نشد)");
+    }
+    Some(out)
+}
+
 /// Extract readable text from docx / xlsx / pdf / plain-text files.
-/// Non-Full-Access: paths must live inside the active workspace.
-fn extract_text_tool(input: &Value, root_str: &str, full_access_mode: bool) -> Result<String, String> {
+/// Paths follow the same rules as `read_file`.
+fn extract_text_tool(input: &Value, root: &Path, system_scope: bool) -> Result<String, String> {
     const MAX_EXTRACT: u64 = 10 * 1024 * 1024;
     let raw = input["path"].as_str().unwrap_or("").trim();
     if raw.is_empty() {
         return Err("مسیر فایل لازم است".into());
     }
-    let root: &Path = if root_str.is_empty() { Path::new(".") } else { Path::new(root_str) };
-    let (root, rel) = resolve_file_target(root, raw, full_access_mode)?;
+    let (root, rel) = resolve_file_target(root, raw, system_scope)?;
     let scoped = resolve_scoped_path(&root, &rel, false)?;
     let path = scoped.path;
     let meta = std::fs::metadata(&path).map_err(|e| format!("دسترسی به فایل نشد: {e}"))?;
@@ -2063,9 +2171,7 @@ fn extract_text_tool(input: &Value, root_str: &str, full_access_mode: bool) -> R
     let bytes = std::fs::read(&path).map_err(|e| format!("خواندن فایل نشد: {e}"))?;
     let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
     let text = match ext.as_str() {
-        "docx" => crate::archive::docx_text(&bytes)?,
-        "xlsx" => crate::archive::xlsx_text(&bytes)?,
-        "pdf" => crate::archive::pdf_text(&bytes)?,
+        "docx" | "xlsx" | "pdf" => document_text(&ext, &bytes)?,
         "txt" | "md" | "csv" | "json" | "xml" | "html" | "log" | "rs" | "js" | "py" | "toml" | "yaml" | "yml" | "ini" | "cfg" => {
             String::from_utf8_lossy(&bytes).to_string()
         }
@@ -2331,6 +2437,18 @@ mod tests {
         assert!(contains_credential_material("API_KEY=sk-proj-01234567890123456789"));
         assert!(!contains_credential_material("api_key: your_api_key_here"));
         assert!(!contains_credential_material("password = ${PASSWORD}"));
+        assert!(contains_credential_material("password=hunter"));
+        assert!(contains_credential_material("  password: 'hunter2',"));
+        for code in [
+            "pub password: String,",
+            "    api_key: String::new(),",
+            "api_key: conn.key,",
+            "let password = read_password();",
+            "password: string;",
+            "<input type=\"password\" placeholder=\"رمز عبور\">",
+        ] {
+            assert!(!contains_credential_material(code), "{code}");
+        }
     }
 
     #[test]
@@ -2552,10 +2670,62 @@ mod tests {
             let out = execute_with_data_root("read_file", &serde_json::json!({ "path": path }), &mut mem, &ws, &data, true);
             assert!(out.is_error, "should block {path}: {}", out.output);
         }
-        // system scope: auto-write requires an explicit absolute target
+        // a relative write changes the file that a relative read shows
         let rel_auto = auto_file_write_full_access(&serde_json::json!({ "path": "note.txt", "content": "x" }), &ws, false, true, &data);
-        assert!(rel_auto.is_error, "{}", rel_auto.output);
+        assert!(!rel_auto.is_error, "{}", rel_auto.output);
+        assert_eq!(std::fs::read_to_string(ws.join("note.txt")).unwrap(), "x");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn code_mode_writes_where_it_reads() {
+        let dir = std::env::temp_dir().join(format!("atria-codebase-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let project = dir.join("project");
+        let data = dir.join("app-data");
+        std::fs::create_dir_all(project.join("src")).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(project.join("src/a.rs"), "old").unwrap();
+        let write = |path: &str, content: &str| {
+            auto_file_write_full_access(&serde_json::json!({ "path": path, "content": content }), &project, true, false, &data)
+        };
+        // The profile scope must not send a project file to the home folder.
+        let out = write("src/a.rs", "new");
+        assert!(!out.is_error, "{}", out.output);
+        assert_eq!(std::fs::read_to_string(project.join("src/a.rs")).unwrap(), "new");
+        let absolute = project.join("src/b.rs").to_string_lossy().to_string();
+        let out = write(&absolute, "b");
+        assert!(!out.is_error, "{}", out.output);
+        let read = execute_with_data_root("read_file", &serde_json::json!({ "path": absolute }), &mut MemoryStore::in_memory(), &project, &data, false);
+        assert_eq!(read.output, "b");
+        for blocked in ["../outside.txt", "src/../../outside.txt", ".env", "~/.ssh/config", "~/../outside.txt"] {
+            assert!(write(blocked, "x").is_error, "{blocked}");
+        }
+        assert!(!dir.join("outside.txt").exists());
+        assert_eq!(inside_root(&dir.join("project-2/x").to_string_lossy(), &project), None);
+
+        // The default workspace is inside the private folder; its neighbours stay closed.
+        let own = data.join("workspace");
+        std::fs::create_dir_all(&own).unwrap();
+        let out = auto_file_write_full_access(&serde_json::json!({ "path": "n.txt", "content": "x" }), &own, false, false, &data);
+        assert!(!out.is_error, "{}", out.output);
+        let out = auto_file_write_full_access(&serde_json::json!({ "path": "chats.json", "content": "x" }), &data, false, false, &data);
+        assert!(out.is_error);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_long_persian_diff_is_cut_between_letters() {
+        for pad in ["", "x"] {
+            assert!(diff_preview("", &format!("{pad}{}", "آب".repeat(10_000))).contains("diff truncated"));
+        }
+    }
+
+    #[test]
+    fn attached_documents_are_read_and_others_are_not() {
+        assert_eq!(attachment_text("a.bin", b"%PDF"), None);
+        assert_eq!(attachment_text("broken.docx", b"not a zip"), None);
+        assert_eq!(attachment_text("noext", b"x"), None);
     }
     // ------------------------------------------------------------------
     // Terminal tool (run_command)
@@ -2959,20 +3129,18 @@ mod tests {
         assert!(ndesc.contains("Staged"), "normal mode stays staged: {ndesc}");
     }
 
-    #[tokio::test]
-    async fn extract_text_roundtrip_plain_file() {
+    #[test]
+    fn extract_text_roundtrip_plain_file() {
         let data_root = terminal_temp("extract");
         let ws = data_root.join("ws");
         std::fs::create_dir_all(&ws).unwrap();
         let file = ws.join("notes.txt");
         std::fs::write(&file, "سلام\nخط دوم").unwrap();
-        let got = execute_async_tool(
+        let got = execute_with_data_root(
             "extract_text",
             &serde_json::json!({ "path": "notes.txt" }),
-            "", false, false, false, "", ws.to_str().unwrap(), &data_root,
-        )
-        .await
-        .expect("handled");
+            &mut MemoryStore::in_memory(), &ws, &data_root, false,
+        );
         assert!(!got.is_error);
         assert!(got.output.contains("سلام"), "output: {}", got.output);
         let _ = std::fs::remove_dir_all(&data_root);

@@ -454,6 +454,16 @@ fn engine_challenge_note(html: &str) -> String {
     }
 }
 
+/// The nearest place at or before `at` where `text` may be cut. A Persian
+/// letter takes two bytes, and cutting inside one is a crash.
+fn char_floor(text: &str, at: usize) -> usize {
+    let mut at = at.min(text.len());
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
+}
+
 /// Brave Search results: each organic result lives in a
 /// `<div class="snippet ... data-type="web">` block whose anchor holds the
 /// site name and a `search-snippet-title` div, followed by a `generic-snippet`
@@ -470,8 +480,8 @@ fn parse_brave_results(html: &str, count: usize) -> Vec<SearchResult> {
             Some(n) => start + 1 + n,
             None => html.len(),
         }
-        .min(start + 20_000)
-        .min(html.len());
+        .min(start + 20_000);
+        let end = char_floor(html, end);
         let block = &html[start..end];
         // The result anchor is the first <a href="http..."> in the block
         // (favicons use src=, so href= marks real links).
@@ -511,7 +521,7 @@ fn parse_brave_results(html: &str, count: usize) -> Vec<SearchResult> {
                 let oe = section.find('>')?;
                 let body = &section[oe + 1..];
                 let end = body.find("</div>").unwrap_or(600);
-                Some(html_to_text(&body[..end.min(body.len())]))
+                Some(html_to_text(&body[..char_floor(body, end)]))
             })
             .unwrap_or_default();
         results.push(SearchResult {
@@ -538,8 +548,8 @@ fn parse_bing_results(html: &str, count: usize) -> Vec<SearchResult> {
             Some(n) => start + 1 + n,
             None => html.len(),
         }
-        .min(start + 20_000)
-        .min(html.len());
+        .min(start + 20_000);
+        let end = char_floor(html, end);
         let block = &html[start..end];
         let Some(h2_rel) = block.find("<h2>") else { cursor = end; continue };
         let rest = &block[h2_rel..];
@@ -562,20 +572,20 @@ fn parse_bing_results(html: &str, count: usize) -> Vec<SearchResult> {
         let Some(url) = validate_public_url(&target).ok() else { cursor = end; continue };
         let after_a = &rest[tag_end + 1..];
         let h2_close = after_a.find("</h2>").unwrap_or(500);
-        let h2_close = h2_close.min(after_a.len());
+        let h2_close = char_floor(after_a, h2_close);
         let title = html_to_text(&after_a[..h2_close]);
         if title.trim().is_empty() {
             cursor = end;
             continue;
         }
-        let after_h2 = &after_a[h2_close + 5..];
+        let after_h2 = &after_a[h2_close..];
         let snippet = after_h2
             .find("<p")
             .and_then(|p| {
                 let pe = after_h2[p..].find('>')?;
                 let body = &after_h2[p + pe + 1..];
                 let end = body.find("</p>").unwrap_or(600);
-                Some(html_to_text(&body[..end.min(body.len())]))
+                Some(html_to_text(&body[..char_floor(body, end)]))
             })
             .unwrap_or_default();
         results.push(SearchResult {
@@ -627,9 +637,9 @@ pub async fn open_page(raw_url: &str) -> Result<String, String> {
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !(content_type.contains("text/html")
-        || content_type.contains("text/plain")
-        || content_type.contains("application/json")
+    if !(content_type.starts_with("text/")
+        || content_type.contains("json")
+        || content_type.contains("xml")
         || content_type.is_empty())
     {
         return Err("این ابزار فقط متن/HTML/JSON می‌خواند و فایل باینری را دریافت نمی‌کند".into());
@@ -637,7 +647,7 @@ pub async fn open_page(raw_url: &str) -> Result<String, String> {
     let final_url = response.url().to_string();
     let body = read_public_body(response, MAX_PAGE_BODY).await?;
     let text = String::from_utf8_lossy(&body);
-    let readable = if content_type.contains("text/html") || text.trim_start().starts_with('<') {
+    let readable = if content_type.contains("html") || text.trim_start().starts_with('<') {
         html_to_text(&text)
     } else {
         text.to_string()
@@ -924,6 +934,22 @@ mod tests {
         let results = parse_results(&html, 1);
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].title, "title");
+    }
+
+    #[test]
+    fn long_persian_results_do_not_crash_the_parsers() {
+        // One more byte in front moves every cut to the other half of a letter.
+        for pad in ["", "x"] {
+            let text = format!("{pad}{}", "آب".repeat(8_000));
+            let bing = format!("<li class=\"b_algo\"><h2><a href=\"https://example.com/\">{pad}عنوان</a></h2><p>{text}");
+            assert_eq!(parse_bing_results(&bing, 3).len(), 1);
+            let unclosed = format!("<li class=\"b_algo\"><h2><a href=\"https://example.com/\">{text}");
+            assert_eq!(parse_bing_results(&unclosed, 3).len(), 1);
+            let brave = format!(
+                "<div data-type=\"web\"><a href=\"https://example.com/\"><div class=\"search-snippet-title\">عنوان</div></a><div class=\"content\">{text}"
+            );
+            assert_eq!(parse_brave_results(&brave, 3).len(), 1);
+        }
     }
 
     #[test]

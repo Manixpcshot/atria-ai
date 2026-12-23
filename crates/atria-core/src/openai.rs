@@ -10,11 +10,10 @@
 //! agent mode on Atria keeps using the Messages API (`/v1/messages`) where
 //! tool use is fully supported. Other providers emit `tool_calls` normally.
 
-use crate::client::{extract_error, is_output_limit_stop_reason, ClientConfig, CoreError, StreamEvent, Turn};
+use crate::client::{extract_error, is_output_limit_stop_reason, new_call_id, post_adapting, ClientConfig, CoreError, StreamEvent, Turn};
 use crate::sse::SseDecoder;
 use crate::types::{Block, Message, Role, Usage};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -67,31 +66,7 @@ impl OpenAiClient {
         if !cfg.system.trim().is_empty() {
             msgs.push(json!({ "role": "system", "content": cfg.system }));
         }
-        let vals = to_openai_messages(messages);
-        if vals.len() == messages.len() {
-            for (m, mut mv) in messages.iter().zip(vals) {
-                let has_img = m.content.iter().any(|b| matches!(b, Block::Image { .. }));
-                if has_img {
-                    let mut parts: Vec<Value> = Vec::new();
-                    let text = m.plain_text();
-                    if !text.is_empty() {
-                        parts.push(json!({ "type": "text", "text": text }));
-                    }
-                    for b in &m.content {
-                        if let Block::Image { data, media } = b {
-                            parts.push(json!({
-                                "type": "image_url",
-                                "image_url": { "url": format!("data:{media};base64,{data}") },
-                            }));
-                        }
-                    }
-                    mv["content"] = Value::Array(parts);
-                }
-                msgs.push(mv);
-            }
-        } else {
-            msgs.extend(vals);
-        }
+        msgs.extend(to_openai_messages(messages));
 
         let mut body = json!({
             "model": cfg.model,
@@ -109,21 +84,12 @@ impl OpenAiClient {
         }
 
         let url = chat_completions_url(&cfg.base_url);
-        let mut req = self.http.post(&url).header("Content-Type", "application/json");
-        // Local servers (Ollama, LM Studio) run without a key.
-        if !cfg.api_key.trim().is_empty() {
-            req = req.header("Authorization", format!("Bearer {}", cfg.api_key));
-        }
-        let resp = req.json(&body).send().await?;
-
-        let status = resp.status();
-        if !status.is_success() {
-            let text = resp.text().await.unwrap_or_default();
-            return Err(CoreError::Api {
-                status: status.as_u16(),
-                message: format!("{} [{}]", extract_error(&text), url),
-            });
-        }
+        let resp = post_adapting(&url, &mut body, |body| {
+            let req = self.http.post(&url).json(body);
+            // Local servers (Ollama, LM Studio) run without a key.
+            if cfg.api_key.trim().is_empty() { req } else { req.bearer_auth(cfg.api_key.trim()) }
+        })
+        .await?;
 
         if cfg.stream {
             self.read_stream(resp, &mut on_event, &stop).await
@@ -148,8 +114,7 @@ impl OpenAiClient {
         let mut dec = SseDecoder::new();
         let mut thinking = String::new();
         let mut text = String::new();
-        // tool index -> (id, name, args_json)
-        let mut tool_map: BTreeMap<usize, (String, String, String)> = BTreeMap::new();
+        let mut calls: Vec<CallAcc> = Vec::new();
         let mut stop_reason = String::from("end_turn");
         let mut saw_finish_reason = false;
         let mut usage = Usage::default();
@@ -168,13 +133,8 @@ impl OpenAiClient {
                         message: extract_error(&v["error"].to_string()),
                     });
                 }
-                // `[DONE]` is a control marker recorded by the decoder, not a JSON event.
-                let Some(choice) = v.pointer("/choices/0") else { continue };
-
-                if let Some(fr) = choice["finish_reason"].as_str().filter(|fr| !fr.trim().is_empty()) {
-                    stop_reason = map_finish(fr);
-                    saw_finish_reason = true;
-                }
+                // The token counts come in a last chunk of their own, which has
+                // an empty `choices` list.
                 if let Some(u) = v["usage"].as_object() {
                     if let Some(n) = u.get("prompt_tokens").or(u.get("input_tokens")).and_then(Value::as_u64) {
                         usage.input_tokens = n as u32;
@@ -182,6 +142,13 @@ impl OpenAiClient {
                     if let Some(n) = u.get("completion_tokens").or(u.get("output_tokens")).and_then(Value::as_u64) {
                         usage.output_tokens = n as u32;
                     }
+                }
+                // `[DONE]` is a control marker recorded by the decoder, not a JSON event.
+                let Some(choice) = v.pointer("/choices/0") else { continue };
+
+                if let Some(fr) = choice["finish_reason"].as_str().filter(|fr| !fr.trim().is_empty()) {
+                    stop_reason = map_finish(fr);
+                    saw_finish_reason = true;
                 }
 
                 if let Some(delta) = choice.get("delta") {
@@ -200,39 +167,22 @@ impl OpenAiClient {
                             on_event(StreamEvent::Text(t.to_string()));
                         }
                     }
-                    if let Some(calls) = delta["tool_calls"].as_array() {
-                        for c in calls {
-                            let idx = c["index"].as_u64().unwrap_or(0) as usize;
-                            let entry = tool_map
-                                .entry(idx)
-                                .or_insert_with(|| (String::new(), String::new(), String::new()));
-                            let was_empty = entry.0.is_empty() && entry.1.is_empty();
-                            if let Some(id) = c["id"].as_str() {
-                                if !id.is_empty() {
-                                    entry.0 = id.to_string();
-                                }
+                    for c in delta["tool_calls"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+                        let at = call_slot(&mut calls, c);
+                        let call = &mut calls[at];
+                        if let Some(n) = c.pointer("/function/name").and_then(Value::as_str) {
+                            if call.name != n {
+                                call.name.push_str(n);
                             }
-                            if let Some(n) = c.pointer("/function/name").and_then(Value::as_str) {
-                                entry.1.push_str(n);
-                            }
-                            if let Some(a) =
-                                c.pointer("/function/arguments").and_then(Value::as_str)
-                            {
-                                entry.2.push_str(a);
-                                if !a.is_empty() {
-                                    let aid = if entry.0.is_empty() {
-                                        format!("call_{}", entry.1)
-                                    } else {
-                                        entry.0.clone()
-                                    };
-                                    on_event(StreamEvent::ToolArgs { id: aid, n: a.len() });
-                                }
-                            }
-                            if was_empty && (!entry.0.is_empty() || !entry.1.is_empty()) {
-                                on_event(StreamEvent::ToolStart {
-                                    id: entry.0.clone(),
-                                    name: entry.1.clone(),
-                                });
+                        }
+                        if !call.shown && !call.name.is_empty() {
+                            call.shown = true;
+                            on_event(StreamEvent::ToolStart { id: call.id.clone(), name: call.name.clone() });
+                        }
+                        if let Some(a) = c.pointer("/function/arguments").and_then(Value::as_str) {
+                            call.args.push_str(a);
+                            if !a.is_empty() {
+                                on_event(StreamEvent::ToolArgs { id: call.id.clone(), n: a.len() });
                             }
                         }
                     }
@@ -254,7 +204,7 @@ impl OpenAiClient {
         if !text.is_empty() {
             blocks.push(Block::Text { text });
         }
-        for (_idx, (id, name, args)) in tool_map {
+        for CallAcc { id, name, args, .. } in calls {
             let input = if args.trim().is_empty() {
                 if is_output_limit_stop_reason(&stop_reason) {
                     return Err(tool_arguments_error(true));
@@ -263,11 +213,7 @@ impl OpenAiClient {
             } else {
                 parse_tool_arguments(&args, &stop_reason)?
             };
-            blocks.push(Block::ToolUse {
-                id: if id.is_empty() { format!("call_{name}") } else { id },
-                name,
-                input,
-            });
+            blocks.push(Block::ToolUse { id, name, input });
         }
 
         Ok(Turn {
@@ -276,6 +222,52 @@ impl OpenAiClient {
             usage,
         })
     }
+}
+
+/// One tool call while its pieces arrive.
+struct CallAcc {
+    index: u64,
+    /// The id used from here on; made up when the server sent none in time.
+    id: String,
+    server_id: String,
+    name: String,
+    args: String,
+    shown: bool,
+}
+
+/// The call a piece belongs to. Pieces share an `index`, but some servers send
+/// every call with index 0 (or none). There a new id starts a new call, and so
+/// does another name after complete arguments.
+fn call_slot(calls: &mut Vec<CallAcc>, piece: &Value) -> usize {
+    let index = piece["index"].as_u64().unwrap_or(0);
+    let id = piece["id"].as_str().unwrap_or("");
+    if let Some(at) = calls.iter().rposition(|c| c.index == index) {
+        let call = &mut calls[at];
+        let whole = |key: &str| piece["function"][key].as_str().is_some_and(|s| !s.is_empty());
+        let next = if id.is_empty() {
+            whole("name") && whole("arguments") && serde_json::from_str::<Value>(&call.args).is_ok()
+        } else {
+            !call.server_id.is_empty() && call.server_id != id
+        };
+        if !next {
+            if call.server_id.is_empty() && !id.is_empty() {
+                call.server_id = id.to_string();
+                if !call.shown {
+                    call.id = id.to_string();
+                }
+            }
+            return at;
+        }
+    }
+    calls.push(CallAcc {
+        index,
+        id: if id.is_empty() { new_call_id() } else { id.to_string() },
+        server_id: id.to_string(),
+        name: String::new(),
+        args: String::new(),
+        shown: false,
+    });
+    calls.len() - 1
 }
 
 fn map_finish(reason: &str) -> String {
@@ -345,7 +337,7 @@ fn turn_from_value(v: &Value) -> Result<Turn, CoreError> {
                 return Err(tool_arguments_error(output_limited));
             }
             blocks.push(Block::ToolUse {
-                id: c["id"].as_str().unwrap_or_default().to_string(),
+                id: c["id"].as_str().filter(|id| !id.is_empty()).map(str::to_string).unwrap_or_else(new_call_id),
                 name: c.pointer("/function/name").and_then(Value::as_str).unwrap_or_default().to_string(),
                 input,
             });
@@ -389,9 +381,27 @@ pub fn to_openai_messages(messages: &[Message]) -> Vec<Value> {
                         }));
                     }
                 }
-                // 2) remaining text as a normal user message
+                // 2) remaining text and images as a normal user message
                 let text = join_texts(&m.content);
-                if !text.is_empty() {
+                let images: Vec<Value> = m
+                    .content
+                    .iter()
+                    .filter_map(|b| match b {
+                        Block::Image { data, media } => Some(json!({
+                            "type": "image_url",
+                            "image_url": { "url": format!("data:{media};base64,{data}") },
+                        })),
+                        _ => None,
+                    })
+                    .collect();
+                if !images.is_empty() {
+                    let mut parts = Vec::new();
+                    if !text.is_empty() {
+                        parts.push(json!({ "type": "text", "text": text }));
+                    }
+                    parts.extend(images);
+                    out.push(json!({ "role": "user", "content": parts }));
+                } else if !text.is_empty() {
                     out.push(json!({ "role": "user", "content": text }));
                 }
             }
@@ -488,6 +498,41 @@ mod tests {
         assert_eq!(out[1]["role"], "tool");
         assert_eq!(out[1]["tool_call_id"], "call_1");
         assert_eq!(out[2]["role"], "user");
+    }
+
+    #[test]
+    fn images_survive_every_shape_of_history() {
+        let image = || Block::Image { data: "QQ==".into(), media: "image/png".into() };
+        let result = |id: &str| Block::ToolResult { tool_use_id: id.into(), content: Some("r".into()), is_error: None };
+        let out = to_openai_messages(&[
+            Message { role: Role::User, content: vec![image(), Block::Text { text: "what is it?".into() }] },
+            Message { role: Role::Assistant, content: vec![Block::Text { text: "a cat".into() }] },
+            Message { role: Role::User, content: vec![result("a"), result("b")] },
+            Message { role: Role::User, content: vec![image()] },
+        ]);
+        assert_eq!(out.len(), 5);
+        assert_eq!(out[0]["content"][0]["text"], "what is it?");
+        assert_eq!(out[0]["content"][1]["image_url"]["url"], "data:image/png;base64,QQ==");
+        assert_eq!(out[4]["content"][0]["type"], "image_url");
+    }
+
+    #[test]
+    fn parallel_calls_are_kept_apart() {
+        let mut calls = Vec::new();
+        // Pieces of one call share the index; the later ones have no id.
+        assert_eq!(call_slot(&mut calls, &json!({ "index": 0, "id": "a" })), 0);
+        assert_eq!(call_slot(&mut calls, &json!({ "index": 0 })), 0);
+        assert_eq!(call_slot(&mut calls, &json!({ "index": 1, "id": "b" })), 1);
+        assert_eq!(call_slot(&mut calls, &json!({ "index": 0 })), 0);
+        // A server that numbers every call 0 still names them.
+        assert_eq!(call_slot(&mut calls, &json!({ "id": "c" })), 2);
+        // Calls without any id or number get an id of their own.
+        let mut bare = Vec::new();
+        let piece = json!({ "function": { "name": "web_search", "arguments": "{}" } });
+        assert_eq!(call_slot(&mut bare, &piece), 0);
+        bare[0].args = "{}".into();
+        assert_eq!(call_slot(&mut bare, &piece), 1);
+        assert!(!bare[0].id.is_empty() && bare[0].id != bare[1].id);
     }
 
     #[test]

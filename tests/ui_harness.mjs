@@ -133,7 +133,7 @@ async function launch(opts = {}) {
     mcp_test_server: () => ({ ok: true, tools: [{ name: 'echo' }] }),
     file_apply_edit: () => 'Edit applied\n[ATRIA_BACKUP:b1]',
     command_apply_command: () => 'دستور اجرا شد. کد خروجی: 0\nخروجی:\nhello-out',
-    files_stash: ({ name }) => '/h/.atria/uploads/' + name,
+    files_stash: ({ name }) => ({ path: '/h/.atria/uploads/' + name, text: /\.pdf$/.test(name) ? 'متن سند' : null }),
     conv_export: () => '/h/Desktop/chat.md',
     ...opts.engine,
   };
@@ -716,13 +716,14 @@ await section('نوشتن و پیوست', async () => {
   await a.done('ok');
 
   const F = a.w.File;
-  await a.ev('addUploadFiles')([new F(['خط اول'], 'n.txt', { type: 'text/plain' }), new F([new Uint8Array([137, 80])], 'p.png', { type: 'image/png' }), new F([new Uint8Array([1, 2, 0])], 'd.bin')]);
-  eq('سه پیوست در صف', [a.st.pendingImgs.length, a.st.pendingFiles.map((x) => x.kind)], [1, ['text', 'binary']]);
+  await a.ev('addUploadFiles')([new F(['خط اول'], 'n.txt', { type: 'text/plain' }), new F([new Uint8Array([137, 80])], 'p.png', { type: 'image/png' }), new F([new Uint8Array([1, 2, 0])], 'd.bin'), new F([new Uint8Array([37, 80])], 'r.pdf')]);
+  eq('چهار پیوست در صف', [a.st.pendingImgs.length, a.st.pendingFiles.map((x) => x.kind)], [1, ['text', 'binary', 'binary']]);
   ok('بدون متن هم می‌شود فرستاد', !a.$('#btnSend').disabled);
   await a.click('#btnSend');
   const c = a.last('chat_send').payload.messages.at(-1).content;
   ok('تصویر، متن فایل و مسیر فایل در پیام‌اند', c[0].type === 'image' && c[0].media === 'image/png' && /خط اول/.test(JSON.stringify(c)) && /uploads\/d\.bin/.test(JSON.stringify(c)), c);
-  ok('صف خالی شد و پیوست در پیام دیده می‌شود', !a.st.pendingFiles.length && a.$$('.msg.user .msg-file').length === 2);
+  ok('متن PDF خودش در پیام است', c.some((b) => /r\.pdf/.test(b.text) && /متن سند/.test(b.text)), c);
+  ok('صف خالی شد و پیوست در پیام دیده می‌شود', !a.st.pendingFiles.length && a.$$('.msg.user .msg-file').length === 3);
   await a.done('ok');
   await a.ev('addUploadFiles')(Array.from({ length: 6 }, (_, i) => new F(['x'], `i${i}.png`, { type: 'image/png' })));
   eq('حداکثر چهار تصویر', a.st.pendingImgs.length, 4);

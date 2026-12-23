@@ -266,7 +266,7 @@ pub fn tool_prompt(tools: &[Value], enabled: bool) -> String {
     for t in tools {
         let name = t.get("name").and_then(Value::as_str).unwrap_or("");
         let desc = t.get("description").and_then(Value::as_str).unwrap_or("");
-        s.push_str(&format!("- {name}: {desc}\n"));
+        s.push_str(&format!("- {name}{}: {desc}\n", tool_inputs(t)));
     }
     s.push_str(
         "\nقالب دقیق فراخوانی (JSON فشرده، بدون توضیح اضافه):\n\
@@ -274,6 +274,23 @@ pub fn tool_prompt(tools: &[Value], enabled: bool) -> String {
          برای چند ابزار پشت سر هم، چند بلوک جدا بنویس.\n",
     );
     s
+}
+
+/// The inputs of a tool in one line: `(path: string, content?: string)`.
+/// Without them the model could only guess the names.
+fn tool_inputs(tool: &Value) -> String {
+    let schema = &tool["input_schema"];
+    let required: Vec<&str> =
+        schema["required"].as_array().map(|r| r.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    let Some(fields) = schema["properties"].as_object() else { return String::new() };
+    let list: Vec<String> = fields
+        .iter()
+        .map(|(name, spec)| {
+            let mark = if required.contains(&name.as_str()) { "" } else { "?" };
+            format!("{name}{mark}: {}", spec["type"].as_str().unwrap_or("any"))
+        })
+        .collect();
+    format!("({})", list.join(", "))
 }
 
 /// Split tool calls out of the visible text (robust: DSML + `<tool>` + quoting).
@@ -717,7 +734,7 @@ impl DsWebClient {
         let mut text = String::new();
         let mut thinking = String::new();
         let mut saw_terminal_event = false;
-        let mut tool_seq = 0usize;
+        let mut tool_ids: Vec<String> = Vec::new();
         let mut pending_tool: Option<String> = None;
 
         while let Some(chunk) = stream.next().await {
@@ -749,7 +766,8 @@ impl DsWebClient {
                             if pending_tool.is_none() {
                                 if let Some(pos) = text.rfind("<tool>") {
                                     if !text[pos..].contains("</tool>") {
-                                        let id = format!("call_ds_{tool_seq}");
+                                        let id = crate::client::new_call_id();
+                                        tool_ids.push(id.clone());
                                         pending_tool = Some(id.clone());
                                         on_event(StreamEvent::ToolStart { id, name: String::new() });
                                     }
@@ -757,8 +775,7 @@ impl DsWebClient {
                             } else {
                                 let id = pending_tool.clone().unwrap_or_default();
                                 on_event(StreamEvent::ToolArgs { id, n: s.len() });
-                                if text.contains("</tool>") {
-                                    tool_seq += 1;
+                                if text.rfind("<tool>").is_none_or(|at| text[at..].contains("</tool>")) {
                                     pending_tool = None;
                                 }
                             }
@@ -788,7 +805,8 @@ impl DsWebClient {
         }
         let has_tools = !calls.is_empty();
         for (i, (name, input)) in calls.into_iter().enumerate() {
-            blocks.push(Block::ToolUse { id: format!("call_ds_{i}"), name, input });
+            let id = tool_ids.get(i).cloned().unwrap_or_else(crate::client::new_call_id);
+            blocks.push(Block::ToolUse { id, name, input });
         }
         if blocks.is_empty() {
             let fallback = if thinking.trim().is_empty() {

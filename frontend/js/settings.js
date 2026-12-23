@@ -393,7 +393,7 @@ function bindNetwork() {
   els.netProxySave.onclick = async () => {
     try {
       await store();
-      paint('ok', els.netProxy.value.trim() ? 'پروکسی ذخیره شد؛ گفتگو و به‌روزرسانی از آن می‌گذرند.' : 'پروکسی خالی شد؛ اتصال مستقیم است.');
+      paint('ok', els.netProxy.value.trim() ? 'پروکسی ذخیره شد؛ گفتگو، GitHub و به‌روزرسانی از آن می‌گذرند.' : 'پروکسی خالی شد؛ اتصال مستقیم است.');
     } catch (e) { paint('err', errText(e)); }
   };
   els.netConnTest.onclick = async () => {

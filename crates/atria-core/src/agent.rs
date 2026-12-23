@@ -1,6 +1,6 @@
 //! The agent loop: model ⇄ tools until the model produces a final answer.
 
-use crate::client::{send, strip_thinking, is_output_limit_stop_reason, ClientConfig, CoreError, StreamEvent};
+use crate::client::{send, strip_thinking, is_output_limit_stop_reason, until_stopped, ClientConfig, CoreError, StreamEvent};
 use crate::memory::MemoryStore;
 use crate::tools::{
     auto_file_write, auto_file_write_full_access, execute_async_tool, execute_with_data_root,
@@ -59,7 +59,8 @@ pub struct AgentOutput {
 /// `[504]: Request exceeded ... requestQueue.maxWaitMs ...`.
 fn is_retryable(e: &CoreError) -> bool {
     match e {
-        CoreError::Http(_) => true,
+        // A malformed address stays malformed.
+        CoreError::Http(e) => !e.is_builder(),
         CoreError::Api { status, message } => {
             if matches!(status, 408 | 425 | 429 | 500 | 502 | 503 | 504 | 522 | 524 | 529) {
                 return true;
@@ -102,9 +103,9 @@ pub async fn run_agent(
     // MCP servers run local commands, so their tools are only advertised under
     // the explicit Full Access opt-in. The catalog is resolved once per turn.
     let mcp_tools = if cfg.full_access_mode && !cfg.mcp_servers.is_empty() {
-        crate::mcp::catalog(&cfg.mcp_servers).await
+        until_stopped(crate::mcp::catalog(&cfg.mcp_servers), &stop).await?
     } else {
-        Vec::new()
+        Default::default()
     };
 
     loop {
@@ -154,9 +155,7 @@ pub async fn run_agent(
             // project (or workspace) via `command_cwd` below.
             tools.extend(terminal_tool_catalog(cfg.full_access_mode || cfg.codex_mode));
         }
-        if !mcp_tools.is_empty() {
-            tools.extend(mcp_tools.iter().cloned());
-        }
+        tools.extend(mcp_tools.tools.iter().cloned());
         let mut request_cfg = cfg.clone();
         request_cfg.tool_use_enabled = !tools.is_empty();
 
@@ -217,12 +216,10 @@ pub async fn run_agent(
         stripped_retry = false;
         // ابزارهای جاسازی‌شده در متن (DSML / <tool>) را به ToolUse واقعی تبدیل کن
         crate::toolfmt::extract_tool_calls(&mut turn.message);
-        if turn.stop_reason == "end_turn"
-            && turn
-                .message
-                .content
-                .iter()
-                .any(|b| matches!(b, crate::types::Block::ToolUse { .. }))
+        // A finished answer that holds a tool call wants it run, whatever the
+        // provider calls the ending: Ollama and Gemini say "stop" here.
+        if !is_output_limit_stop_reason(&turn.stop_reason)
+            && turn.message.content.iter().any(|b| matches!(b, Block::ToolUse { .. }))
         {
             turn.stop_reason = "tool_use".to_string();
         }
@@ -269,12 +266,9 @@ pub async fn run_agent(
                     return Err(CoreError::Stopped);
                 }
                 if let Block::ToolUse { id, name, input } = block {
-                    let is_mcp = crate::mcp::parse_tool_name(name).is_some();
-                    let label = if is_mcp {
-                        let l = name.strip_prefix("mcp__").unwrap_or(name).replace("__", " / ");
-                        format!("MCP tool ({l})")
-                    } else {
-                        tool_label(name).to_string()
+                    let label = match mcp_tools.route(name) {
+                        Some((server, tool)) => format!("MCP tool ({server} / {tool})"),
+                        None => tool_label(name).to_string(),
                     };
                     emit(AgentEvent::ToolStart {
                         id: id.clone(),
@@ -288,9 +282,9 @@ pub async fn run_agent(
                             output: format!("tool {name:?} is disabled in the current settings"),
                             is_error: true,
                         }
-                    } else if let Some((server_name, tool_name)) = crate::mcp::parse_tool_name(name) {
+                    } else if let Some((server_name, tool_name)) = mcp_tools.route(name) {
                         match cfg.mcp_servers.iter().find(|s| s.name == server_name) {
-                            Some(server) => crate::mcp::call_tool(server, tool_name, input).await,
+                            Some(server) => until_stopped(crate::mcp::call_tool(server, tool_name, input), &stop).await?,
                             None => crate::tools::ToolOutcome {
                                 output: format!("MCP server {server_name:?} is no longer configured"),
                                 is_error: true,
@@ -305,17 +299,26 @@ pub async fn run_agent(
                         auto_file_write_full_access(input, root, true, false, data_root)
                     } else if name == "write_file" && cfg.autonomous_mode {
                         auto_file_write(input, root, data_root)
-                    } else if let Some(res) = execute_async_tool(
-                        name,
-                        input,
-                        &cfg.github_token,
-                        cfg.autonomous_mode,
-                        cfg.full_access_mode,
-                        cfg.codex_mode,
-                        &effective_downloads_root,
-                        &command_cwd,
-                        data_root,
-                    ).await {
+                    } else if let Some(res) = {
+                        let work = execute_async_tool(
+                            name,
+                            input,
+                            &cfg.github_token,
+                            cfg.autonomous_mode,
+                            cfg.full_access_mode,
+                            cfg.codex_mode,
+                            &effective_downloads_root,
+                            &command_cwd,
+                            data_root,
+                        );
+                        // Commands end themselves on Stop and report what they
+                        // printed; a change on its way to GitHub is not cut off.
+                        if matches!(name.as_str(), "run_command" | "run_code" | "github_propose_change") {
+                            work.await
+                        } else {
+                            until_stopped(work, &stop).await?
+                        }
+                    } {
                         res
                     } else {
                         execute_with_data_root(name, input, mem, root, data_root, cfg.full_access_system)

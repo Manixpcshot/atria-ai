@@ -92,8 +92,9 @@ function readBase64(file) {
   });
 }
 async function stashBinary(slot, base64) {
-  const path = await window.__atria.files_stash(slot.name, base64);
-  settle(slot, { path });
+  const { path, text } = await window.__atria.files_stash(slot.name, base64);
+  settle(slot, text ? { path, text } : { path });
+  if (!text && /\.(pdf|docx|xlsx)$/i.test(slot.name)) toast(iso(slot.name) + ': متنی در این فایل پیدا نشد؛ شاید فقط تصویر اسکن‌شده است.', 'warn');
 }
 async function addUploadFiles(files) {
   const list = Array.from(files || []);

@@ -47,10 +47,16 @@ struct PendingGithubAction {
 }
 
 fn client() -> Result<Client, String> {
-    Client::builder()
+    let builder = Client::builder()
         .user_agent("AtriaDesktop (GitHub integration)")
         .timeout(Duration::from_secs(22))
-        .connect_timeout(Duration::from_secs(8))
+        .connect_timeout(Duration::from_secs(8));
+    // The proxy from the settings, as for the chat itself.
+    let builder = match crate::client::current_proxy() {
+        Some(proxy) => builder.proxy(proxy),
+        None => builder,
+    };
+    builder
         .build()
         .map_err(|e| format!("ساخت کلاینت GitHub ناموفق بود: {e}"))
 }
@@ -400,7 +406,12 @@ pub async fn list_issues(owner: &str, repo: &str, state: &str, per_page: usize, 
     }
     let mut url = repo_url(owner, repo, &["issues"])?;
     url.query_pairs_mut().append_pair("state", state).append_pair("per_page", &per_page.clamp(1, 10).to_string());
-    format_items(get(url, token).await?, "issues")
+    let mut value = get(url, token).await?;
+    // GitHub lists pull requests as issues too; those have their own tool.
+    if let Some(items) = value.as_array_mut() {
+        items.retain(|item| item.get("pull_request").is_none());
+    }
+    format_items(value, "issues")
 }
 
 pub async fn list_pulls(owner: &str, repo: &str, state: &str, per_page: usize, token: &str) -> Result<String, String> {

@@ -17,6 +17,8 @@ pub const MAX_ARG_LEN: usize = 4000;
 pub const INIT_TIMEOUT: Duration = Duration::from_secs(30);
 pub const LIST_TIMEOUT: Duration = Duration::from_secs(30);
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(120);
+/// Longest tool name every provider accepts.
+const MAX_TOOL_NAME: usize = 64;
 /// The model can see at most this many characters of an MCP tool result.
 const MAX_RESULT_CHARS: usize = 16_000;
 
@@ -105,26 +107,68 @@ impl McpServer {
     }
 }
 
-/// Tool name as advertised to the model.
+/// Tool name as advertised to the model: `mcp__<server>__<tool>`. Providers
+/// accept only letters, digits, `_` and `-`, at most 64 of them, and refuse the
+/// whole request otherwise, so [`Catalog`] keeps the way back to the real name.
 pub fn tool_name(server: &str, tool: &str) -> String {
-    format!("mcp__{}__{}", McpServer::sanitize_name(server), sanitize_tool(tool))
+    let tool: String = tool
+        .trim()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    let mut name = format!("mcp__{}__{}", McpServer::sanitize_name(server), tool);
+    name.truncate(MAX_TOOL_NAME); // ASCII only by now
+    name
 }
 
-/// Parse a prefixed MCP tool name back into (server, tool).
-pub fn parse_tool_name(name: &str) -> Option<(&str, &str)> {
-    let rest = name.strip_prefix("mcp__")?;
-    let (server, tool) = rest.split_once("__")?;
-    if server.is_empty() || tool.is_empty() {
-        return None;
+/// Tools of every configured server that answered, and where each name leads.
+#[derive(Debug, Clone, Default)]
+pub struct Catalog {
+    pub tools: Vec<serde_json::Value>,
+    routes: std::collections::HashMap<String, (String, String)>,
+}
+
+impl Catalog {
+    /// Server and tool, both by their real names, behind an advertised name.
+    pub fn route(&self, name: &str) -> Option<(&str, &str)> {
+        self.routes.get(name).map(|(server, tool)| (server.as_str(), tool.as_str()))
     }
-    Some((server, tool))
+
+    fn add(&mut self, server: &str, tool: McpTool) {
+        let base = tool_name(server, &tool.name);
+        let mut name = base.clone();
+        let mut n = 2;
+        while self.routes.contains_key(&name) {
+            let tail = format!("_{n}");
+            name = format!("{}{tail}", &base[..base.len().min(MAX_TOOL_NAME - tail.len())]);
+            n += 1;
+        }
+        self.tools.push(serde_json::json!({
+            "name": name,
+            "description": format!("[MCP:{server}] {}", tool.description),
+            "input_schema": tool.input_schema,
+        }));
+        self.routes.insert(name, (server.to_string(), tool.name));
+    }
 }
 
-fn sanitize_tool(raw: &str) -> &str {
-    let t = raw.trim();
-    // Tools with weird characters are still addressable: keep them verbatim
-    // (they never collide because the server segment is sanitized).
-    t
+/// The program to start. Windows finds only `.exe` files by a bare name, while
+/// `npx`, `uvx` and friends are often `.cmd` scripts.
+#[cfg(windows)]
+fn program_path(command: &str) -> std::path::PathBuf {
+    let given = std::path::Path::new(command);
+    if given.extension().is_some() || given.components().count() > 1 {
+        return given.to_path_buf();
+    }
+    let dirs = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&dirs)
+        .flat_map(|dir| ["exe", "cmd", "bat"].map(|ext| dir.join(command).with_extension(ext)))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| given.to_path_buf())
+}
+#[cfg(not(windows))]
+fn program_path(command: &str) -> std::path::PathBuf {
+    std::path::PathBuf::from(command)
 }
 
 /// One MCP tool descriptor (as returned by `tools/list`).
@@ -145,12 +189,17 @@ struct Rpc {
 
 impl Rpc {
     async fn spawn(command: &str, args: &[String], env: &[(String, String)]) -> Result<Self, String> {
-        let mut child = tokio::process::Command::new(command)
-            .args(args)
+        let mut cmd = tokio::process::Command::new(program_path(command));
+        cmd.args(args)
             .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
+            // Stop drops the call half-way; the server must not stay behind.
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console flashes up
+        let mut child = cmd
             .spawn()
             .map_err(|e| format!("اجرای «{command}» ممکن نبود: {e}"))?;
         let stdin = child.stdin.take().ok_or("stdin در دسترس نیست")?;
@@ -174,14 +223,14 @@ impl Rpc {
     async fn wait(&mut self, id: u64, timeout: Duration) -> Result<serde_json::Value, String> {
         use tokio::io::AsyncBufReadExt;
         let deadline = std::time::Instant::now() + timeout;
-        let mut line = String::new();
+        let mut line = Vec::new();
         loop {
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             if remaining.is_zero() {
                 return Err("مهلت پاسخ سرور MCP به پایان رسید (timeout)".into());
             }
             line.clear();
-            let n = tokio::time::timeout(remaining, self.stdout.read_line(&mut line))
+            let n = tokio::time::timeout(remaining, self.stdout.read_until(b'\n', &mut line))
                 .await
                 .map_err(|_| "مهلت پاسخ سرور MCP به پایان رسید (timeout)".to_string())?
                 .map_err(|e| format!("خواندن خروجی سرور MCP شکست خورد: {e}"))?;
@@ -189,7 +238,8 @@ impl Rpc {
                 let out = self.child.wait().await.ok();
                 return Err(format!("سرور MCP پیش از پاسخ بسته شد {:?}", out.map(|s| s.code()).flatten()));
             }
-            let t = line.trim();
+            let text = String::from_utf8_lossy(&line);
+            let t = text.trim();
             if t.is_empty() {
                 continue;
             }
@@ -326,25 +376,14 @@ fn truncate_chars(s: &str, max: usize) -> String {
     format!("{cut} … [متن ابزار بیشتر از {max} کاراکتر بود و کوتاه شد]")
 }
 
-/// Build the Anthropic-style tool descriptors for every configured server
-/// (only the servers that answer are included).
-pub async fn catalog(servers: &[McpServer]) -> Vec<serde_json::Value> {
-    let mut out = Vec::new();
-    for server in servers {
-        if server.validate().is_err() {
-            continue;
-        }
-        match list_tools(server).await {
-            Ok(tools) => {
-                for t in tools {
-                    out.push(serde_json::json!({
-                        "name": tool_name(&server.name, &t.name),
-                        "description": format!("[MCP:{}] {}", server.name, t.description),
-                        "input_schema": t.input_schema,
-                    }));
-                }
-            }
-            Err(_) => {} // unreachable server contributes no tools
+/// Ask every configured server for its tools, all at the same time. A server
+/// that does not answer contributes none.
+pub async fn catalog(servers: &[McpServer]) -> Catalog {
+    let lists = futures::future::join_all(servers.iter().map(list_tools)).await;
+    let mut out = Catalog::default();
+    for (server, list) in servers.iter().zip(lists) {
+        for tool in list.unwrap_or_default() {
+            out.add(&server.name, tool);
         }
     }
     out
@@ -455,10 +494,38 @@ rl.on('line', (line) => {
         assert_eq!(McpServer::sanitize_name("My-Server 2!"), "my_server_2");
         assert_eq!(McpServer::sanitize_name("///"), "server");
         assert_eq!(tool_name("My-Server", "read_file"), "mcp__my_server__read_file");
-        assert_eq!(parse_tool_name("mcp__my_server__read_file"), Some(("my_server", "read_file")));
-        assert_eq!(parse_tool_name("mcp__onlyserver"), None);
-        assert_eq!(parse_tool_name("read_file"), None);
-        assert_eq!(parse_tool_name("mcp___x"), None);
+        assert_eq!(tool_name("fs", "files.read/all"), "mcp__fs__files_read_all");
+        assert_eq!(tool_name("fs", &"x".repeat(100)).len(), MAX_TOOL_NAME);
+    }
+
+    #[test]
+    fn every_advertised_name_leads_back_to_one_real_tool() {
+        let tool = |name: &str| McpTool { name: name.into(), description: String::new(), input_schema: serde_json::json!({}) };
+        let mut catalog = Catalog::default();
+        catalog.add("My Files", tool("files.read"));
+        catalog.add("My Files", tool("files_read"));
+        // Two names without any Latin letter both become "server".
+        catalog.add("فایل‌ها", tool("read"));
+        catalog.add("یادداشت", tool("read"));
+        let names: Vec<&str> = catalog.tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert_eq!(names.iter().collect::<std::collections::HashSet<_>>().len(), 4);
+        assert_eq!(catalog.route(names[0]), Some(("My Files", "files.read")));
+        assert_eq!(catalog.route(names[1]), Some(("My Files", "files_read")));
+        assert_eq!(catalog.route(names[2]), Some(("فایل‌ها", "read")));
+        assert_eq!(catalog.route(names[3]), Some(("یادداشت", "read")));
+        assert_eq!(catalog.route("read_file"), None);
+    }
+
+    #[test]
+    fn a_program_is_found_the_way_a_terminal_finds_it() {
+        #[cfg(windows)]
+        {
+            // npm ships npx as npx.cmd, which a bare name does not start.
+            let found = program_path("npx");
+            assert!(found.extension().is_some(), "got {found:?}");
+            assert_eq!(program_path(r"C:\tools\srv"), std::path::PathBuf::from(r"C:\tools\srv"));
+        }
+        assert_eq!(program_path("server.exe"), std::path::PathBuf::from("server.exe"));
     }
 
     #[test]

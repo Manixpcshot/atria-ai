@@ -298,24 +298,14 @@ impl AtriaClient {
         }
 
         let url = messages_url(&cfg.base_url);
-        let resp = self
-            .http
-            .post(&url)
-            .header("x-api-key", &cfg.api_key)
-            .header("anthropic-version", "2023-06-01")
-            .header("content-type", "application/json")
-            .json(&body)
-            .send()
-            .await?;
-
-        let status = resp.status();
-        if !status.is_success() {
-            let text = resp.text().await.unwrap_or_default();
-            return Err(CoreError::Api {
-                status: status.as_u16(),
-                message: format!("{} [{}]", extract_error(&text), url),
-            });
-        }
+        let resp = post_adapting(&url, &mut body, |body| {
+            self.http
+                .post(&url)
+                .header("x-api-key", &cfg.api_key)
+                .header("anthropic-version", "2023-06-01")
+                .json(body)
+        })
+        .await?;
 
         if cfg.stream {
             self.read_stream(resp, &mut on_event, &stop).await
@@ -351,7 +341,10 @@ impl AtriaClient {
             let chunk = chunk?;
 
             for ev in dec.feed(&chunk) {
-                match ev.name.as_str() {
+                // Some gateways leave out the `event:` line; the payload names
+                // its own type.
+                let kind = if ev.name == "message" { ev.data["type"].as_str().unwrap_or("message") } else { ev.name.as_str() };
+                match kind {
                     "message_start" => {
                         usage.input_tokens = ev
                             .data
@@ -433,11 +426,9 @@ impl AtriaClient {
                             stop_reason = sr.to_string();
                             saw_stop_reason = !sr.trim().is_empty();
                         }
-                        usage.output_tokens = ev
-                            .data
-                            .pointer("/usage/output_tokens")
-                            .and_then(Value::as_u64)
-                            .unwrap_or(0) as u32;
+                        if let Some(n) = ev.data.pointer("/usage/output_tokens").and_then(Value::as_u64) {
+                            usage.output_tokens = n as u32;
+                        }
                     }
                     "message_stop" => saw_message_stop = true,
                     "error" => {
@@ -519,10 +510,13 @@ fn acc_to_blocks(accs: Vec<Acc>) -> Vec<Block> {
 fn to_anthropic_messages(messages: &[Message]) -> Vec<Value> {
     messages
         .iter()
-        .map(|m| {
+        .filter_map(|m| {
             let content: Vec<Value> = m
                 .content
                 .iter()
+                // The Messages API refuses a request with an empty text block,
+                // but models do produce them right before a tool call.
+                .filter(|b| !matches!(b, Block::Text { text } if text.trim().is_empty()))
                 .map(|b| match b {
                     Block::Image { data, media } => json!({
                         "type": "image",
@@ -531,7 +525,7 @@ fn to_anthropic_messages(messages: &[Message]) -> Vec<Value> {
                     other => serde_json::to_value(other).unwrap_or(Value::Null),
                 })
                 .collect();
-            json!({ "role": m.role, "content": content })
+            (!content.is_empty()).then(|| json!({ "role": m.role, "content": content }))
         })
         .collect()
 }
@@ -588,11 +582,72 @@ pub(crate) fn extract_error(text: &str) -> String {
         if let Some(m) = v.pointer("/error/message").and_then(Value::as_str) {
             return m.to_string();
         }
-        if let Some(m) = v["message"].as_str() {
-            return m.to_string();
+        for key in ["message", "error", "detail"] {
+            if let Some(m) = v[key].as_str() {
+                return m.to_string();
+            }
         }
     }
     text.chars().take(400).collect()
+}
+
+/// Posts a chat request. When the server refuses one optional setting (newer
+/// OpenAI models want `max_completion_tokens` and only their own temperature),
+/// the request is sent again without it instead of failing the whole turn.
+pub(crate) async fn post_adapting(
+    url: &str,
+    body: &mut Value,
+    request: impl Fn(&Value) -> reqwest::RequestBuilder,
+) -> Result<reqwest::Response, CoreError> {
+    loop {
+        let resp = request(&*body).send().await?;
+        let status = resp.status().as_u16();
+        if resp.status().is_success() {
+            return Ok(resp);
+        }
+        let message = extract_error(&resp.text().await.unwrap_or_default());
+        if matches!(status, 400 | 422) && drop_refused_setting(body, &message) {
+            continue;
+        }
+        return Err(CoreError::Api { status, message: format!("{message} [{url}]") });
+    }
+}
+
+/// Changes the one setting an error message complains about. False when there
+/// is nothing left to change, so the caller always stops.
+fn drop_refused_setting(body: &mut Value, message: &str) -> bool {
+    let m = message.to_lowercase();
+    let refused = ["unsupported", "not supported", "not support", "unknown", "unrecognized", "deprecated", "not permitted", "not allowed", "only the default"]
+        .iter()
+        .any(|w| m.contains(w));
+    let Some(map) = body.as_object_mut() else { return false };
+    if m.contains("max_completion_tokens") && !map.contains_key("max_completion_tokens") {
+        if let Some(limit) = map.remove("max_tokens") {
+            map.insert("max_completion_tokens".into(), limit);
+            return true;
+        }
+    }
+    refused && ["temperature", "stream_options"].iter().any(|key| m.contains(key) && map.remove(*key).is_some())
+}
+
+/// Id for a tool call that came without one. It is unique for the whole run:
+/// providers refuse a history in which two calls share an id.
+pub(crate) fn new_call_id() -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    format!("call_atria_{}", NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+/// Gives up on `work` as soon as the user stops the answer. Without this a
+/// silent server would hold the answer until its next byte, or for minutes.
+pub(crate) async fn until_stopped<T>(work: impl std::future::Future<Output = T>, stop: &AtomicBool) -> Result<T, CoreError> {
+    tokio::select! {
+        done = work => Ok(done),
+        _ = async {
+            while !stop.load(Ordering::Relaxed) {
+                tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+            }
+        } => Err(CoreError::Stopped),
+    }
 }
 
 /// Unified send: routes to the Messages API or the Chat Completions backend,
@@ -604,21 +659,25 @@ pub async fn send(
     on_event: impl FnMut(StreamEvent),
     stop: Arc<AtomicBool>,
 ) -> Result<Turn, CoreError> {
-    match cfg.kind {
-        ApiKind::Anthropic => {
-            AtriaClient::new().send(cfg, messages, tools, on_event, stop).await
+    let flag = stop.clone();
+    let turn = async move {
+        match cfg.kind {
+            ApiKind::Anthropic => {
+                AtriaClient::new().send(cfg, messages, tools, on_event, stop).await
+            }
+            ApiKind::OpenAi => {
+                crate::openai::OpenAiClient::new()
+                    .send(cfg, messages, tools, on_event, stop)
+                    .await
+            }
+            ApiKind::DeepSeekWeb => {
+                crate::dsweb::DsWebClient::new()
+                    .send(cfg, messages, tools, on_event, stop)
+                    .await
+            }
         }
-        ApiKind::OpenAi => {
-            crate::openai::OpenAiClient::new()
-                .send(cfg, messages, tools, on_event, stop)
-                .await
-        }
-        ApiKind::DeepSeekWeb => {
-            crate::dsweb::DsWebClient::new()
-                .send(cfg, messages, tools, on_event, stop)
-                .await
-        }
-    }
+    };
+    until_stopped(turn, &flag).await?
 }
 
 /// Model catalog URL that belongs to a base URL. It sits next to the chat
@@ -732,6 +791,54 @@ pub fn strip_thinking(messages: &mut [Message]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_setting_is_dropped_once() {
+        let mut body = json!({ "model": "m", "max_tokens": 10, "temperature": 0.7 });
+        assert!(drop_refused_setting(
+            &mut body,
+            "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."
+        ));
+        assert_eq!(body, json!({ "model": "m", "max_completion_tokens": 10, "temperature": 0.7 }));
+        let refused = "Unsupported value: 'temperature' does not support 0.7 with this model.";
+        assert!(drop_refused_setting(&mut body, refused));
+        assert!(!drop_refused_setting(&mut body, refused));
+        assert!(!drop_refused_setting(&mut body, "invalid model id"));
+        assert_eq!(body, json!({ "model": "m", "max_completion_tokens": 10 }));
+    }
+
+    #[test]
+    fn empty_text_never_reaches_the_messages_api() {
+        let wire = to_anthropic_messages(&[
+            Message::user_text("hi"),
+            Message {
+                role: Role::Assistant,
+                content: vec![
+                    Block::Text { text: String::new() },
+                    Block::ToolUse { id: "t".into(), name: "calculator".into(), input: json!({}) },
+                ],
+            },
+            Message { role: Role::Assistant, content: vec![Block::Text { text: " ".into() }] },
+        ]);
+        assert_eq!(wire.len(), 2);
+        assert_eq!(wire[1]["content"].as_array().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn stop_does_not_wait_for_a_silent_server() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            flag.store(true, Ordering::Relaxed);
+        });
+        let started = std::time::Instant::now();
+        let work = tokio::time::sleep(std::time::Duration::from_secs(30));
+        assert!(matches!(until_stopped(work, &stop).await, Err(CoreError::Stopped)));
+        assert!(started.elapsed().as_secs() < 5);
+        let idle = AtomicBool::new(false);
+        assert_eq!(until_stopped(async { 7 }, &idle).await.unwrap(), 7);
+    }
 
     #[test]
     fn detects_common_output_token_limit_reasons() {

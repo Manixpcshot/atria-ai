@@ -289,10 +289,17 @@ pub async fn mcp_test_server(server: McpServer) -> Result<serde_json::Value, Str
     }))
 }
 
-/// Stash an uploaded (non-image) file into `~/.atria/uploads` so the file
-/// tools can read it. Returns the absolute path that gets mentioned in chat.
+/// An uploaded file: where its copy is and, for a document, what it says.
+#[derive(Debug, Clone, Serialize)]
+pub struct StashedFile {
+    path: String,
+    text: Option<String>,
+}
+
+/// Keep a copy of an uploaded (non-image) file in `~/.atria/uploads` and read
+/// the text out of a document. The page sends that text with the message.
 #[tauri::command]
-pub fn files_stash(name: String, b64: String) -> Result<String, String> {
+pub async fn files_stash(name: String, b64: String) -> Result<StashedFile, String> {
     const MAX_BYTES: usize = 10 * 1024 * 1024;
     let clean = {
         let base = name
@@ -327,7 +334,9 @@ pub fn files_stash(name: String, b64: String) -> Result<String, String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("{}_{clean}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)));
     std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
-    Ok(path.to_string_lossy().to_string())
+    // A damaged PDF must not take the app down with it.
+    let text = tokio::task::spawn_blocking(move || atria_core::tools::attachment_text(&name, &bytes)).await.unwrap_or(None);
+    Ok(StashedFile { path: path.to_string_lossy().to_string(), text })
 }
 
 /// Abort the in-flight generation.
