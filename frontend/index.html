@@ -29,7 +29,7 @@
           <span class="brand-sub">DAWN</span>
         </div>
         <span class="model-badge" id="modelChip">Atria-Dawn-Preview</span>
-        <span class="app-ver" id="appVer">v0.13.0</span>
+        <span class="app-ver" id="appVer"></span>
         <span class="tok-chip hidden" id="tokChip" title="مصرف توکن آخرین اجرا"></span>
       </div>
       <div class="titlebar-actions">
@@ -140,313 +140,381 @@
   </div>
 
   <!-- settings page (full page — not a popup) -->
-  <div class="settings-page hidden" id="settingsModal">
-    <div class="sp-wrap">
-      <aside class="sp-side">
-        <div class="sp-brand">
-          <span class="sp-brand-mark" aria-hidden="true">✦</span>
-          <span class="sp-brand-copy"><strong>Atria</strong><small>کنترل برنامه</small></span>
+  <svg class="ic-sprite" aria-hidden="true">
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-conn" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
+    <symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.6"/><circle cx="10" cy="17" r="2.6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.4-2.9 7.7-7 9.5-4.1-1.8-7-5.1-7-9.5V6z"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 .4l2.8-2.8a4 4 0 0 0-5.7-5.7L11.8 7.2M14 10a4 4 0 0 0-6-.4l-2.8 2.8a4 4 0 0 0 5.7 5.7l1.3-1.3"/></symbol>
+    <symbol id="i-system" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M9.9 5.8A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.7 3.4M6.3 7.7A16.5 16.5 0 0 0 2.5 12S6 18.5 12 18.5a9.5 9.5 0 0 0 4-.9"/></symbol>
+  </svg>
+  <div class="settings-page hidden" id="settingsModal" role="dialog" aria-label="تنظیمات">
+    <aside class="sp-side">
+      <button class="sp-back" id="settingsX" type="button"><svg class="ic"><use href="#i-back"/></svg><span>بازگشت به گفتگو</span></button>
+      <nav class="sp-nav" aria-label="بخش‌های تنظیمات">
+        <button class="stab active" type="button" data-tab="conn"><svg class="ic"><use href="#i-conn"/></svg><span>اتصال‌ها و مدل‌ها</span><i class="stab-flag hidden" id="navConnFlag"></i></button>
+        <button class="stab" type="button" data-tab="behavior"><svg class="ic"><use href="#i-tune"/></svg><span>رفتار و پاسخ‌گویی</span></button>
+        <button class="stab" type="button" data-tab="access"><svg class="ic"><use href="#i-shield"/></svg><span>دسترسی و ابزارها</span><i class="stab-flag hidden" id="navAccessFlag"></i></button>
+        <button class="stab" type="button" data-tab="integrations"><svg class="ic"><use href="#i-link"/></svg><span>GitHub و MCP</span></button>
+        <button class="stab" type="button" data-tab="sys"><svg class="ic"><use href="#i-system"/></svg><span>سیستم</span><i class="stab-flag hidden" id="navSysFlag"></i></button>
+      </nav>
+      <p class="sp-save-note">تغییرات خودکار ذخیره می‌شوند.</p>
+    </aside>
+
+    <main class="sp-main">
+      <header class="sp-head">
+        <div class="sp-head-copy">
+          <h2 id="settingsTitle">اتصال‌ها و مدل‌ها</h2>
+          <p id="settingsSubtitle">سرویس‌هایی که آتریا با آن‌ها حرف می‌زند، کلیدها و مدل‌هایشان.</p>
         </div>
-        <nav class="sp-nav" aria-label="بخش‌های تنظیمات">
-          <button class="stab active" type="button" data-tab="conn" aria-selected="true">🔑&nbsp; اتصال‌ها و مدل‌ها</button>
-          <button class="stab" type="button" data-tab="behavior" aria-selected="false">🎛&nbsp; رفتار و پاسخ</button>
-          <button class="stab" type="button" data-tab="sys" aria-selected="false">🖥&nbsp; سیستم و ابزارها</button>
-        </nav>
-        <div class="sp-foot">
-          <button class="btn danger" id="btnWipe" type="button">حذف همه گفتگوها</button>
-          <span class="sp-save-note">تغییرات به‌صورت خودکار ذخیره می‌شوند.</span>
-        </div>
-      </aside>
-      <main class="sp-main">
-        <header class="sp-head">
-          <div class="sp-head-copy">
-            <h2 id="settingsTitle">اتصال‌ها و مدل‌ها</h2>
-            <p id="settingsSubtitle">ارائه‌دهنده‌ها، آدرس API، کلیدها و مدل‌های قابل انتخاب را مدیریت کن.</p>
-          </div>
-          <button class="x" id="settingsX" type="button" title="بستن تنظیمات" aria-label="بستن تنظیمات">✕</button>
-        </header>
-        <div class="sp-body">
-        <div class="stab-body active" data-tab="conn">
-          <div class="field">
-            <label class="flabel">اتصال فعال</label>
-            <div class="conn-summary" id="connSummary"></div>
-          </div>
-          <div class="field">
-            <label class="flabel">🔌 پروکسی <span class="fhint" style="display:inline">(اختیاری — برای خودبه‌روزی و دسترسی از شبکه‌های فیلترشده؛ مثلاً http://127.0.0.1:7890)</span></label>
-            <div class="net-proxy-row">
-              <input type="text" id="netProxy" dir="ltr" placeholder="http://127.0.0.1:7890" spellcheck="false">
-              <button class="btn tiny" id="netProxySave" type="button">ذخیره</button>
-              <button class="btn tiny" id="netConnTest" type="button">آزمون اتصال</button>
+        <div class="conn-summary" id="connSummary" aria-live="polite"></div>
+      </header>
+
+      <div class="sp-body">
+
+        <!-- ===== connections & models ===== -->
+        <div class="stab-body cx active" data-tab="conn">
+          <aside class="cx-side">
+            <button class="btn cx-add" id="connAdd" type="button"><svg class="ic"><use href="#i-plus"/></svg>اتصال جدید</button>
+            <div class="conn-list" id="connList"></div>
+          </aside>
+
+          <section class="cx-gallery hidden" id="connGallery">
+            <div class="cx-gallery-head">
+              <h3>یک سرویس انتخاب کن</h3>
+              <p>آدرس و گویش API خودکار پر می‌شود؛ بعد فقط کلید را وارد می‌کنی.</p>
             </div>
-            <div class="hf-proxy-result" id="netConnResult"></div>
-          </div>
-          <div class="conns-body">
-            <aside class="conn-list-col">
-              <button class="btn primary full" id="connAdd">＋ اتصال جدید</button>
-              <div class="conn-presets">
-                <span class="cp-label">اتصال‌های آماده — یک کلیک:</span>
-                <div class="conn-preset-row" id="connPresets"></div>
-              </div>
-              <div class="conn-list" id="connList"></div>
-            </aside>
-          <section class="conn-form-col hidden" id="connForm">
-          <div class="field">
-            <label class="flabel">نام اتصال</label>
-            <input type="text" id="cfName" dir="auto" spellcheck="false" placeholder="مثلاً OmniRoute محلی یا کلید کاری">
-          </div>
-          <div class="row2">
-            <div class="field">
-              <label class="flabel">گویش API</label>
-              <select id="cfKind">
-                <option value="anthropic">Messages API (Anthropic-compatible)</option>
-                <option value="openai">Chat Completions (OpenAI-compatible)</option>
-                <option value="deepseek_web">DeepSeek وب (userToken + PoW — بدون کلید API)</option>
-              </select>
-            </div>
-            <div class="field">
-              <label class="flabel">قالب آماده (سریع‌تر پر شود)</label>
-              <select id="cfTemplate"></select>
-            </div>
-          </div>
-          <div class="field">
-            <label class="flabel">آدرس پایه (Base URL)</label>
-            <input type="text" id="cfBase" dir="ltr" spellcheck="false">
-          </div>
-          <div class="field">
-            <label class="flabel" id="cfKeyLabel">کلید API</label>
-            <div class="key-row">
-              <input type="password" id="cfKey" dir="ltr" spellcheck="false" placeholder="کلید همین اتصال">
-              <button class="eye" id="cfKeyEye" title="نمایش">👁</button>
-              <button class="btn tiny hidden" id="cfTokenGuide" type="button">از کجا بیاورم؟</button>
-            </div>
-            <span class="fhint">کلیدها در Windows Credential Manager و برای حساب فعلی ذخیره می‌شوند؛ در localStorage فقط مشخصات اتصال می‌ماند.</span>
-            <span class="fhint prov-help hidden" id="cfHint"></span>
-            <div class="conn-test-row">
-              <button class="btn tiny" id="cfTestConn" type="button" title="یک درخواست کوتاه واقعی می‌فرستد و ممکن است هزینهٔ ناچیزی داشته باشد">🩺 آزمون اتصال و مدل</button>
-              <span class="conn-test-status" id="cfTestStatus" aria-live="polite"></span>
-            </div>
-          </div>
-          <div class="field">
-            <label class="flabel">مدل‌های این اتصال</label>
-            <div class="model-tags" id="cfTags"></div>
-            <span class="fhint">برچسب‌های تصویر/ابزار/استدلال را روی هر مدل روشن یا خاموش کن؛ مقدار اولیه از نام مدل حدس زده می‌شود.</span>
-            <div class="key-row">
-              <input type="text" id="cfModelInput" dir="ltr" spellcheck="false" placeholder="نام مدل — Enter بزن">
-              <button class="btn tiny" id="cfModelAdd">افزودن</button>
-              <button class="btn tiny" id="cfFetchModels">🔎 دریافت از سرور</button>
-            </div>
-            <div class="srv-models hidden" id="cfSrvWrap">
-              <input type="search" class="mm-search" id="cfSrvSearch" dir="auto" autocomplete="off" aria-label="جست‌وجو در مدل‌های سرور" placeholder="جست‌وجو در مدل‌های سرور…" spellcheck="false">
-              <div class="srv-list" id="cfSrvList"></div>
-            </div>
-            <span class="fhint">فقط مدل‌هایی که همین‌جا اضافه کنی در منوی چت نمایش داده می‌شوند. با «دریافت از سرور» فهرست مدل‌های واقعی سرور می‌آید؛ روی هرکدام کلیک کن تا اضافه یا برداشته شود.</span>
-          </div>
-          <div class="conn-form-foot">
-            <button class="btn danger" id="cfDelete">حذف اتصال</button>
-            <div class="spacer"></div>
-            <button class="btn" id="cfSetActive">⭐ اتصال فعال</button>
-          </div>
+            <div id="connPresets"></div>
           </section>
-          </div>
-          <span class="fhint">هر سرویس‌دهنده می‌تواند چند اتصال جدا با کلید و مدل‌های خودش داشته باشد. مدل‌های منوی چت دقیقاً همان‌هایی‌اند که برای هر اتصال تعیین کنی — فهرست پیش‌فرضی در کار نیست.</span>
-        </div>
-        <div class="stab-body" data-tab="behavior">
-          <div class="set-sec-title">پاسخ‌گویی</div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">دمای تولید: <b id="tempOut">0.7</b></div>
-              <div class="set-desc">هرچه پایین‌تر، پاسخ منظم‌تر و پیش‌بینی‌پذیرتر</div>
+
+          <section class="cx-form hidden" id="connForm">
+            <div class="cx-form-head">
+              <span class="cx-mark lg" id="cfMark" aria-hidden="true"></span>
+              <div class="cx-title">
+                <input type="text" id="cfName" dir="auto" spellcheck="false" aria-label="نام اتصال" placeholder="نام اتصال">
+                <span class="cx-state" id="cfState"></span>
+              </div>
+              <button class="btn" id="cfSetActive" type="button">استفاده در چت</button>
             </div>
-            <input type="range" id="tempVal" min="0" max="1" step="0.1">
-          </div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">نمایش «تفکر» مدل</div>
-              <div class="set-desc">خارج از پاسخ اصلی، مثل بخش Think دیپ‌سیک</div>
+
+            <section class="cx-sec">
+              <h3>سرویس</h3>
+              <div class="cx-sec-body">
+                <div class="row2">
+                  <div class="field">
+                    <label class="flabel" for="cfTemplate">ارائه‌دهنده</label>
+                    <select id="cfTemplate"></select>
+                  </div>
+                  <div class="field">
+                    <label class="flabel" for="cfKind">گویش API</label>
+                    <select id="cfKind">
+                      <option value="openai">OpenAI Chat Completions</option>
+                      <option value="anthropic">Anthropic Messages</option>
+                      <option value="deepseek_web">حساب وب DeepSeek</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="flabel" for="cfBase">آدرس پایه (Base URL)</label>
+                  <input type="text" id="cfBase" dir="ltr" spellcheck="false" autocomplete="off" placeholder="https://api.example.com/v1">
+                  <span class="fhint">پیام‌ها به این نشانی می‌روند: <bdi class="cx-endpoint" id="cfEndpoint" dir="ltr"></bdi></span>
+                </div>
+              </div>
+            </section>
+
+            <section class="cx-sec">
+              <h3>کلید</h3>
+              <div class="cx-sec-body">
+                <div class="field">
+                  <label class="flabel" for="cfKey" id="cfKeyLabel">کلید API</label>
+                  <div class="key-row">
+                    <div class="key-box">
+                      <input type="password" id="cfKey" dir="ltr" spellcheck="false" autocomplete="off" placeholder="کلید همین اتصال">
+                      <button class="eye" id="cfKeyEye" type="button" title="نمایش کلید" aria-label="نمایش کلید"><svg class="ic"><use href="#i-eye"/></svg></button>
+                    </div>
+                    <button class="btn" id="cfTestConn" type="button">آزمون اتصال</button>
+                  </div>
+                  <span class="fhint"><span class="prov-help hidden" id="cfHint"></span> کلید در <span class="secret-place">مخزن امن سیستم‌عامل</span> ذخیره می‌شود. آزمون یک درخواست کوتاه واقعی به مدل پیش‌فرض می‌فرستد.</span>
+                  <button class="linkish hidden" id="cfTokenGuide" type="button">توکن را از کجا بیاورم؟</button>
+                </div>
+                <div class="cx-note hidden" id="cfTestBox" role="status">
+                  <span id="cfTestStatus"></span>
+                  <code class="hidden" id="cfTestDetail" dir="ltr"></code>
+                  <button class="linkish hidden" id="cfTestProxy" type="button">تنظیم پروکسی</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="cx-sec" id="cfModelsSec">
+              <h3>مدل‌ها</h3>
+              <div class="cx-sec-body">
+                <div class="model-tags" id="cfTags"></div>
+                <div class="key-row">
+                  <input type="text" id="cfModelInput" dir="ltr" spellcheck="false" autocomplete="off" aria-label="نام مدل" placeholder="نام دقیق مدل">
+                  <button class="btn" id="cfModelAdd" type="button">افزودن</button>
+                  <button class="btn" id="cfFetchModels" type="button">دریافت از سرور</button>
+                </div>
+                <div class="srv-models hidden" id="cfSrvWrap">
+                  <div class="srv-head">
+                    <input type="search" id="cfSrvSearch" dir="auto" autocomplete="off" aria-label="جست‌وجو در مدل‌های سرور" placeholder="جست‌وجو در مدل‌های سرور" spellcheck="false">
+                    <span class="srv-count" id="cfSrvCount"></span>
+                    <button class="eye" id="cfSrvClose" type="button" title="بستن فهرست" aria-label="بستن فهرست"><svg class="ic"><use href="#i-close"/></svg></button>
+                  </div>
+                  <div class="srv-list" id="cfSrvList"></div>
+                </div>
+                <span class="fhint">فقط مدل‌های این فهرست در منوی چت دیده می‌شوند. «تصویر»، «ابزار» و «استدلال» از روی نام مدل حدس زده می‌شوند؛ اگر اشتباه بودند عوضشان کن.</span>
+              </div>
+            </section>
+
+            <div class="cx-form-foot">
+              <button class="btn danger" id="cfDelete" type="button">حذف این اتصال</button>
             </div>
-            <label class="switch-field sm"><input type="checkbox" id="thinkVal"><span class="switch"></span></label>
-          </div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">حافظهٔ بلندمدت</div>
-              <div class="set-desc">ابزارهای remember / recall برای به‌خاطر سپردن نکته‌ها</div>
-            </div>
-            <label class="switch-field sm"><input type="checkbox" id="memVal"><span class="switch"></span></label>
-          </div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">جریان زنده (Streaming)</div>
-              <div class="set-desc">نمایش خط‌به‌خط پاسخ هنگام تولید</div>
-            </div>
-            <label class="switch-field sm"><input type="checkbox" id="streamVal"><span class="switch"></span></label>
-          </div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">🧠 حافظهٔ خودکار</div>
-              <div class="set-desc">پس از هر پاسخ، نکات صریحِ دربارهٔ خودت با یک فراخوانی کوچک ذخیره شوند. <b>پیش‌فرض خاموش</b> — روشن‌کردن آن یعنی هر پاسخ یک بار به مدل می‌رود.</div>
-            </div>
-            <label class="switch-field sm"><input type="checkbox" id="autoMemVal"><span class="switch"></span></label>
-          </div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">🔊 خروجی گفتاری</div>
-              <div class="set-desc">دکمهٔ «گوینده» کنار پاسخ‌ها؛ متن را با صدای مرورگر می‌خواند</div>
-            </div>
-            <label class="switch-field sm"><input type="checkbox" id="speechOutVal" checked><span class="switch"></span></label>
-          </div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">📝 برچسب‌های شخصی (Snippets)</div>
-              <div class="set-desc">با «/» در جعبهٔ نوشتن، متن‌های ذخیره‌شده‌ات را به‌سرعت فراخوانی کن</div>
-            </div>
-            <button class="btn tiny" id="snippetsManageBtn" type="button">مدیریت…</button>
-          </div>
-          <div class="set-row hidden" id="dsSearchRow">
-            <div class="set-row-text">
-              <div class="set-label">🔎 جست‌وجوی وب دیپ‌سیک</div>
-              <div class="set-desc">فقط در اتصال حساب وب دیپ‌سیک</div>
-            </div>
-            <label class="switch-field sm"><input type="checkbox" id="dsSearchVal"><span class="switch"></span></label>
-          </div>
-          <div class="field context-budget-field">
-            <label class="flabel" for="ctxLimitVal">بودجهٔ پنجرهٔ گفتگو (توکن تقریبی)</label>
-            <input type="number" id="ctxLimitVal" min="4096" max="200000" step="1024" inputmode="numeric" dir="ltr">
-            <span class="fhint">آتریا تاریخچهٔ قدیمی را خلاصه می‌کند، پیام‌های تازه را نگه می‌دارد و پیش از پرشدن پنجره هشدار می‌دهد. برای هر مدل سقف مناسب خودش را تنظیم کن.</span>
-          </div>
+          </section>
         </div>
 
+        <!-- ===== behavior ===== -->
+        <div class="stab-body" data-tab="behavior">
+          <section class="set-group">
+            <h3>پاسخ</h3>
+            <div class="set-row">
+              <div class="set-row-text">
+                <label class="set-label" for="tempVal">خلاقیت (دما)</label>
+                <div class="set-desc">پایین‌تر یعنی پاسخ منظم‌تر و پیش‌بینی‌پذیرتر.</div>
+              </div>
+              <div class="range-wrap"><input type="range" id="tempVal" min="0" max="1" step="0.1"><output id="tempOut" for="tempVal">0.7</output></div>
+            </div>
+            <label class="set-row">
+              <span class="set-row-text"><span class="set-label">نمایش تفکر مدل</span><span class="set-desc">مسیر فکر کردن مدل را جدا از پاسخ اصلی نشان بده.</span></span>
+              <span class="switch-field sm"><input type="checkbox" id="thinkVal"><span class="switch"></span></span>
+            </label>
+            <label class="set-row">
+              <span class="set-row-text"><span class="set-label">نمایش زنده</span><span class="set-desc">پاسخ همان‌طور که تولید می‌شود دیده شود.</span></span>
+              <span class="switch-field sm"><input type="checkbox" id="streamVal"><span class="switch"></span></span>
+            </label>
+            <label class="set-row hidden" id="dsSearchRow">
+              <span class="set-row-text"><span class="set-label">جست‌وجوی وب DeepSeek</span><span class="set-desc">فقط برای اتصال «حساب وب DeepSeek».</span></span>
+              <span class="switch-field sm"><input type="checkbox" id="dsSearchVal"><span class="switch"></span></span>
+            </label>
+            <label class="set-row">
+              <span class="set-row-text"><span class="set-label">دکمهٔ خواندن با صدا</span><span class="set-desc">کنار هر پاسخ؛ متن با صدای خود سیستم خوانده می‌شود.</span></span>
+              <span class="switch-field sm"><input type="checkbox" id="speechOutVal" checked><span class="switch"></span></span>
+            </label>
+          </section>
+
+          <section class="set-group">
+            <h3>طول و حافظهٔ گفتگو</h3>
+            <div class="set-row">
+              <div class="set-row-text">
+                <label class="set-label" for="maxTokVal">بیشترین طول هر بخش پاسخ</label>
+                <div class="set-desc">به توکن، حداکثر ۶۵۵۳۶. اگر پاسخ به سقف برسد، آتریا تا ۳ بار ادامه‌اش می‌دهد.</div>
+              </div>
+              <input type="number" id="maxTokVal" min="256" max="65536" step="256" inputmode="numeric" dir="ltr">
+            </div>
+            <div class="set-row">
+              <div class="set-row-text">
+                <label class="set-label" for="ctxLimitVal">بودجهٔ گفتگو</label>
+                <div class="set-desc">توکن تقریبی. پیام‌های قدیمی‌ترِ بیرون از این بودجه خلاصه می‌شوند.</div>
+              </div>
+              <input type="number" id="ctxLimitVal" min="4096" max="200000" step="1024" inputmode="numeric" dir="ltr">
+            </div>
+            <label class="set-row">
+              <span class="set-row-text"><span class="set-label">حافظهٔ خودکار</span><span class="set-desc">نکته‌هایی را که دربارهٔ خودت می‌گویی به‌خاطر بسپارد. بعد از هر پاسخ یک درخواست کوچک اضافه به مدل می‌رود.</span></span>
+              <span class="switch-field sm"><input type="checkbox" id="autoMemVal"><span class="switch"></span></span>
+            </label>
+          </section>
+
+          <section class="set-group">
+            <h3>شخصیت و متن‌های آماده</h3>
+            <div class="field">
+              <div class="flabel-row"><label class="flabel" for="sysVal">دستور سیستمی</label><button class="linkish" id="sysReset" type="button">بازگرداندن متن پیش‌فرض</button></div>
+              <textarea id="sysVal" rows="8" dir="auto" spellcheck="false" placeholder="بگو آتریا چطور باشد و چه قاعده‌هایی را رعایت کند. خالی یعنی بدون دستور اضافه."></textarea>
+            </div>
+            <div class="set-row">
+              <div class="set-row-text">
+                <div class="set-label">متن‌های آماده</div>
+                <div class="set-desc">در جعبهٔ نوشتن «/» بزن تا متن‌های ذخیره‌شده‌ات بیایند.</div>
+              </div>
+              <button class="btn" id="snippetsManageBtn" type="button">مدیریت</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- ===== access & tools ===== -->
+        <div class="stab-body" data-tab="access">
+          <section class="set-group">
+            <h3>سطح دسترسی</h3>
+            <div class="acc-list" role="radiogroup" aria-label="سطح دسترسی">
+              <label class="acc">
+                <input type="radio" name="accessMode" id="accessAsk" value="ask">
+                <span class="acc-copy"><b>پرسش پیش از اقدام</b><span>وب را جست‌وجو می‌کند و می‌خواند. بازکردن پیوند، اجرای دستور و تغییر در GitHub فقط با تأیید تو انجام می‌شود.</span></span>
+              </label>
+              <label class="acc">
+                <input type="radio" name="accessMode" id="accessAuto" value="autonomous">
+                <span class="acc-copy"><b>خودکار محدود</b><span>مثل حالت قبل، ولی پیوندهای عمومی را بدون پرسش باز می‌کند. دستور ترمینال و تغییر GitHub همچنان تأیید می‌خواهند.</span></span>
+              </label>
+              <label class="acc acc-full">
+                <input type="radio" name="accessMode" id="fullAccessVal" value="full">
+                <span class="acc-copy"><b>Full Access</b><span>فایل، حافظه، MCP و ابزارهای سیستم هم فعال می‌شوند و همهٔ ابزارهای روشن بدون تأیید تک‌به‌تک کار می‌کنند، از جمله دانلود تصویر/مستند در پوشهٔ دسکتاپ. هر اقدام و نتیجه‌اش در گفتگو ثبت می‌شود.</span></span>
+              </label>
+            </div>
+          </section>
+
+          <section class="set-group">
+            <h3>ابزارها</h3>
+            <label class="set-row">
+              <span class="set-row-text"><span class="set-label">وب</span><span class="set-desc">جست‌وجو و خواندن صفحه‌های عمومی؛ بدون اجرای اسکریپت و بدون استفاده از حساب‌های مرورگرت.</span></span>
+              <span class="switch-field sm"><input type="checkbox" id="webToolsVal"><span class="switch"></span></span>
+            </label>
+            <label class="set-row">
+              <span class="set-row-text"><span class="set-label">GitHub</span><span class="set-desc">خواندن مخزن، issue و PR و آماده‌کردن تغییر.</span></span>
+              <span class="switch-field sm"><input type="checkbox" id="githubToolsVal"><span class="switch"></span></span>
+            </label>
+            <label class="set-row">
+              <span class="set-row-text"><span class="set-label">ترمینال</span><span class="set-desc">اجرای دستور در پوشهٔ پروژه یا ورک‌اسپیس، حداکثر ۱۲۰ ثانیه و بدون دسترسی مدیر. متن دستور و خروجی در گفتگو می‌ماند.</span></span>
+              <span class="switch-field sm"><input type="checkbox" id="terminalToolsVal"><span class="switch"></span></span>
+            </label>
+            <label class="set-row">
+              <span class="set-row-text"><span class="set-label">اطلاعات و تنظیمات سیستم <em class="need-full">فقط در Full Access</em></span><span class="set-desc">دیدن نسخهٔ سیستم‌عامل و مشخصات کلی، و بازکردن صفحه‌های تنظیمات ویندوز. به ماوس و کیبورد دست نمی‌زند.</span></span>
+              <span class="switch-field sm"><input type="checkbox" id="computerToolsVal"><span class="switch"></span></span>
+            </label>
+            <div class="set-row">
+              <div class="set-row-text">
+                <div class="set-label">ایجنت و ابزارهای فایل <em class="need-full">فقط در Full Access</em></div>
+                <div class="set-desc">خواندن و نوشتن فایل، ماشین‌حساب، ساعت و حافظه. کلید جدا ندارد و با Full Access روشن و خاموش می‌شود.</div>
+              </div>
+              <span class="set-value" id="agentToolsState">خاموش</span>
+            </div>
+          </section>
+
+          <section class="set-group">
+            <h3>فایل‌ها و پوشه‌ها</h3>
+            <div class="field">
+              <label class="flabel" for="fullAccessProfileVal">محدودهٔ نوشتن خودکار فایل</label>
+              <select id="fullAccessProfileVal">
+                <option value="workspace">فقط ورک‌اسپیس</option>
+                <option value="profile">پروفایل کاربر ویندوز — گسترده</option>
+                <option value="system">کل سیستم — مسیر مطلق (با محافظت)</option>
+              </select>
+              <span class="fhint">از هر فایلی که عوض می‌شود نسخهٔ پشتیبان می‌ماند.</span>
+              <details class="more">
+                <summary>چه جاهایی همیشه بسته‌اند؟</summary>
+                <p>این محدوده فقط برای نوشتن خودکار است. در محدودهٔ «کل سیستم» خواندن هم مسیر مطلق می‌پذیرد؛ در بقیهٔ حالت‌ها خواندن/فهرست‌کردن همیشه به ورک‌اسپیس محدود است.</p>
+                <p>در همهٔ حالت‌ها مسیرهای کلید و رمز (<bdi dir="ltr">AppData، .ssh، .env</bdi>)، پوشه‌های سیستمی ویندوز و symlinkها بسته‌اند. دسترسی مدیر، حذف مستقیم، و merge یا تنظیمات و secrets در GitHub هیچ‌وقت فعال نمی‌شوند.</p>
+                <p>محتوای فایل‌هایی که خوانده می‌شوند ممکن است برای تحلیل به مدل فعال فرستاده شود.</p>
+              </details>
+            </div>
+            <div class="field">
+              <label class="flabel" for="wsVal">ورک‌اسپیس</label>
+              <input type="text" id="wsVal" dir="ltr" spellcheck="false" placeholder=".atria/workspace">
+              <span class="fhint">خالی یعنی پوشهٔ پیش‌فرض آتریا در پوشهٔ کاربر.</span>
+            </div>
+            <div class="field">
+              <label class="flabel" for="dlRootVal">پوشهٔ دانلود فایل‌های وب</label>
+              <input type="text" id="dlRootVal" dir="ltr" spellcheck="false" placeholder="Desktop">
+              <span class="fhint">پیش‌فرض: دسکتاپ. فقط در Full Access، و فقط تصویر و مستند تا ۲۵ مگابایت؛ برنامه، اسکریپت و فایل فشرده دانلود نمی‌شود.</span>
+              <span class="fhint" id="dlRootInfo" dir="auto"></span>
+            </div>
+          </section>
+        </div>
+
+        <!-- ===== integrations ===== -->
+        <div class="stab-body" data-tab="integrations">
+          <section class="set-group">
+            <h3>GitHub</h3>
+            <div class="gh-status" id="githubStatus" aria-live="polite">در حال بررسی…</div>
+            <div class="field">
+              <label class="flabel" for="githubTokenInput">توکن Fine-grained</label>
+              <div class="key-row">
+                <input type="password" id="githubTokenInput" dir="ltr" spellcheck="false" autocomplete="off" placeholder="github_pat_…">
+                <button class="btn primary" id="githubConnect" type="button">ذخیره و آزمون</button>
+                <button class="btn danger" id="githubDisconnect" type="button">قطع اتصال</button>
+              </div>
+              <span class="fhint">توکن در <span class="secret-place">مخزن امن سیستم‌عامل</span> ذخیره می‌شود و به مدل فرستاده نمی‌شود؛ آن را در چت ننویس.</span>
+              <details class="more">
+                <summary>چه دسترسی‌هایی به توکن بدهم؟</summary>
+                <p>برای خواندن، Metadata کافی است. برای نوشتن فقط Contents، Issues و Pull requests را روی read/write بگذار و فقط برای مخزن‌هایی که لازم داری.</p>
+                <p>محتوای خصوصی‌ای که این ابزار می‌خواند برای تحلیل به مدل فعال فرستاده می‌شود.</p>
+              </details>
+            </div>
+          </section>
+
+          <section class="set-group">
+            <h3>سرورهای MCP <em class="need-full">فقط در Full Access</em></h3>
+            <p class="group-lead">هر سرور یک برنامه است که با یک دستور روی همین رایانه اجرا می‌شود و ابزار تازه به آتریا می‌دهد.</p>
+            <div id="mcpList"></div>
+            <div class="mcp-form">
+              <div class="mcp-hub">
+                <span class="flabel">افزودن سرور</span>
+                <div class="mcp-hub-row" id="mcpHub"></div>
+              </div>
+              <div class="mcp-grid">
+                <div class="field"><label class="flabel" for="mcpName">نام</label><input type="text" id="mcpName" dir="ltr" spellcheck="false" placeholder="filesystem"></div>
+                <div class="field"><label class="flabel" for="mcpCmd">دستور</label><input type="text" id="mcpCmd" dir="ltr" spellcheck="false" placeholder="npx"></div>
+                <div class="field wide"><label class="flabel" for="mcpArgs">آرگومان‌ها</label><input type="text" id="mcpArgs" dir="ltr" spellcheck="false" placeholder="-y @modelcontextprotocol/server-filesystem C:/files"></div>
+                <div class="field wide"><label class="flabel" for="mcpEnv">متغیرهای محیطی (اختیاری)</label><input type="password" id="mcpEnv" dir="ltr" spellcheck="false" autocomplete="off" placeholder="K=V K2=V2"><span class="fhint">مقدارها در <span class="secret-place">مخزن امن سیستم‌عامل</span> ذخیره می‌شوند.</span></div>
+              </div>
+              <button class="btn" id="mcpAddBtn" type="button">افزودن و آزمون</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- ===== system ===== -->
         <div class="stab-body" data-tab="sys">
-          <div class="set-sec-title">شخصیت و ابزارها</div>
-          <div class="field">
-            <label class="flabel">دستور سیستمی (System Prompt)</label>
-            <textarea id="sysVal" rows="4" dir="auto" spellcheck="false" placeholder="شخصیت و قوانین دلخواه — فارسی یا انگلیسی (خالی = بدون شخصیت اضافه)"></textarea>
-          </div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">ایجنت و ابزارهای فایل</div>
-              <div class="set-desc">ماشین‌حساب، ساعت، حافظه، فایل‌ها، وب، GitHub، ترمینال و ابزارهای MCP فقط وقتی Full Access روشن باشد در اختیار مدل قرار می‌گیرند؛ در غیر این صورت آتریا صرفاً پاسخ متنی می‌دهد.</div>
+          <section class="set-group">
+            <h3>به‌روزرسانی</h3>
+            <div class="set-row">
+              <div class="set-row-text">
+                <div class="set-label">آتریا <bdi dir="ltr" id="spVersion"></bdi></div>
+                <div class="set-desc" id="updateStatus" aria-live="polite">هنگام اجرای برنامه خودکار بررسی می‌شود.</div>
+              </div>
+              <div class="btn-pair">
+                <button class="btn primary hidden" id="btnInstallUpdate" type="button">دریافت و نصب</button>
+                <button class="btn" id="btnCheckUpdate" type="button">بررسی نسخه</button>
+              </div>
             </div>
-            <span class="fhint" style="white-space:nowrap">تابع Full Access ↓</span>
-          </div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">وب و مرورگر</div>
-              <div class="set-desc">جست‌وجو/خواندن برای همهٔ ارائه‌دهنده‌ها؛ بازکردن URL عمومی در مرورگر تابع سیاست تأیید است. دانلود فایل فقط در Full Access و فقط تصویر/مستند داخل پوشهٔ دسکتاپ؛ بدون اجرای اسکریپت و بدون نشست مرورگر.</div>
+            <p class="fhint">پیش از نصب، امضای Ed25519 و SHA-256 فایل بررسی می‌شود.</p>
+          </section>
+
+          <section class="set-group">
+            <h3>شبکه</h3>
+            <div class="field">
+              <label class="flabel" for="netProxy">پروکسی (اختیاری)</label>
+              <div class="key-row">
+                <input type="text" id="netProxy" dir="ltr" placeholder="http://127.0.0.1:7890" spellcheck="false" autocomplete="off">
+                <button class="btn" id="netProxySave" type="button">ذخیره</button>
+                <button class="btn" id="netConnTest" type="button">آزمون شبکه</button>
+              </div>
+              <span class="fhint">برای گفتگو با مدل‌ها و به‌روزرسانی برنامه به کار می‌رود. <bdi dir="ltr">http</bdi>، <bdi dir="ltr">https</bdi> و <bdi dir="ltr">socks5</bdi> پذیرفته می‌شود؛ خالی یعنی اتصال مستقیم.</span>
+              <div class="hf-proxy-result" id="netConnResult" role="status"></div>
             </div>
-            <label class="switch-field sm"><input type="checkbox" id="webToolsVal"><span class="switch"></span></label>
-          </div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">ابزارهای GitHub</div>
-              <div class="set-desc">خواندن مخزن/issue/PR و آماده‌سازی تغییر؛ هر نوشتن GitHub همیشه نیازمند تأیید جداگانه است.</div>
-            </div>
-            <label class="switch-field sm"><input type="checkbox" id="githubToolsVal"><span class="switch"></span></label>
-          </div>
-          <div class="field">
-            <label class="flabel" for="autoModeVal">سیاست کنترل رایانه</label>
-            <select id="autoModeVal">
-              <option value="ask">پرسش پیش از اقدام — پیش‌فرض</option>
-              <option value="autonomous">خودکارِ محدود — فقط وب عمومی و ورک‌اسپیس</option>
-            </select>
-            <span class="fhint">حالت خودکارِ محدود فقط پیوند عمومی را باز می‌کند و فایل داخل ورک‌اسپیس را با پشتیبان تغییر می‌دهد. برای حذف تأییدهای تک‌به‌تکِ GitHub و گسترش نوشتن فایل، گزینهٔ دسترسی خودکار گستردهٔ پایین را جداگانه روشن کن.</span>
-          </div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">Full Access — دسترسی خودکار گسترده</div>
-              <div class="set-desc">برای ابزارهای فعالِ فایل، وب (شامل دانلود تصویر/مستند در پوشهٔ دسکتاپ) و عملیات پشتیبانی‌شدهٔ GitHub تأیید جداگانه نمی‌گیرد؛ از درخواست بعدی اعمال می‌شود و نتیجهٔ هر ابزار ثبت می‌شود. خاموش‌کردن حین اجرا، توقف پاسخ جاری را درخواست می‌کند؛ اقدامی که شروع شده ممکن است کامل شود.</div>
-            </div>
-            <label class="switch-field sm"><input type="checkbox" id="fullAccessVal"><span class="switch"></span></label>
-          </div>
-          <div class="set-sec-title">سرورهای MCP</div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">ابزارهای خارجی (Model Context Protocol)</div>
-              <div class="set-desc">سرور MCP با یک دستور محلی (stdio) راه‌اندازی می‌شود. ابزارهای آن فقط در حالت Full Access به مدل معرفی می‌شوند و اجرای هر ابزار MCP به‌همراه نتیجه‌اش در گفتگو ثبت می‌شود.</div>
-            </div>
-          </div>
-          <div id="mcpList"></div>
-          <div class="field">
-            <div class="mcp-hub">
-              <span class="cp-label">Atria Hub — پیش‌تنظیم‌های آمادهٔ MCP:</span>
-              <div class="mcp-hub-row" id="mcpHub"></div>
-            </div>
-            <div class="mcp-add-row">
-              <input type="text" id="mcpName" placeholder="نام (مثلاً filesystem)" style="flex:0 0 140px">
-              <input type="text" id="mcpCmd" placeholder="دستور (مثلاً npx)" dir="ltr" style="flex:0 0 90px">
-              <input type="text" id="mcpArgs" placeholder="آرگومان‌ها (مثلاً -y @modelcontextprotocol/server-filesystem C:/files)" dir="ltr" style="flex:1">
-              <input type="text" id="mcpEnv" placeholder="متغیرهای محیطی (اختیاری: K=V K2=V2)" dir="ltr" style="flex:1">
-              <button class="btn" id="mcpAddBtn" type="button">➕ افزودن و تست</button>
-            </div>
-            <span class="fhint">پیش‌نمایش: هر ابزار MCP پیش از اجرا در گفتگو با برچسب «ابزار MCP» نمایش داده می‌شود. سرورهای بی‌پاسخ فقط ابزار نمی‌دهند و کار دیگر را مختل نمی‌کنند.</span>
-          </div>
-          <div class="field">
-            <label class="flabel" for="fullAccessProfileVal">محدودهٔ نوشتن خودکار فایل</label>
-            <select id="fullAccessProfileVal">
-              <option value="system">کل سیستم — مسیر مطلق (با محافظت)</option>
-              <option value="profile">پروفایل کاربر ویندوز — گسترده</option>
-              <option value="workspace">فقط ورک‌اسپیس</option>
-            </select>
-            <span class="fhint">این محدوده فقط برای نوشتن خودکار است. در محدودهٔ «کل سیستم»، خواندن و فهرست‌کردن هم مسیر مطلق می‌پذیرند؛ در بقیهٔ حالت‌ها خواندن/فهرست‌کردن همیشه به ورک‌اسپیس محدود است. traversal، symlinkها، مسیرهای کلید/اعتبارنامه (AppData، .ssh، .env) و دایرکتوری‌های سیستمی (Windows، Program Files، ProgramData) در همهٔ حالت‌ها مسدودند. نوشتن، پشتیبان قابل‌بازگردانی می‌سازد. مجوز توکن GitHub گسترش نمی‌یابد؛ دسترسی مدیر، حذف مستقیم، merge، secrets یا تنظیمات GitHub فعال نمی‌شوند. ترمینال ابزار جداگانه‌ای است: فقط با محدودیت ۱۲۰ ثانیه، بدون ارتقاء به مدیر و با ثبت کاملِ هر دستور و نتیجه در گفتگو. محتوای فایل‌های خوانده‌شده از محدودهٔ مجاز ممکن است برای تحلیل به مدل فعال فرستاده شود.</span>
-          </div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">ابزارهای محدودِ سیستم (Full Access)</div>
-              <div class="set-desc">فقط در Full Access: دو ابزار محدودِ سیستمی فعال می‌شوند — «اطلاعات سیستم» (خوان‌تنها: نسخهٔ سیستم‌عامل، تعداد هسته، نام رایانه) و «بازکردن صفحات تنظیمات ویندوز» (فقط فهرست ثابتِ صفحات تنظیمات). نتیجهٔ هر اقدام در گفتگو ثبت می‌شود. بدون ترمینال، بدون ماوس/کیبورد، بدون اجرای برنامهٔ دلخواه و بدون نوشتن مستقیم فایل.</div>
-            </div>
-            <label class="switch-field sm"><input type="checkbox" id="computerToolsVal"><span class="switch"></span></label>
-          </div>
-          <div class="set-row">
-            <div class="set-row-text">
-              <div class="set-label">ترمینال — اجرای دستورات (run_command)</div>
-              <div class="set-desc">در حالت عادی و «خودمختاری محدود» هر دستور پیش از اجرا در گفتگو نمایش داده می‌شود و فقط با تأیید تو اجرا می‌گردد؛ در Full Access بدون تأیید تک‌به‌تک اجرا می‌شود (با ثبت کامل متن دستور، پوشهٔ اجرا، کد خروجی و خروجی). محدودیت‌ها: ۱۲۰ ثانیه، بدون ارتقاء به مدیر، خروجی تا ۱۶KB. پوشهٔ اجرا: پوشهٔ پروژهٔ فعال یا ورک‌اسپیس.</div>
-            </div>
-            <label class="switch-field sm"><input type="checkbox" id="terminalToolsVal"><span class="switch"></span></label>
-          </div>
-          <div class="set-sec-title">GitHub — دسترسی امن</div>
-          <div class="field">
-            <label class="flabel" for="githubTokenInput">توکن Fine-grained (فقط در همین برنامه وارد شود)</label>
-            <div class="key-row">
-              <input type="password" id="githubTokenInput" dir="ltr" spellcheck="false" autocomplete="off" placeholder="توکن تازهٔ GitHub؛ هرگز در چت نچسبان">
-              <button class="btn tiny primary" id="githubConnect" type="button">ذخیره و آزمون</button>
-              <button class="btn tiny danger" id="githubDisconnect" type="button">قطع اتصال</button>
-            </div>
-            <div class="storage-box" id="githubStatus" aria-live="polite">وضعیت اتصال در حال بررسی…</div>
-            <span class="fhint">توکن فقط در Windows Credential Manager ذخیره می‌شود و به مدل/گفتگو فرستاده نمی‌شود. محتوای خصوصی‌ای که ابزار GitHub می‌خواند، برای تحلیل به مدل فعال فرستاده می‌شود. حداقل دسترسی پیشنهادی: Metadata خواندنی؛ برای نوشتن، فقط Contents (read/write)، Issues (read/write) و Pull requests (read/write) در مخزن‌های لازم. هیچ توکنی را در این گفتگو نفرست.</span>
-          </div>
-          <div class="field">
-            <label class="flabel">پوشهٔ کاری (Workspace)</label>
-            <input type="text" id="wsVal" dir="ltr" spellcheck="false" placeholder="پیش‌فرض: .atria/workspace در پوشهٔ کاربر">
-          </div>
-          <div class="field">
-            <label class="flabel">پوشهٔ دانلود فایل‌های وب (Full Access)</label>
-            <input type="text" id="dlRootVal" dir="ltr" spellcheck="false" placeholder="پیش‌فرض: دسکتاپ">
-            <span class="fhint">فقط در Full Access: ایجنت می‌تواند فایل عمومیِ تصویر/مستند (نه برنامه، اسکریپت یا بایگانی) را داخل این پوشه — پیش‌فرض دسکتاپ — ذخیره کند؛ فقط زیرپوشهٔ نسبی، بدون جایگزینی فایل موجود، حداکثر ۲۵ مگابایت برای هر فایل و ۲۵ فایل در هر مرحله. بدون نشست مرورگر، کوکی یا شِل.</span>
-            <span class="fhint" id="dlRootInfo" dir="auto"></span>
-          </div>
-          <div class="field">
-            <label class="flabel">حداکثر طول هر بخش پاسخ (توکن خروجی)</label>
-            <input type="number" id="maxTokVal" min="256" max="65536" step="256" inputmode="numeric" dir="ltr">
-            <span class="fhint">اگر پاسخ به سقف برسد، برنامه تا ۳ بار ادامه‌اش می‌دهد. سقف هر بخش حداکثر ۶۵۵۳۶ توکن است و ربطی به اعتبار حساب ندارد.</span>
-          </div>
-          <div class="set-sec-title">ذخیره‌سازی</div>
-          <div class="field">
+          </section>
+
+          <section class="set-group">
+            <h3>داده‌های روی این رایانه</h3>
             <div class="storage-box" id="storageBox">در حال آماده‌سازی…</div>
-            <button class="btn" id="btnRevealAtria" type="button">📂 باز کردن پوشهٔ .atria</button>
-            <span class="fhint">گفتگوها و ورک‌اسپیس مثل اپ‌های رسمی در پوشهٔ کاربر نگهداری می‌شوند — مثلاً <b dir="ltr">C:\Users\man\.atria</b></span>
-          </div>
-          <div class="set-sec-title">به‌روزرسانی امن</div>
-          <div class="field update-box">
-            <p class="fhint">نسخهٔ جدید از مخزن رسمی بررسی می‌شود؛ فایل اجرایی پیش از نصب با امضای Ed25519 و SHA-256 اعتبارسنجی خواهد شد.</p>
-            <div class="update-actions">
-              <button class="btn" id="btnCheckUpdate" type="button">↻ بررسی نسخه</button>
-              <button class="btn primary hidden" id="btnInstallUpdate" type="button">⬇ دریافت و نصب امن</button>
+            <div class="set-row">
+              <div class="set-row-text">
+                <div class="set-label">پوشهٔ آتریا</div>
+                <div class="set-desc">گفتگوها، ورک‌اسپیس و حافظه در پوشهٔ <bdi dir="ltr">.atria</bdi> کاربر نگه‌داری می‌شوند.</div>
+              </div>
+              <button class="btn" id="btnRevealAtria" type="button">بازکردن پوشه</button>
             </div>
-            <div class="update-status" id="updateStatus" aria-live="polite">بررسی خودکار هنگام اجرای برنامه انجام می‌شود.</div>
-          </div>
+            <div class="set-row">
+              <div class="set-row-text">
+                <div class="set-label">حذف همهٔ گفتگوها</div>
+                <div class="set-desc">برگشت‌پذیر نیست. اتصال‌ها، تنظیمات و حافظه می‌مانند.</div>
+              </div>
+              <button class="btn danger" id="btnWipe" type="button">حذف همه</button>
+            </div>
+          </section>
         </div>
-        </div>
-      </main>
-    </div>
+      </div>
+    </main>
   </div>
 
   <!-- project workspace: persistent notes, tasks, checkpoints and resume -->

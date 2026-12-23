@@ -109,14 +109,12 @@ impl OpenAiClient {
         }
 
         let url = chat_completions_url(&cfg.base_url);
-        let resp = self
-            .http
-            .post(&url)
-            .header("Authorization", format!("Bearer {}", cfg.api_key))
-            .header("Content-Type", "application/json")
-            .json(&body)
-            .send()
-            .await?;
+        let mut req = self.http.post(&url).header("Content-Type", "application/json");
+        // Local servers (Ollama, LM Studio) run without a key.
+        if !cfg.api_key.trim().is_empty() {
+            req = req.header("Authorization", format!("Bearer {}", cfg.api_key));
+        }
+        let resp = req.json(&body).send().await?;
 
         let status = resp.status();
         if !status.is_success() {

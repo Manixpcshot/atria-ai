@@ -1256,6 +1256,7 @@ fn run_repl(
             Cmd::Model(None) => {
                 eprintln!("{} {}", tx!("model:", "مدل:"), session.model);
                 let models = rt.block_on(atria_core::list_models(
+                    atria_core::ApiKind::parse(&session.kind),
                     &session.base_url,
                     &session.api_key,
                 ));

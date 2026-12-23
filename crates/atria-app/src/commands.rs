@@ -105,10 +105,10 @@ pub struct DonePayload {
     pub session_id: String,
 }
 
-/// Live model catalog from an OpenAI-compatible server (OmniRoute/OpenRouter).
+/// Live model catalog of a provider, asked in the dialect the connection uses.
 #[tauri::command]
-pub async fn list_models(base: String, key: String) -> Result<Vec<String>, String> {
-    atria_core::client::list_models(&base, &key).await.map_err(|e| e.to_string())
+pub async fn list_models(base: String, key: String, kind: String) -> Result<Vec<String>, String> {
+    atria_core::client::list_models(ApiKind::parse(&kind), &base, &key).await.map_err(|e| e.to_string())
 }
 
 /// Probe a provider/model with a tiny, non-streaming request.

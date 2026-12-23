@@ -621,22 +621,74 @@ pub async fn send(
     }
 }
 
-/// GET `{base}/models` — OpenAI-compatible model catalog (OmniRoute,
-/// OpenRouter and friends). Used by the UI's live model picker.
-pub async fn list_models(base: &str, key: &str) -> Result<Vec<String>, CoreError> {
-    let mut b = base.trim().trim_end_matches('/').to_string();
-    for suffix in ["/v1/chat/completions", "/chat/completions"] {
-        if b.ends_with(suffix) {
-            b.truncate(b.len() - suffix.len());
-            break;
+/// Model catalog URL that belongs to a base URL. It sits next to the chat
+/// endpoint, so any base that can chat also lists its models: `/v1/models` for
+/// Anthropic and bare hosts, `{base}/models` for versioned bases such as
+/// Gemini's `/v1beta/openai` or Z.AI's `/api/paas/v4`.
+pub fn models_url(kind: ApiKind, base: &str) -> String {
+    if kind == ApiKind::Anthropic {
+        let url = messages_url(base);
+        let root = url.trim_end_matches("/messages");
+        // Anthropic pages its catalog by 20 unless asked for more.
+        let query = if is_host(base, "api.anthropic.com") { "?limit=1000" } else { "" };
+        return format!("{root}/models{query}");
+    }
+    if is_host(base, "models.github.ai") {
+        return "https://models.github.ai/catalog/models".to_string();
+    }
+    let chat = crate::openai::chat_completions_url(base);
+    let root = chat.trim_end_matches("/chat/completions");
+    let after_scheme = root.split_once("://").map(|(_, r)| r).unwrap_or(root);
+    if after_scheme.contains('/') { format!("{root}/models") } else { format!("{root}/v1/models") }
+}
+
+fn is_host(base: &str, host: &str) -> bool {
+    let rest = base.trim().split_once("://").map(|(_, r)| r).unwrap_or(base.trim());
+    rest.split(['/', ':', '?']).next().unwrap_or("").eq_ignore_ascii_case(host)
+}
+
+/// Model ids out of a catalog response: `{"data": [{"id": …}]}` (OpenAI,
+/// Anthropic) or a bare array (Together, GitHub Models). `None` means the
+/// body is not a model catalog at all; an empty catalog is a valid answer.
+fn parse_model_ids(text: &str) -> Option<Vec<String>> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    let list: &[Value] = match &v {
+        Value::Array(items) => items.as_slice(),
+        Value::Object(map) => match map.get("data")? {
+            Value::Array(items) => items.as_slice(),
+            // Ollama answers `"data": null` when no model is installed.
+            Value::Null => &[],
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let mut ids: Vec<String> = list
+        .iter()
+        .filter_map(|m| m.get("id").and_then(Value::as_str))
+        // Gemini prefixes ids with its resource name.
+        .map(|id| id.trim().trim_start_matches("models/").to_string())
+        .filter(|id| !id.is_empty())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    Some(ids)
+}
+
+/// Live model catalog of a provider, used by the model pickers.
+pub async fn list_models(kind: ApiKind, base: &str, key: &str) -> Result<Vec<String>, CoreError> {
+    let url = models_url(kind, base);
+    let key = key.trim();
+    let mut req = chat_client().get(&url).timeout(std::time::Duration::from_secs(20));
+    if kind == ApiKind::Anthropic {
+        req = req.header("anthropic-version", "2023-06-01");
+        if !key.is_empty() {
+            req = req.header("x-api-key", key);
         }
     }
-    let b = b.trim_end_matches('/').to_string();
-    let url = if b.ends_with("/v1") { format!("{b}/models") } else { format!("{b}/v1/models") };
-    let client = chat_client();
-    let mut req = client.get(&url).timeout(std::time::Duration::from_secs(20));
-    if !key.trim().is_empty() {
-        req = req.header("Authorization", format!("Bearer {}", key.trim()));
+    // Messages-API gateways may read either header; Anthropic itself treats a
+    // bearer value as an OAuth token, so it only gets `x-api-key`.
+    if !key.is_empty() && !(kind == ApiKind::Anthropic && is_host(base, "api.anthropic.com")) {
+        req = req.header("Authorization", format!("Bearer {key}"));
     }
     let resp = req.send().await?;
     let status = resp.status().as_u16();
@@ -647,23 +699,10 @@ pub async fn list_models(base: &str, key: &str) -> Result<Vec<String>, CoreError
             message: format!("{} [{url}]", extract_error(&text)),
         });
     }
-    let v: Value = serde_json::from_str(&text)
-        .map_err(|_| CoreError::Api { status, message: format!("پاسخ نامعتبر [{url}]") })?;
-    let mut ids: Vec<String> = v
-        .pointer("/data")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|m| m.get("id").and_then(Value::as_str).map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default();
-    ids.retain(|id| !id.trim().is_empty());
-    ids.sort();
-    if ids.is_empty() {
-        return Err(CoreError::Api { status, message: format!("فهرست مدلی برنگشت [{url}]") });
-    }
-    Ok(ids)
+    parse_model_ids(&text).ok_or_else(|| CoreError::Api {
+        status,
+        message: format!("response is not a model list [{url}]"),
+    })
 }
 
 /// Plain HTTP GET that returns the body bytes (the CLI self-updater uses
@@ -749,6 +788,50 @@ mod tests {
             "content": [{ "type": "tool_use", "id": "t1", "name": "calculator", "input": null }]
         });
         assert!(matches!(turn_from_value(&invalid), Err(CoreError::Api { status: 502, .. })));
+    }
+
+    #[test]
+    fn models_url_sits_next_to_the_chat_endpoint() {
+        for (base, want) in [
+            ("https://api.openai.com/v1", "https://api.openai.com/v1/models"),
+            ("https://api.openai.com/v1/", "https://api.openai.com/v1/models"),
+            ("https://api.atria-asi.ai", "https://api.atria-asi.ai/v1/models"),
+            ("http://localhost:11434/v1", "http://localhost:11434/v1/models"),
+            ("https://api.perplexity.ai/chat/completions", "https://api.perplexity.ai/v1/models"),
+            ("https://api.z.ai/api/paas/v4", "https://api.z.ai/api/paas/v4/models"),
+            (
+                "https://generativelanguage.googleapis.com/v1beta/openai",
+                "https://generativelanguage.googleapis.com/v1beta/openai/models",
+            ),
+            ("https://models.github.ai/inference", "https://models.github.ai/catalog/models"),
+        ] {
+            assert_eq!(models_url(ApiKind::OpenAi, base), want, "{base}");
+        }
+        for (base, want) in [
+            ("https://api.anthropic.com", "https://api.anthropic.com/v1/models?limit=1000"),
+            ("https://api.atria-asi.ai/v1/messages", "https://api.atria-asi.ai/v1/models"),
+            ("https://opencode.ai/zen", "https://opencode.ai/zen/v1/models"),
+        ] {
+            assert_eq!(models_url(ApiKind::Anthropic, base), want, "{base}");
+        }
+    }
+
+    #[test]
+    fn model_ids_from_every_catalog_shape() {
+        let ids = parse_model_ids;
+        assert_eq!(
+            ids(r#"{"data":[{"id":"b"},{"id":"a"},{"id":"a"},{"id":" "},{"name":"x"}]}"#),
+            Some(vec!["a".to_string(), "b".to_string()])
+        );
+        assert_eq!(ids(r#"[{"id":"openai/gpt-4.1"}]"#), Some(vec!["openai/gpt-4.1".to_string()]));
+        assert_eq!(
+            ids(r#"{"data":[{"id":"models/gemini-2.5-flash"}]}"#),
+            Some(vec!["gemini-2.5-flash".to_string()])
+        );
+        assert_eq!(ids(r#"{"object":"list","data":null}"#), Some(vec![]));
+        assert_eq!(ids(r#"{"data":[]}"#), Some(vec![]));
+        assert_eq!(ids(r#"{"error":{"message":"nope"}}"#), None);
+        assert_eq!(ids("<!doctype html>"), None);
     }
 
     #[test]

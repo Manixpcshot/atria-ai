@@ -5,37 +5,40 @@ const $ = (s) => document.querySelector(s);
 
 /* ---------------- providers ---------------- */
 
+// One catalog for the provider gallery and the provider picker of a connection.
+// `keyFrom` is where the user gets a key; `model` is only pre-filled when the
+// name is stable — everything else is picked from the server's live catalog.
 const CONN_TEMPLATES = {
-  'atria':      { label: 'آتریا — Messages API',     base: 'https://api.atria-asi.ai',                                kind: 'anthropic' },
-  'atria-cc':   { label: 'آتریا — Chat Completions', base: 'https://api.atria-asi.ai',                                kind: 'openai' },
-  'claude':     { label: 'Anthropic (Claude)',       base: 'https://api.anthropic.com',                               kind: 'anthropic' },
-  'openai':     { label: 'OpenAI',                   base: 'https://api.openai.com/v1',                               kind: 'openai' },
-  'gemini':     { label: 'Google Gemini',            base: 'https://generativelanguage.googleapis.com/v1beta/openai', kind: 'openai' },
-  'groq':       { label: 'Groq',                     base: 'https://api.groq.com/openai/v1',                          kind: 'openai' },
-  'xai':        { label: 'xAI (Grok)',               base: 'https://api.x.ai/v1',                                     kind: 'openai' },
-  'deepseek':   { label: 'DeepSeek — API رسمی',      base: 'https://api.deepseek.com/v1',                             kind: 'openai' },
-  'mistral':    { label: 'Mistral',                  base: 'https://api.mistral.ai/v1',                               kind: 'openai' },
-  'openrouter': { label: 'OpenRouter',               base: 'https://openrouter.ai/api/v1',                            kind: 'openai' },
-  'omniroute':  { label: 'OmniRoute — گیت‌وی همه‌چیز', base: 'http://localhost:20128/v1',                              kind: 'openai' },
-  'deepseek-web': { label: 'DeepSeek — حساب وب (یوزر توکن)', base: 'https://chat.deepseek.com',                       kind: 'deepseek_web' },
-  'cerebras':   { label: 'Cerebras — سریع‌ترین استنتاج', base: 'https://api.cerebras.ai/v1',                                kind: 'openai' },
-  'sambanova':  { label: 'SambaNova',                   base: 'https://api.sambanova.ai/v1',                               kind: 'openai' },
-  'together':   { label: 'Together AI',                 base: 'https://api.together.xyz/v1',                               kind: 'openai' },
-  'fireworks':  { label: 'Fireworks AI',                base: 'https://api.fireworks.ai/inference/v1',                      kind: 'openai' },
-  'hyperbolic': { label: 'Hyperbolic',                  base: 'https://api.hyperbolic.xyz/v1',                             kind: 'openai' },
-  'nvidia':     { label: 'NVIDIA NIM',                  base: 'https://integrate.api.nvidia.com/v1',                       kind: 'openai' },
-  'github':     { label: 'GitHub Models (رایگان)',      base: 'https://models.github.ai/inference',                         kind: 'openai' },
-  'perplexity': { label: 'Perplexity (Sonar)',          base: 'https://api.perplexity.ai/chat/completions',                 kind: 'openai' },
-  'apmix':      { label: 'ApMix — Messages API',      base: 'https://api.apmix.ai',                                       kind: 'anthropic' },
-  'apmix-cc':   { label: 'ApMix — Chat Completions',  base: 'https://api.apmix.ai/v1',                                    kind: 'openai' },
-  'opencode':   { label: 'OpenCode Zen — مدل‌های کدنویسی', base: 'https://opencode.ai/zen/v1',                      kind: 'openai' },
-  'opencode-cc':{ label: 'OpenCode Zen — Claude',          base: 'https://opencode.ai/zen',                         kind: 'anthropic' },
-  'kimi':       { label: 'Kimi (Moonshot)',                base: 'https://api.moonshot.ai/v1',                      kind: 'openai' },
-  'zai':        { label: 'Z.AI (GLM)',                     base: 'https://api.z.ai/api/paas/v4',                    kind: 'openai' },
-  'siliconflow':{ label: 'SiliconFlow — متن‌باز',          base: 'https://api.siliconflow.com/v1',                  kind: 'openai' },
-  'ollama':     { label: 'Ollama (محلی)',                  base: 'http://localhost:11434/v1',                       kind: 'openai' },
-  'lmstudio':   { label: 'LM Studio (محلی)',               base: 'http://localhost:1234/v1',                        kind: 'openai' },
-  'custom':     { label: 'سفارشی…',                   base: '',                                                        kind: 'openai' },
+  'atria':      { label: 'آتریا — Messages API',     base: 'https://api.atria-asi.ai',                                kind: 'anthropic', mark: 'At', group: 'main', model: 'Atria-Dawn-Preview' },
+  'openai':     { label: 'OpenAI',                   base: 'https://api.openai.com/v1',                               kind: 'openai',    mark: 'Oa', group: 'main', keyFrom: 'platform.openai.com' },
+  'claude':     { label: 'Anthropic (Claude)',       base: 'https://api.anthropic.com',                               kind: 'anthropic', mark: 'An', group: 'main', keyFrom: 'console.anthropic.com' },
+  'gemini':     { label: 'Google Gemini',            base: 'https://generativelanguage.googleapis.com/v1beta/openai', kind: 'openai',    mark: 'Ge', group: 'main', keyFrom: 'aistudio.google.com' },
+  'deepseek':   { label: 'DeepSeek',                 base: 'https://api.deepseek.com/v1',                             kind: 'openai',    mark: 'Ds', group: 'main', keyFrom: 'platform.deepseek.com' },
+  'openrouter': { label: 'OpenRouter',               base: 'https://openrouter.ai/api/v1',                            kind: 'openai',    mark: 'Or', group: 'main', keyFrom: 'openrouter.ai' },
+  'ollama':     { label: 'Ollama',                   base: 'http://localhost:11434/v1',                               kind: 'openai',    mark: 'Ol', group: 'local' },
+  'lmstudio':   { label: 'LM Studio',                base: 'http://localhost:1234/v1',                                kind: 'openai',    mark: 'Lm', group: 'local' },
+  'atria-cc':   { label: 'آتریا — Chat Completions', base: 'https://api.atria-asi.ai',                                kind: 'openai',    mark: 'At', model: 'Atria-Dawn-Preview' },
+  'groq':       { label: 'Groq',                     base: 'https://api.groq.com/openai/v1',                          kind: 'openai',    mark: 'Gq', keyFrom: 'console.groq.com' },
+  'xai':        { label: 'xAI (Grok)',               base: 'https://api.x.ai/v1',                                     kind: 'openai',    mark: 'xA', keyFrom: 'console.x.ai' },
+  'mistral':    { label: 'Mistral',                  base: 'https://api.mistral.ai/v1',                               kind: 'openai',    mark: 'Mi', keyFrom: 'console.mistral.ai' },
+  'kimi':       { label: 'Kimi (Moonshot)',          base: 'https://api.moonshot.ai/v1',                              kind: 'openai',    mark: 'Ki', keyFrom: 'platform.moonshot.ai' },
+  'zai':        { label: 'Z.AI (GLM)',               base: 'https://api.z.ai/api/paas/v4',                            kind: 'openai',    mark: 'Za', keyFrom: 'z.ai' },
+  'cerebras':   { label: 'Cerebras',                 base: 'https://api.cerebras.ai/v1',                              kind: 'openai',    mark: 'Ce', keyFrom: 'cloud.cerebras.ai' },
+  'sambanova':  { label: 'SambaNova',                base: 'https://api.sambanova.ai/v1',                             kind: 'openai',    mark: 'Sn', keyFrom: 'cloud.sambanova.ai' },
+  'together':   { label: 'Together AI',              base: 'https://api.together.xyz/v1',                             kind: 'openai',    mark: 'To', keyFrom: 'api.together.ai' },
+  'fireworks':  { label: 'Fireworks AI',             base: 'https://api.fireworks.ai/inference/v1',                   kind: 'openai',    mark: 'Fw', keyFrom: 'fireworks.ai' },
+  'hyperbolic': { label: 'Hyperbolic',               base: 'https://api.hyperbolic.xyz/v1',                           kind: 'openai',    mark: 'Hy', keyFrom: 'app.hyperbolic.xyz' },
+  'nvidia':     { label: 'NVIDIA NIM',               base: 'https://integrate.api.nvidia.com/v1',                     kind: 'openai',    mark: 'Nv', keyFrom: 'build.nvidia.com' },
+  'github':     { label: 'GitHub Models',            base: 'https://models.github.ai/inference',                      kind: 'openai',    mark: 'Gh', keyFrom: 'github.com/settings/tokens' },
+  'perplexity': { label: 'Perplexity (Sonar)',       base: 'https://api.perplexity.ai/chat/completions',              kind: 'openai',    mark: 'Px', keyFrom: 'perplexity.ai' },
+  'siliconflow':{ label: 'SiliconFlow',              base: 'https://api.siliconflow.com/v1',                          kind: 'openai',    mark: 'Sf', keyFrom: 'cloud.siliconflow.com' },
+  'opencode':   { label: 'OpenCode Zen',             base: 'https://opencode.ai/zen/v1',                              kind: 'openai',    mark: 'Oc', keyFrom: 'opencode.ai' },
+  'opencode-cc':{ label: 'OpenCode Zen — Claude',    base: 'https://opencode.ai/zen',                                 kind: 'anthropic', mark: 'Oc', keyFrom: 'opencode.ai' },
+  'apmix':      { label: 'ApMix — Messages API',     base: 'https://api.apmix.ai',                                    kind: 'anthropic', mark: 'Ap' },
+  'apmix-cc':   { label: 'ApMix — Chat Completions', base: 'https://api.apmix.ai/v1',                                 kind: 'openai',    mark: 'Ap' },
+  'deepseek-web': { label: 'DeepSeek — حساب وب',     base: 'https://chat.deepseek.com',                               kind: 'deepseek_web', mark: 'Dw' },
+  'custom':     { label: 'سفارشی',                   base: '',                                                        kind: 'openai',    mark: '＋', group: 'own' },
+  'omniroute':  { label: 'OmniRoute',                base: 'http://localhost:20128/v1',                               kind: 'openai',    mark: 'Om', group: 'own' },
 };
 
 /* ---------------- state ---------------- */
@@ -88,7 +91,6 @@ const DEFAULTS = {
   model: 'Atria-Dawn-Preview',
   thinking: true,
   codex: false,
-  mem: true,
   temp: 0.7,
   stream: true,
   system: PERSONA,
@@ -166,6 +168,7 @@ function loadSettings() {
 }
 function saveSettings() {
   const persisted = { ...st.settings };
+  if (Array.isArray(persisted.mcp_servers)) persisted.mcp_servers = mcpForStorage(persisted.mcp_servers);
   delete persisted.api_key; // provider secrets belong in the OS credential store (Windows Credential Manager / owner-only file), never browser storage
   localStorage.setItem(LS_SETTINGS, JSON.stringify(persisted));
   const label = effModel() || '—';
@@ -501,7 +504,16 @@ function loadConns() {
 }
 let connSaveQueue = Promise.resolve(true);
 let connSaveError = '';
+let connSaveTimer = 0;
+// Typing in the form: one write to the OS credential store when it settles,
+// not one per keystroke.
+function saveConnsSoon() {
+  clearTimeout(connSaveTimer);
+  connSaveTimer = setTimeout(saveConns, 350);
+}
 function saveConns() {
+  clearTimeout(connSaveTimer);
+  connSaveTimer = 0;
   const snapshot = st.conns.map((c) => ({ ...c, _secretDelete: !!c._secretDelete, models: [...(c.models || [])], favorites: [...(c.favorites || [])] }));
   connSaveQueue = connSaveQueue.catch(() => false).then(async () => {
     const failures = [];
@@ -664,46 +676,62 @@ function kindLabel(kind) {
   return kind === 'deepseek_web' ? 'DeepSeek وب' : kind === 'openai' ? 'Chat Completions' : 'Messages API';
 }
 
-/* ------- connection manager modal ------- */
+/* ------- settings page ------- */
 
 let connEditId = null;
 let connSrv = [];
 let connSrvRequest = 0;
+let settingsTab = 'conn';
 
 function editConn() { return st.conns.find((c) => c.id === connEditId) || null; }
 
 const SETTINGS_TAB_COPY = {
-  conn: ['اتصال‌ها و مدل‌ها', 'ارائه‌دهنده‌ها، آدرس API، کلیدها و مدل‌های قابل انتخاب را مدیریت کن.'],
-  behavior: ['رفتار و پاسخ‌گویی', 'طول پاسخ، تفکر، حافظه و حالت جریان زنده را تنظیم کن.'],
-  sys: ['سیستم و ابزارها', 'شخصیت دستیار، دسترسی فایل و محل ذخیره‌سازی را پیکربندی کن.'],
+  conn: ['اتصال‌ها و مدل‌ها', 'سرویس‌هایی که آتریا با آن‌ها حرف می‌زند، کلیدها و مدل‌هایشان.'],
+  behavior: ['رفتار و پاسخ‌گویی', 'لحن، طول و شکل پاسخ‌ها.'],
+  access: ['دسترسی و ابزارها', 'آتریا به چه چیزهایی دست بزند و کِی از تو اجازه بگیرد.'],
+  integrations: ['GitHub و MCP', 'حساب GitHub و ابزارهای خارجی که به آتریا وصل می‌کنی.'],
+  sys: ['سیستم', 'به‌روزرسانی، شبکه و داده‌های روی همین رایانه.'],
 };
 
 function stabGo(tab) {
   const selected = SETTINGS_TAB_COPY[tab] ? tab : 'conn';
+  settingsTab = selected;
   document.querySelectorAll('.stab').forEach((x) => {
     const active = x.dataset.tab === selected;
     x.classList.toggle('active', active);
-    if (x.setAttribute) x.setAttribute('aria-selected', active ? 'true' : 'false');
+    x.setAttribute('aria-current', active ? 'page' : 'false');
   });
   document.querySelectorAll('.stab-body').forEach((x) => x.classList.toggle('active', x.dataset.tab === selected));
   if (els.settingsTitle) els.settingsTitle.textContent = SETTINGS_TAB_COPY[selected][0];
   if (els.settingsSubtitle) els.settingsSubtitle.textContent = SETTINGS_TAB_COPY[selected][1];
+  // خلاصهٔ اتصال فقط در همان بخش اتصال‌ها معنی دارد
+  if (els.connSummary) els.connSummary.classList.toggle('hidden', selected !== 'conn');
+}
+
+// Opens settings on the last visited section; a chat that cannot run yet
+// always lands on the connections section instead.
+function openSettings() {
+  if (!connProblem(activeConn())) {
+    const tab = settingsTab;
+    openConns(null);
+    stabGo(tab);
+  } else openConns(null);
 }
 
 function openConns(id) {
   const requested = id ? st.conns.find((c) => c.id === id) : null;
   const current = requested || activeConn();
-  connEditId = current ? current.id : null;
-  connSrvRequest++;
-  connSrv = [];
-  if (els.cfSrvSearch) els.cfSrvSearch.value = '';
-  if (els.cfFetchModels) {
-    els.cfFetchModels.disabled = false;
-    els.cfFetchModels.textContent = '🔎 دریافت از سرور';
-  }
-  renderConnsModal();
+  selectConn(current ? current.id : null);
   openModal(els.settingsModal);
   stabGo('conn');
+}
+
+// Show one connection in the detail pane; null shows the provider gallery.
+function selectConn(id) {
+  connEditId = id;
+  resetConnServerModels();
+  renderConnsModal();
+  els.connForm.scrollTop = 0;
 }
 
 function renderConnsModal() {
@@ -711,86 +739,249 @@ function renderConnsModal() {
   loadConnForm();
 }
 
+function icon(name) { return '<svg class="ic"><use href="#i-' + name + '"/></svg>'; }
+
+/* ------- connection status ------- */
+
+// Servers on this machine or the local network (Ollama, LM Studio…) usually
+// run without a key, so an empty key must not block them.
+function isLocalBase(base) {
+  const m = /^https?:\/\/(\[[^\]]+\]|[^/:?#]+)/i.exec(String(base || '').trim());
+  if (!m) return false;
+  const host = m[1].toLowerCase();
+  if (host === 'localhost' || host === '[::1]' || host.endsWith('.local')) return true;
+  return /^\d+(\.\d+){3}$/.test(host) && /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+}
+function connHasAccess(c) {
+  return !!c && (!!String(c.key || '').trim() || (c.kind !== 'deepseek_web' && isLocalBase(c.base)));
+}
+// The first thing that stops this connection from chatting, or '' when it is ready.
+function connProblem(c) {
+  if (!c) return 'هنوز اتصالی نساخته‌ای';
+  if (c.kind === 'openai' && !String(c.base || '').trim()) return 'آدرس وارد نشده';
+  if (!connHasAccess(c)) return c.kind === 'deepseek_web' ? 'توکن وارد نشده' : 'کلید API وارد نشده';
+  if (c.kind !== 'deepseek_web' && !(c.models || []).length) return 'مدلی انتخاب نشده';
+  return '';
+}
+function connState(c) {
+  const problem = connProblem(c);
+  if (problem) return { tone: 'warn', text: problem };
+  if (c.lastHealth && c.lastHealth.ok) return { tone: 'ok', text: `سالم · ${ltr(c.lastHealth.latency_ms + ' ms')}`, at: c.lastHealth.at };
+  if (c.lastHealth) return { tone: 'bad', text: 'آخرین آزمون ناموفق', at: c.lastHealth.at };
+  return { tone: 'idle', text: 'آزموده نشده' };
+}
+// Keeps a Latin fragment in its own direction inside Persian text.
+function ltr(text) { return '\u2066' + text + '\u2069'; }
+function agoText(ts) {
+  const min = Math.floor((Date.now() - Number(ts || 0)) / 60000);
+  if (!ts || min < 0) return '';
+  if (min < 1) return 'همین حالا';
+  if (min < 60) return fmtN(min) + ' دقیقه پیش';
+  if (min < 1440) return fmtN(Math.floor(min / 60)) + ' ساعت پیش';
+  return fmtN(Math.floor(min / 1440)) + ' روز پیش';
+}
+
+// Mirrors `messages_url` / `chat_completions_url` in atria-core, so the form can
+// show the real address a base URL resolves to.
+function chatEndpoint(kind, base) {
+  let b = String(base || '').trim().replace(/\/+$/, '');
+  if (kind === 'deepseek_web') return b || 'https://chat.deepseek.com';
+  if (kind === 'anthropic') {
+    b = b || 'https://api.anthropic.com';
+    for (const suffix of ['/v1/messages', '/messages', '/v1']) {
+      if (b.endsWith(suffix)) { b = b.slice(0, -suffix.length); break; }
+    }
+    return b.replace(/\/+$/, '') + '/v1/messages';
+  }
+  if (!b || b.endsWith('/chat/completions')) return b;
+  const at = b.indexOf('://');
+  const afterScheme = at < 0 ? b : b.slice(at + 3);
+  return b + (afterScheme.includes('/') ? '' : '/v1') + '/chat/completions';
+}
+
+// Turn an engine error into what went wrong and what to do about it.
+function explainConnError(raw, c) {
+  const text = String(raw || '');
+  const code = Number((/api error \((\d{3})\)/.exec(text) || [])[1] || 0);
+  if (code === 401 || code === 403) return 'سرور کلید را نپذیرفت. کلید را دوباره کپی کن و مطمئن شو منقضی نشده است.';
+  if (code === 402) return 'اعتبار این حساب کافی نیست. حساب را در سایت سرویس شارژ کن.';
+  if (code === 404) return 'سرور این نشانی یا مدل را پیدا نکرد. آدرس پایه، گویش API و نام مدل را بررسی کن.';
+  if (code === 429) return 'سرور به‌خاطر سقف درخواست یا سهمیه جواب نداد. کمی بعد دوباره امتحان کن.';
+  if (code >= 500) return 'خود سرور خطا داد. کمی بعد دوباره امتحان کن.';
+  if (code >= 400) return 'سرور درخواست را نپذیرفت. گویش API و نام مدل را بررسی کن.';
+  if (/network error/i.test(text)) {
+    return isLocalBase(c && c.base)
+      ? 'برنامهٔ محلی جواب نداد. مطمئن شو در حال اجراست و شمارهٔ درگاه درست است.'
+      : 'به سرور نرسیدم. آدرس پایه و اینترنت را بررسی کن؛ اگر شبکه‌ات محدود است پروکسی بگذار.';
+  }
+  return 'آزمون ناموفق بود.';
+}
+
+function paintConnNote(tone, text, detail, offerProxy) {
+  if (!els.cfTestBox) return;
+  els.cfTestBox.classList.toggle('hidden', !text);
+  els.cfTestBox.dataset.tone = tone || 'idle';
+  els.cfTestStatus.textContent = text || '';
+  els.cfTestDetail.textContent = detail || '';
+  els.cfTestDetail.classList.toggle('hidden', !detail);
+  els.cfTestProxy.classList.toggle('hidden', !offerProxy);
+}
+// In a short window the answer to a button can land below the fold.
+function revealConnNote() {
+  if (els.cfTestBox && els.cfTestBox.scrollIntoView) els.cfTestBox.scrollIntoView({ block: 'nearest' });
+}
+function paintConnFailure(raw, c) {
+  paintConnNote('bad', explainConnError(raw, c), String(raw || '').slice(0, 220),
+    /network error/i.test(String(raw || '')) && !isLocalBase(c && c.base));
+}
+// Header line of the open connection: state, and whether the chat uses it.
+function paintConnHead() {
+  const c = editConn();
+  if (!c || !els.cfState) return;
+  const state = connState(c);
+  const ago = agoText(state.at);
+  els.cfState.textContent = state.text + (ago ? ' · ' + ago : '');
+  els.cfState.dataset.tone = state.tone;
+  const live = c.id === st.activeConnId;
+  els.cfSetActive.disabled = live;
+  els.cfSetActive.textContent = live ? 'چت از همین استفاده می‌کند' : 'استفاده در چت';
+  els.cfSetActive.classList.toggle('primary', !live && state.tone !== 'warn');
+  els.cfMark.textContent = connMark(c);
+  els.cfEndpoint.textContent = chatEndpoint(c.kind, c.base) || 'بعد از واردکردن آدرس مشخص می‌شود';
+}
+
+/* ------- connection list + provider gallery ------- */
+
+function matchingTemplate(conn) {
+  if (!conn) return '';
+  const canon = (u) => normEndpoint(u).replace('://127.0.0.1', '://localhost');
+  const base = canon(conn.base);
+  const entry = Object.entries(CONN_TEMPLATES).find(([, t]) =>
+    t.kind === conn.kind && base && canon(t.base) === base);
+  return entry ? entry[0] : '';
+}
+function connMark(c) {
+  const t = CONN_TEMPLATES[matchingTemplate(c)];
+  return t ? t.mark : [...String(c.name || '').trim()][0] || '؟';
+}
+function hostOf(base) { return String(base || '').replace(/^https?:\/\//i, '').split('/')[0]; }
+
 function renderConnList() {
   els.connList.innerHTML = '';
   const list = Array.isArray(st.conns) ? st.conns : [];
   if (!list.length) {
-    els.connList.innerHTML = '<div class="mem-empty">هنوز اتصالی نیست — «＋ اتصال جدید» بزن</div>';
+    els.connList.appendChild(v24El('p', 'cx-empty', 'هنوز اتصالی نساخته‌ای.'));
     return;
   }
   for (const c of list) {
     try {
-      const it = document.createElement('button');
-      it.className = 'conn-card' + (c.id === connEditId ? ' active' : '');
-      it.innerHTML = '<div class="cc-name"></div><div class="cc-meta"></div>';
-      it.querySelector('.cc-name').textContent = (c.name || 'اتصال بی‌نام') + (c.id === st.activeConnId ? ' ⭐' : '');
-      const meta = it.querySelector('.cc-meta');
-      meta.innerHTML = '<span class="cc-chip"></span><span class="cc-chip ltr"></span><span class="cc-chip"></span>';
-      const chips = meta.querySelectorAll('.cc-chip');
-      const mods = Array.isArray(c.models) ? c.models.length : 0;
-      chips[0].textContent = kindLabel(c.kind);
-      chips[1].textContent = c.base || 'بدون آدرس';
-      chips[2].textContent = mods + ' مدل · ' + (c.key ? 'کلید دارد' : 'بدون کلید');
-      it.onclick = () => { connEditId = c.id; connSrvRequest++; connSrv = []; if (els.cfSrvSearch) els.cfSrvSearch.value = ''; renderConnsModal(); };
+      const state = connState(c);
+      const it = v24El('button', 'conn-card' + (c.id === connEditId ? ' active' : ''));
+      it.type = 'button';
+      it.appendChild(v24El('span', 'cx-mark', connMark(c)));
+      const copy = v24El('span', 'cc-copy');
+      const top = v24El('span', 'cc-top');
+      top.appendChild(v24El('bdi', 'cc-name', c.name || 'اتصال بی‌نام'));
+      copy.appendChild(top);
+      const trouble = state.tone === 'warn' || state.tone === 'bad';
+      const sub = v24El(trouble ? 'span' : 'bdi', 'cc-sub', trouble ? state.text : hostOf(c.base) || kindLabel(c.kind));
+      sub.dataset.tone = state.tone;
+      if (!trouble) sub.dir = 'ltr';
+      const second = v24El('span', 'cc-top');
+      second.appendChild(sub);
+      if (c.id === st.activeConnId) second.appendChild(v24El('span', 'cc-live', 'در چت'));
+      copy.appendChild(second);
+      it.appendChild(copy);
+      it.onclick = () => selectConn(c.id);
       els.connList.appendChild(it);
     } catch (e) { console.error('renderConnList item:', e); }
   }
 }
 
-function matchingTemplate(conn) {
-  if (!conn) return '';
-  const base = normEndpoint(conn.base);
-  const entry = Object.entries(CONN_TEMPLATES).find(([, t]) =>
-    t.kind === conn.kind && base && normEndpoint(t.base) === base);
-  return entry ? entry[0] : '';
+const PROVIDER_GROUPS = [
+  ['main', 'پرکاربردها'],
+  ['local', 'روی همین رایانه، بدون کلید'],
+  ['more', 'سرویس‌های دیگر'],
+  ['own', 'سرور خودت'],
+];
+function renderProviderGallery() {
+  const box = els.connPresets;
+  if (!box) return;
+  box.innerHTML = '';
+  for (const [group, title] of PROVIDER_GROUPS) {
+    const sec = v24El('div', 'cx-group');
+    sec.appendChild(v24El('h4', '', title));
+    const grid = v24El('div', 'cx-grid');
+    for (const [id, t] of Object.entries(CONN_TEMPLATES)) {
+      if ((t.group || 'more') !== group) continue;
+      const b = v24El('button', 'preset-chip');
+      b.type = 'button';
+      b.appendChild(v24El('span', 'cx-mark', t.mark));
+      const copy = v24El('span', 'cc-copy');
+      copy.appendChild(v24El('bdi', 'cc-name', t.label));
+      const sub = v24El(t.base ? 'bdi' : 'span', 'cc-sub', t.base ? hostOf(t.base) : 'آدرس را خودت وارد کن');
+      if (t.base) sub.dir = 'ltr';
+      copy.appendChild(sub);
+      b.appendChild(copy);
+      b.onclick = () => createConnFrom(id);
+      grid.appendChild(b);
+    }
+    sec.appendChild(grid);
+    box.appendChild(sec);
+  }
 }
+function createConnFrom(templateId) {
+  const t = CONN_TEMPLATES[templateId];
+  if (!t) return;
+  const base = t.base ? t.label : 'اتصال جدید';
+  let name = base;
+  for (let n = 2; st.conns.some((c) => c.name === name); n++) name = base + ' ' + n;
+  const c = normConn({ name, kind: t.kind, base: t.base, key: '', models: t.model ? [t.model] : [] });
+  const hadWorkingConn = !connProblem(activeConn());
+  st.conns.unshift(c);
+  saveConns();
+  // Never pull a working chat onto a connection that has no key yet.
+  if (!hadWorkingConn) setActiveConn(c.id);
+  selectConn(c.id);
+  updateConnTab();
+  updateModelPick();
+  if (!t.base) els.cfBase.focus();
+  else if (connHasAccess(c)) fetchConnModels();
+  else els.cfKey.focus();
+}
+
+/* ------- connection form ------- */
 
 function loadConnForm() {
   const c = editConn();
   els.connForm.classList.toggle('hidden', !c);
-  const connsBody = document.querySelector('.conns-body');
-  if (connsBody) connsBody.classList.toggle('has-form', !!c);
+  if (els.connGallery) els.connGallery.classList.toggle('hidden', !!c);
+  if (els.connAdd) els.connAdd.classList.toggle('current', !c);
   els.cfKey.type = 'password';
-  els.cfKeyEye.textContent = '👁';
+  els.cfKeyEye.innerHTML = icon('eye');
   els.cfModelInput.value = '';
-  els.cfSrvSearch.value = '';
-  connSrv = [];
-  els.cfSrvList.innerHTML = '';
-  els.cfSrvWrap.classList.add('hidden');
-  els.cfFetchModels.disabled = false;
-  els.cfFetchModels.textContent = '🔎 دریافت از سرور';
-  if (els.cfTestStatus) els.cfTestStatus.textContent = '';
-  if (els.cfTestConn) els.cfTestConn.disabled = false;
-  els.cfTemplate.value = '';
+  els.cfTestConn.disabled = false;
+  els.cfTestConn.textContent = 'آزمون اتصال';
   els.cfTags.innerHTML = '';
-
-  if (!c) {
-    els.cfName.value = '';
-    els.cfKind.value = 'openai';
-    els.cfBase.value = '';
-    els.cfKey.value = '';
-    els.cfSetActive.textContent = '⭐ اتصال فعال';
-    els.cfKeyLabel.textContent = 'کلید API';
-    els.cfKey.placeholder = 'کلید همین اتصال';
-    els.cfTokenGuide.classList.add('hidden');
-    els.cfHint.classList.add('hidden');
-    return;
-  }
-
-  els.cfName.value = c.name;
-  els.cfKind.value = c.kind;
-  els.cfBase.value = c.base;
-  els.cfKey.value = c.key;
+  paintConnNote();
+  els.cfName.value = c ? c.name : '';
+  els.cfKind.value = c ? c.kind : 'openai';
+  els.cfBase.value = c ? c.base : '';
+  els.cfKey.value = c ? c.key : '';
   els.cfTemplate.value = matchingTemplate(c);
-  els.cfSetActive.textContent = c.id === st.activeConnId ? '⭐ اتصال فعال ✓' : '⭐ اتصال فعال';
+  if (!c) return;
   renderModelTags();
-  renderSrvList();
   updateConnFormHints();
+  paintConnHead();
+  if (c.lastHealth && !c.lastHealth.ok && !connProblem(c)) paintConnFailure(c.lastHealth.error, c);
 }
 
 function commitConnForm(finalize = false) {
   const c = editConn();
   if (!c) return;
+  const details = () => [c.kind, c.base, c.key].join('\n');
+  const before = details();
+  const nameBefore = c.name;
   c.name = els.cfName.value.trim() || (finalize ? 'اتصال جدید' : '');
   if (finalize && !els.cfName.value.trim()) els.cfName.value = c.name;
   c.kind = els.cfKind.value;
@@ -799,9 +990,17 @@ function commitConnForm(finalize = false) {
   c.key = els.cfKey.value.trim();
   if (previousKey && !c.key) c._secretDelete = true;
   else if (c.key) c._secretDelete = false;
-  if (els.cfTemplate.value && els.cfTemplate.value !== matchingTemplate(c)) els.cfTemplate.value = '';
-  saveConns();
+  const changed = details() !== before;
+  if (finalize && connSaveTimer) saveConns();
+  // Leaving a field without a change must not rebuild the list: that would
+  // swallow the click that moved the focus.
+  if (!changed && c.name === nameBefore) return;
+  if (!finalize) saveConnsSoon(); else saveConns();
+  // A result measured with other details says nothing about these ones.
+  if (changed) { c.lastHealth = null; paintConnNote(); }
+  els.cfTemplate.value = matchingTemplate(c);
   renderConnList();
+  paintConnHead();
   updateConnTab();
   updateModelPick();
 }
@@ -810,20 +1009,46 @@ function updateConnFormHints() {
   const c = editConn();
   if (!c) return;
   const isDs = c.kind === 'deepseek_web';
-  els.cfKeyLabel.textContent = isDs ? 'یوزر توکن دیپ‌سیک (از localStorage سایت)' : 'کلید API';
-  els.cfKey.placeholder = isDs ? 'مقدار userToken — یا کل JSON آیتم userToken' : 'کلید همین اتصال';
+  const t = CONN_TEMPLATES[matchingTemplate(c)] || {};
+  const local = !isDs && isLocalBase(c.base);
+  els.cfKeyLabel.textContent = isDs ? 'توکن حساب وب DeepSeek' : local ? 'کلید API (اختیاری)' : 'کلید API';
+  els.cfKey.placeholder = isDs ? 'مقدار userToken' : local ? 'اگر سرورت کلید نمی‌خواهد خالی بگذار' : 'کلید همین اتصال';
   els.cfTokenGuide.classList.toggle('hidden', !isDs);
-  const hint = els.cfHint;
-  if (isDs) {
-    hint.classList.remove('hidden');
-    hint.textContent = '⚠ غیررسمی: با یوزر توکن حساب وب دیپ‌سیک کار می‌کند (نیازی به کلید API نیست) — با احتیاط و مسئولیت خودت.';
-  } else if (c.base.includes('20128') || /omniroute/i.test(c.name)) {
-    hint.classList.remove('hidden');
-    hint.textContent = 'OmniRoute را اجرا کن (npm i -g omniroute) و کلید را از Dashboard → Endpoint → Registered Keys بساز.';
-  } else {
-    hint.classList.add('hidden');
-    hint.textContent = '';
-  }
+  // حساب وب فهرست مدل ندارد؛ مدل را خود سایت انتخاب می‌کند
+  els.cfFetchModels.classList.toggle('hidden', isDs);
+  let hint = '';
+  if (isDs) hint = 'این راه رسمی نیست و ممکن است DeepSeek حساب را محدود کند؛ با مسئولیت خودت.';
+  else if (c.base.includes('20128') || /omniroute/i.test(c.name)) hint = 'OmniRoute را اجرا کن (npm i -g omniroute) و کلید را از Dashboard → Endpoint → Registered Keys بساز.';
+  else if (t.keyFrom && !local) hint = 'کلید را از ' + t.keyFrom + ' بگیر.';
+  els.cfHint.textContent = hint;
+  els.cfHint.classList.toggle('hidden', !hint);
+}
+
+/* ------- models of a connection ------- */
+
+function connModelsChanged() {
+  saveConns();
+  renderModelTags();
+  renderSrvList();
+  renderConnList();
+  paintConnHead();
+  updateConnTab();
+  updateModelPick();
+}
+function defaultModelOf(c) {
+  return c.models.includes(c.lastModel) ? c.lastModel : (c.models[0] || '');
+}
+function setDefaultModel(c, model) {
+  c.lastModel = model;
+  if (c.id === st.activeConnId) { st.settings.model = model; saveSettings(); }
+  connModelsChanged();
+}
+function removeConnModel(c, model) {
+  c.models = c.models.filter((x) => x !== model);
+  delete c.capabilities[model];
+  c.favorites = (c.favorites || []).filter((x) => x !== model);
+  if (c.lastModel === model) c.lastModel = '';
+  if (c.id === st.activeConnId && st.settings.model === model) { st.settings.model = c.models[0] || ''; saveSettings(); }
 }
 
 function renderModelTags() {
@@ -831,42 +1056,50 @@ function renderModelTags() {
   els.cfTags.innerHTML = '';
   if (!c) return;
   if (!c.models.length) {
-    els.cfTags.innerHTML = '<div class="mem-empty">هنوز مدلی برای این اتصال نگذاشته‌ای</div>';
+    els.cfTags.appendChild(v24El('p', 'cx-empty', c.kind === 'deepseek_web'
+      ? 'لازم نیست مدلی اضافه کنی؛ خود سایت DeepSeek مدل را انتخاب می‌کند.'
+      : 'هنوز مدلی نداری. فهرست را از سرور بگیر یا نام مدل را بنویس.'));
     return;
   }
+  const current = defaultModelOf(c);
   for (const m of c.models) {
-    const t = document.createElement('span');
-    t.className = 'model-tag';
-    t.dir = 'ltr';
-    t.innerHTML = '<b></b><span class="mt-caps"></span><button class="mt-x" title="حذف">✕</button>';
-    t.querySelector('b').textContent = m;
-    const capBox = t.querySelector('.mt-caps');
-    const currentCaps = modelCapabilities(c, m);
+    const row = v24El('div', 'model-tag' + (m === current ? ' current' : ''));
+    const pick = v24El('button', 'mt-pick');
+    pick.type = 'button';
+    pick.title = m === current ? 'مدل پیش‌فرض این اتصال' : 'پیش‌فرض این اتصال شود';
+    pick.setAttribute('aria-pressed', String(m === current));
+    pick.appendChild(v24El('i', 'mt-radio'));
+    const name = v24El('bdi', 'mt-name', m);
+    name.dir = 'ltr';
+    pick.appendChild(name);
+    if (m === current) pick.appendChild(v24El('span', 'mt-default', 'پیش‌فرض'));
+    pick.onclick = () => setDefaultModel(c, m);
+    row.appendChild(pick);
+
+    const capBox = v24El('span', 'mt-caps');
+    const caps = modelCapabilities(c, m);
     for (const [key, label] of [['vision', 'تصویر'], ['tools', 'ابزار'], ['reasoning', 'استدلال']]) {
-      const cap = document.createElement('button');
-      cap.type = 'button'; cap.className = 'model-cap-toggle' + (currentCaps[key] ? ' on ' + key : '');
-      cap.textContent = label; cap.title = `قابلیت «${label}» را برای این مدل روشن/خاموش کن`;
-      cap.setAttribute?.('aria-pressed', currentCaps[key] ? 'true' : 'false');
-      cap.onclick = (event) => {
-        event.stopPropagation?.();
+      const cap = v24El('button', 'model-cap-toggle' + (caps[key] ? ' on' : ''), label);
+      cap.type = 'button';
+      cap.title = caps[key] ? `این مدل «${label}» دارد؛ برای خاموش‌کردن بزن` : `این مدل «${label}» ندارد؛ برای روشن‌کردن بزن`;
+      cap.setAttribute('aria-pressed', String(!!caps[key]));
+      cap.onclick = () => {
         if (!c.capabilities || typeof c.capabilities !== 'object') c.capabilities = {};
         c.capabilities[m] = { ...(c.capabilities[m] || {}), [key]: !modelCapabilities(c, m)[key] };
         saveConns(); renderModelTags(); updateModelPick();
       };
       capBox.appendChild(cap);
     }
-    t.querySelector('.mt-x').onclick = () => {
-      c.models = c.models.filter((x) => x !== m);
-      delete c.capabilities[m];
-      c.favorites = (c.favorites || []).filter((x) => x !== m);
-      if (st.settings.model === m) { st.settings.model = c.models[0] || ''; saveSettings(); }
-      saveConns();
-      renderModelTags();
-      renderSrvList();
-      updateConnTab();
-      updateModelPick();
-    };
-    els.cfTags.appendChild(t);
+    row.appendChild(capBox);
+
+    const del = v24El('button', 'mt-x');
+    del.type = 'button';
+    del.title = 'حذف از این اتصال';
+    del.setAttribute('aria-label', 'حذف ' + m);
+    del.innerHTML = icon('close');
+    del.onclick = () => { removeConnModel(c, m); connModelsChanged(); };
+    row.appendChild(del);
+    els.cfTags.appendChild(row);
   }
 }
 
@@ -875,38 +1108,44 @@ function addConnModel(name) {
   const m = (name || '').trim();
   if (!c || !m) return;
   if (!c.models.includes(m)) c.models.push(m);
-  saveConns();
-  renderModelTags();
-  renderSrvList();
-  updateConnTab();
-  updateModelPick();
+  connModelsChanged();
 }
 
 async function fetchConnModels() {
   const c = editConn();
   if (!c || els.cfFetchModels.disabled) return;
+  const base = els.cfBase.value.trim() || (c.kind === 'anthropic' ? 'https://api.anthropic.com' : '');
+  if (!base) { paintConnNote('warn', 'اول آدرس پایه را وارد کن.'); els.cfBase.focus(); return; }
   const requestId = ++connSrvRequest;
   const connId = c.id;
-  const base = els.cfBase.value.trim();
-  const key = els.cfKey.value.trim();
+  const stale = () => requestId !== connSrvRequest || connEditId !== connId;
   els.cfFetchModels.disabled = true;
   els.cfFetchModels.textContent = 'در حال دریافت…';
   connSrv = [];
   renderSrvList();
   try {
-    const result = await window.__atria.list_models({ base, key });
-    if (requestId !== connSrvRequest || connEditId !== connId) return;
+    const result = await window.__atria.list_models({ base, key: els.cfKey.value.trim(), kind: c.kind });
+    if (stale()) return;
     connSrv = Array.isArray(result)
       ? [...new Set(result.map((x) => String(x || '').trim()).filter(Boolean))]
       : [];
     renderSrvList();
-    toast(connSrv.length + ' مدل از سرور آمد — روی هرکدام کلیک کن تا اضافه شود', 'ok');
+    if (connSrv.length) paintConnNote('ok', fmtN(connSrv.length) + ' مدل از سرور آمد. مدل‌هایی را که می‌خواهی از فهرست پایین انتخاب کن.');
+    else paintConnNote('warn', 'سرور جواب داد، ولی فهرست مدلش خالی است. نام مدل را پایین بنویس و «افزودن» را بزن.');
+    if (els.cfSrvWrap.scrollIntoView) els.cfSrvWrap.scrollIntoView({ block: 'nearest' });
   } catch (e) {
-    if (requestId === connSrvRequest && connEditId === connId) toast('دریافت فهرست مدل‌ها: ' + e, 'err');
+    if (stale()) return;
+    const raw = String(e && e.message || e);
+    // Some services (Perplexity, for one) have no model catalog at all.
+    if (/api error \((404|405)\)|model list/i.test(raw)) {
+      paintConnNote('warn', 'در این نشانی فهرست مدل نیست. آدرس پایه را بررسی کن؛ اگر درست است نام مدل را پایین بنویس و «افزودن» را بزن.', raw.slice(0, 220));
+      els.cfModelInput.focus();
+    } else paintConnFailure(raw, c);
+    revealConnNote();
   } finally {
-    if (requestId === connSrvRequest && connEditId === connId) {
+    if (!stale()) {
       els.cfFetchModels.disabled = false;
-      els.cfFetchModels.textContent = '🔎 دریافت از سرور';
+      els.cfFetchModels.textContent = 'دریافت از سرور';
     }
   }
 }
@@ -914,203 +1153,188 @@ async function fetchConnModels() {
 function resetConnServerModels() {
   connSrvRequest++;
   connSrv = [];
+  if (els.cfSrvSearch) els.cfSrvSearch.value = '';
   renderSrvList();
   els.cfFetchModels.disabled = false;
-  els.cfFetchModels.textContent = '🔎 دریافت از سرور';
+  els.cfFetchModels.textContent = 'دریافت از سرور';
 }
 
+const SRV_LIST_MAX = 400;
 function renderSrvList() {
   const q = (els.cfSrvSearch.value || '').trim().toLocaleLowerCase();
   els.cfSrvWrap.classList.toggle('hidden', !connSrv.length);
   els.cfSrvList.innerHTML = '';
   const c = editConn();
-  let shown = 0;
-  for (const id of connSrv) {
-    if (q && !id.toLocaleLowerCase().includes(q)) continue;
-    shown++;
-    if (shown > 400) break;
-    const it = document.createElement('button');
-    const picked = c && c.models.includes(id);
-    it.className = 'srv-item' + (picked ? ' picked' : '');
+  if (!connSrv.length || !c) return;
+  const found = connSrv.filter((id) => !q || id.toLocaleLowerCase().includes(q));
+  els.cfSrvCount.textContent = found.length > SRV_LIST_MAX
+    ? `${fmtN(SRV_LIST_MAX)} از ${fmtN(found.length)}؛ جست‌وجو کن`
+    : fmtN(found.length) + ' مدل';
+  for (const id of found.slice(0, SRV_LIST_MAX)) {
+    const picked = c.models.includes(id);
+    const it = v24El('button', 'srv-item' + (picked ? ' picked' : ''));
+    it.type = 'button';
     it.dir = 'ltr';
     it.title = id;
-    const tick = document.createElement('span');
-    tick.className = 'srv-tick';
-    tick.textContent = picked ? '✓' : '+';
-    const nm = document.createElement('bdi');
-    nm.className = 'srv-name';
-    nm.textContent = id;
+    it.setAttribute('aria-pressed', String(picked));
+    const tick = v24El('span', 'srv-tick');
+    if (picked) tick.innerHTML = icon('check');
     it.appendChild(tick);
-    it.appendChild(nm);
+    it.appendChild(v24El('bdi', 'srv-name', id));
     it.onclick = () => {
-      if (!c) return;
-      if (c.models.includes(id)) c.models = c.models.filter((x) => x !== id);
+      const at = els.cfSrvList.scrollTop;
+      if (picked) removeConnModel(c, id);
       else c.models.push(id);
-      saveConns();
-      renderModelTags();
-      renderSrvList();
-      updateConnTab();
-      updateModelPick();
+      connModelsChanged();
+      els.cfSrvList.scrollTop = at;
     };
     els.cfSrvList.appendChild(it);
   }
-  if (connSrv.length && q && shown === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'mem-empty srv-empty';
-    empty.textContent = 'مدلی با این عبارت پیدا نشد';
-    els.cfSrvList.appendChild(empty);
+  if (!found.length) els.cfSrvList.appendChild(v24El('p', 'cx-empty srv-empty', 'مدلی با این عبارت پیدا نشد.'));
+}
+
+// One button for the whole setup: without a model it asks the server for its
+// catalog; with one it sends a short real request to the default model.
+async function testConn() {
+  const c = editConn();
+  if (!c || els.cfTestConn.disabled) return;
+  if (c.kind === 'openai' && !c.base) { paintConnNote('warn', 'اول آدرس پایه را وارد کن.'); els.cfBase.focus(); return; }
+  if (!connHasAccess(c)) { paintConnNote('warn', c.kind === 'deepseek_web' ? 'اول توکن را وارد کن.' : 'اول کلید API را وارد کن.'); els.cfKey.focus(); return; }
+  const model = defaultModelOf(c);
+  if (c.kind !== 'deepseek_web' && !model) return fetchConnModels();
+  const base = c.base || (c.kind === 'anthropic' ? 'https://api.anthropic.com' : c.base);
+  const asked = [c.kind, c.base, c.key].join('\n');
+  els.cfTestConn.disabled = true;
+  els.cfTestConn.textContent = 'در حال آزمون…';
+  paintConnNote('idle', 'منتظر جواب سرور…');
+  let health;
+  try {
+    const result = await window.__atria.test_connection({ base, key: c.key || '', model, kind: c.kind });
+    health = { ok: true, latency_ms: Number(result.latency_ms || 0), at: Date.now(), model };
+  } catch (error) {
+    health = { ok: false, at: Date.now(), model, error: String(error && error.message || error).slice(0, 220) };
   }
+  // Details changed while waiting: the answer belongs to the old ones.
+  const current = [c.kind, c.base, c.key].join('\n') === asked;
+  if (current) { c.lastHealth = health; saveConns(); renderConnList(); updateConnTab(); }
+  if (editConn() !== c) return;
+  els.cfTestConn.disabled = false;
+  els.cfTestConn.textContent = 'آزمون اتصال';
+  if (!current) return paintConnNote();
+  paintConnHead();
+  if (health.ok) paintConnNote('ok', `${ltr(model || 'DeepSeek')} جواب داد · ${ltr(health.latency_ms + ' ms')}`);
+  else paintConnFailure(health.error, c);
+  revealConnNote();
+}
+
+// Where the engine keeps credentials on this platform (see secrets.rs).
+function secretPlace() {
+  return /Windows/i.test(navigator.userAgent || '')
+    ? ltr('Credential Manager') + ' ویندوز'
+    : 'فایلی که فقط حساب کاربری خودت می‌تواند بخواند';
 }
 
 function bindConns() {
-  // template select options
-  els.cfTemplate.innerHTML = '<option value="">— سفارشی —</option>' +
-    Object.entries(CONN_TEMPLATES)
+  document.querySelectorAll('.secret-place').forEach((x) => { x.textContent = secretPlace(); });
+  els.cfTemplate.innerHTML = '<option value="">سفارشی</option>' +
+    Object.entries(CONN_TEMPLATES).filter(([, t]) => t.base)
       .map(([id, t]) => `<option value="${id}">${t.label}</option>`).join('');
-  els.connAdd.onclick = () => {
-    const unfinished = st.conns.find((c) =>
-      isGeneratedConnName(c.name) && !c.base.trim() && !c.key.trim() && !c.models.length);
-    if (unfinished) {
-      connEditId = unfinished.id;
-      renderConnsModal();
-      els.cfName.focus();
-      return;
-    }
-    let suffix = 1;
-    let name = 'اتصال جدید';
-    while (st.conns.some((c) => c.name === name)) name = 'اتصال جدید ' + (++suffix);
-    const c = normConn({ name, kind: 'openai', base: '', key: '', models: [] });
-    st.conns.unshift(c);
-    saveConns();
-    setActiveConn(c.id);
-    connEditId = c.id;
-    connSrvRequest++;
-    connSrv = [];
-    renderConnsModal();
-    els.cfName.focus();
+  renderProviderGallery();
+  els.connAdd.onclick = () => selectConn(null);
+  const nextOnEnter = (from, to) => {
+    from.onkeydown = (e) => {
+      if (e.isComposing || e.keyCode === 229 || e.key !== 'Enter') return;
+      e.preventDefault();
+      to();
+    };
   };
+  nextOnEnter(els.cfName, () => els.cfBase.focus());
+  nextOnEnter(els.cfBase, () => els.cfKey.focus());
+  nextOnEnter(els.cfKey, () => { commitConnForm(true); testConn(); });
   els.cfName.oninput = () => commitConnForm();
-  els.cfName.onkeydown = (e) => { if (!(e.isComposing || e.keyCode === 229) && e.key === 'Enter') { e.preventDefault(); els.cfBase.focus(); } };
-  els.cfBase.onkeydown = (e) => { if (!(e.isComposing || e.keyCode === 229) && e.key === 'Enter') { e.preventDefault(); els.cfKey.focus(); } };
-  els.cfKey.onkeydown = (e) => { if (!(e.isComposing || e.keyCode === 229) && e.key === 'Enter') { e.preventDefault(); els.cfKey.blur(); } };
   els.cfName.onblur = els.cfBase.onblur = els.cfKey.onblur = () => commitConnForm(true);
-  els.cfKind.onchange = () => { commitConnForm(); updateConnFormHints(); };
+  els.cfKind.onchange = () => { resetConnServerModels(); commitConnForm(true); updateConnFormHints(); renderModelTags(); };
   els.cfTemplate.onchange = () => {
     const t = CONN_TEMPLATES[els.cfTemplate.value];
     const c = editConn();
     if (!c || !t) return;
+    // نامی که خود برنامه گذاشته بود با سرویس تازه عوض شود؛ نام دلخواه کاربر نه
+    const previous = CONN_TEMPLATES[matchingTemplate(c)];
+    if (isGeneratedConnName(c.name) || (previous && c.name === previous.label)) c.name = t.label;
     c.kind = t.kind;
     c.base = t.base;
-    if (isGeneratedConnName(c.name)) c.name = t.label;
-    connSrvRequest++;
+    c.lastHealth = null;
     saveConns();
-    loadConnForm();
-    renderConnList();
+    resetConnServerModels();
+    renderConnsModal();
     updateConnTab();
+    updateModelPick();
   };
-  els.cfBase.oninput = () => { resetConnServerModels(); commitConnForm(); };
+  els.cfBase.oninput = () => { resetConnServerModels(); commitConnForm(); updateConnFormHints(); };
   els.cfKey.oninput = () => { resetConnServerModels(); commitConnForm(); };
   els.cfKeyEye.onclick = () => {
     const show = els.cfKey.type === 'password';
     els.cfKey.type = show ? 'text' : 'password';
-    els.cfKeyEye.textContent = show ? '🙈' : '👁';
+    els.cfKeyEye.innerHTML = icon(show ? 'eye-off' : 'eye');
+    els.cfKeyEye.title = show ? 'پنهان‌کردن کلید' : 'نمایش کلید';
+    els.cfKeyEye.setAttribute('aria-label', els.cfKeyEye.title);
   };
   els.cfTokenGuide.onclick = () => openModal(els.tokenGuide);
-  els.cfModelAdd.onclick = () => { addConnModel(els.cfModelInput.value); els.cfModelInput.value = ''; };
-  els.cfModelInput.onkeydown = (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      addConnModel(els.cfModelInput.value);
-      els.cfModelInput.value = '';
-    }
-  };
+  const addTyped = () => { addConnModel(els.cfModelInput.value); els.cfModelInput.value = ''; };
+  els.cfModelAdd.onclick = addTyped;
+  nextOnEnter(els.cfModelInput, addTyped);
   els.cfFetchModels.onclick = fetchConnModels;
-  if (els.cfTestConn) els.cfTestConn.onclick = async () => {
-    const c = editConn();
-    if (!c) return;
-    const model = c.lastModel || (c.models && c.models[0]) || st.settings.model || '';
-    const base = els.cfBase.value.trim() || (c.kind === 'anthropic' ? 'https://api.anthropic.com' : c.base);
-    const key = els.cfKey.value.trim() || c.key || '';
-    if (c.kind !== 'deepseek_web' && !model) { toast('برای آزمون، ابتدا یک مدل اضافه کن', 'warn'); return; }
-    if (!key) { toast('کلید API/توکن وارد نشده است', 'warn'); return; }
-    els.cfTestConn.disabled = true;
-    if (els.cfTestStatus) els.cfTestStatus.textContent = 'در حال آزمون…';
-    try {
-      const result = await window.__atria.test_connection({ base, key, model, kind: c.kind });
-      c.lastHealth = { ok: true, latency_ms: Number(result.latency_ms || 0), at: Date.now(), model };
-      if (els.cfTestStatus) els.cfTestStatus.textContent = `✓ سالم · ${result.latency_ms} ms · ${result.output_tokens || 0} توکن`;
-      saveConns(); updateConnTab();
-    } catch (error) {
-      c.lastHealth = { ok: false, at: Date.now(), model, error: String(error && error.message || error).slice(0, 180) };
-      if (els.cfTestStatus) els.cfTestStatus.textContent = '✕ ' + c.lastHealth.error;
-      saveConns(); updateConnTab();
-    } finally { els.cfTestConn.disabled = false; }
-  };
+  els.cfTestConn.onclick = testConn;
+  els.cfTestProxy.onclick = () => { stabGo('sys'); if (els.netProxy) els.netProxy.focus(); };
   els.cfSrvSearch.oninput = renderSrvList;
+  els.cfSrvClose.onclick = () => resetConnServerModels();
   els.cfSetActive.onclick = () => {
     const c = editConn();
     if (!c) return;
     setActiveConn(c.id);
-    renderConnsModal();
-    toast('اتصال فعال: ' + c.name, 'ok');
+    renderConnList();
+    paintConnHead();
+    toast('چت از این به بعد از «' + c.name + '» استفاده می‌کند', 'ok');
   };
   els.cfDelete.onclick = () => {
     const c = editConn();
     if (!c) return;
-    if (!confirm('اتصال «' + c.name + '» حذف شود؟')) return;
+    if (!confirm('اتصال «' + c.name + '» و کلیدش از این رایانه حذف شود؟')) return;
     const wasActive = st.activeConnId === c.id;
     st.conns = st.conns.filter((x) => x.id !== c.id);
     deleteConnSecret(c.id);
     saveConns();
     if (wasActive) setActiveConn(st.conns[0] ? st.conns[0].id : '');
-    connEditId = st.conns[0] ? st.conns[0].id : null;
-    connSrvRequest++;
-    connSrv = [];
-    renderConnsModal();
+    selectConn(st.conns[0] ? st.conns[0].id : null);
     updateConnTab();
     updateModelPick();
   };
-  // v0.6.8: دکمهٔ مدیریت قدیمی حذف شده بود ولی سیم‌کشی‌اش جامانده بود (شیء نال = قاتل boot)
 }
 
+// Everything outside the form that depends on the active connection.
 function updateConnTab() {
   const c = activeConn();
+  const problem = connProblem(c);
   if (els.connSummary) {
     els.connSummary.innerHTML = '';
-    if (!c) {
-      const empty = document.createElement('div');
-      empty.className = 'conn-empty-summary';
-      empty.textContent = 'هنوز اتصالی ساخته نشده است. از فهرست پایین «اتصال جدید» را بزن.';
-      els.connSummary.appendChild(empty);
-    } else {
-      const summary = document.createElement('div');
-      summary.className = 'conn-active-summary';
-      const hasCredentials = !!String(c.key || '').trim() || c.kind === 'deepseek_web';
-      const status = document.createElement('span');
-      status.className = 'conn-status-dot' + (hasCredentials ? '' : ' needs-key');
-      status.setAttribute?.('aria-hidden', 'true');
-      const name = document.createElement('bdi');
-      name.className = 'conn-summary-name';
-      name.dir = 'auto';
-      name.textContent = c.name || 'اتصال بی‌نام';
-      const model = document.createElement('bdi');
-      model.className = 'conn-summary-model';
+    if (c) {
+      const state = connState(c);
+      const summary = v24El('div', 'conn-active-summary');
+      summary.dataset.tone = state.tone;
+      summary.appendChild(v24El('span', 'conn-status-dot' + (problem ? ' needs-key' : '')));
+      const model = v24El('bdi', 'conn-summary-model', effModel() || kindLabel(c.kind));
       model.dir = 'ltr';
-      model.textContent = effModel() || 'مدلی انتخاب نشده';
-      const kind = document.createElement('span');
-      kind.className = 'conn-summary-kind';
-      kind.textContent = kindLabel(c.kind);
-      const state = document.createElement('span');
-      state.className = 'conn-summary-state' + (hasCredentials ? '' : ' missing');
-      state.textContent = hasCredentials ? (c.lastHealth ? (c.lastHealth.ok ? `سالم · ${c.lastHealth.latency_ms} ms` : 'آخرین آزمون ناموفق') : 'آمادهٔ استفاده') : 'کلید API وارد نشده';
-      summary.appendChild(status);
-      summary.appendChild(name);
       summary.appendChild(model);
-      summary.appendChild(kind);
-      summary.appendChild(state);
+      const name = v24El('bdi', 'conn-summary-name', c.name || 'اتصال بی‌نام');
+      name.dir = 'auto';
+      summary.appendChild(name);
+      summary.appendChild(v24El('span', 'conn-summary-state' + (problem ? ' missing' : ''), state.text));
       els.connSummary.appendChild(summary);
     }
+  }
+  if (els.navConnFlag) {
+    els.navConnFlag.classList.toggle('hidden', !problem);
+    els.navConnFlag.title = problem;
   }
   if (els.dsSearchRow) {
     els.dsSearchRow.classList.toggle('hidden', !(c && c.kind === 'deepseek_web'));
@@ -1155,22 +1379,25 @@ function cacheEls() {
     cmdk: $('#cmdk'), cmdkInput: $('#cmdkInput'), cmdkList: $('#cmdkList'), cmdkX: $('#cmdkX'),
     toasts: $('#toasts'),
     tempVal: $('#tempVal'), tempOut: $('#tempOut'),
-    thinkVal: $('#thinkVal'), memVal: $('#memVal'), streamVal: $('#streamVal'),
+    thinkVal: $('#thinkVal'), streamVal: $('#streamVal'),
     sysVal: $('#sysVal'), maxTokVal: $('#maxTokVal'),
     wsVal: $('#wsVal'), dlRootVal: $('#dlRootVal'), dlRootInfo: $('#dlRootInfo'),
-    webToolsVal: $('#webToolsVal'), githubToolsVal: $('#githubToolsVal'), autoModeVal: $('#autoModeVal'),
+    webToolsVal: $('#webToolsVal'), githubToolsVal: $('#githubToolsVal'), accessAsk: $('#accessAsk'), accessAuto: $('#accessAuto'), agentToolsState: $('#agentToolsState'),
     fullAccessVal: $('#fullAccessVal'), fullAccessProfileVal: $('#fullAccessProfileVal'), computerToolsVal: $('#computerToolsVal'),
     terminalToolsVal: $('#terminalToolsVal'),
     githubTokenInput: $('#githubTokenInput'), githubConnect: $('#githubConnect'), githubDisconnect: $('#githubDisconnect'), githubStatus: $('#githubStatus'),
     dsSearchRow: $('#dsSearchRow'), dsSearchVal: $('#dsSearchVal'),
     tokenGuide: $('#tokenGuide'), tokenGuideX: $('#tokenGuideX'), tokenGuideClose: $('#tokenGuideClose'),
-    connSummary: $('#connSummary'),
+    connSummary: $('#connSummary'), connGallery: $('#connGallery'),
+    navConnFlag: $('#navConnFlag'), navAccessFlag: $('#navAccessFlag'), navSysFlag: $('#navSysFlag'), sysReset: $('#sysReset'),
     connList: $('#connList'), connAdd: $('#connAdd'), connForm: $('#connForm'),
     cfName: $('#cfName'), cfKind: $('#cfKind'), cfTemplate: $('#cfTemplate'),
     cfBase: $('#cfBase'), cfKey: $('#cfKey'), cfKeyEye: $('#cfKeyEye'),
     cfKeyLabel: $('#cfKeyLabel'), cfTokenGuide: $('#cfTokenGuide'), cfHint: $('#cfHint'),
     cfTags: $('#cfTags'), cfModelInput: $('#cfModelInput'), cfModelAdd: $('#cfModelAdd'),
     cfFetchModels: $('#cfFetchModels'), cfTestConn: $('#cfTestConn'), cfTestStatus: $('#cfTestStatus'), cfSrvWrap: $('#cfSrvWrap'),
+    cfTestBox: $('#cfTestBox'), cfTestDetail: $('#cfTestDetail'), cfTestProxy: $('#cfTestProxy'),
+    cfMark: $('#cfMark'), cfState: $('#cfState'), cfEndpoint: $('#cfEndpoint'), cfSrvCount: $('#cfSrvCount'), cfSrvClose: $('#cfSrvClose'),
     cfSrvSearch: $('#cfSrvSearch'), cfSrvList: $('#cfSrvList'),
     cfDelete: $('#cfDelete'), cfSetActive: $('#cfSetActive'),
     storageBox: $('#storageBox'), btnRevealAtria: $('#btnRevealAtria'),
@@ -1257,7 +1484,7 @@ function paintGithubStatus(identity, error) {
     return;
   }
   if (identity && identity.login) {
-    els.githubStatus.textContent = 'متصل با حساب @' + identity.login + ' — کلید در مخزن امن سیستم است.';
+    els.githubStatus.textContent = 'متصل با حساب ' + ltr('@' + identity.login) + '.';
     if (els.githubDisconnect) els.githubDisconnect.disabled = false;
   } else {
     els.githubStatus.textContent = 'متصل نیست؛ خواندن مخزن‌های عمومی بدون توکن همچنان ممکن است.';
@@ -1313,7 +1540,6 @@ function bindSettings() {
   els.tempVal.value = st.settings.temp;
   els.tempOut.textContent = Number(st.settings.temp).toFixed(1);
   els.thinkVal.checked = !!st.settings.thinking;
-  els.memVal.checked = !!st.settings.mem;
   els.streamVal.checked = !!st.settings.stream;
   els.tempVal.oninput = () => {
     st.settings.temp = Number(els.tempVal.value);
@@ -1321,7 +1547,6 @@ function bindSettings() {
     saveSettingsSoon();
   };
   els.thinkVal.onchange = () => { st.settings.thinking = els.thinkVal.checked; saveSettings(); syncChips(); };
-  els.memVal.onchange = () => { st.settings.mem = els.memVal.checked; saveSettings(); };
   els.streamVal.onchange = () => { st.settings.stream = els.streamVal.checked; saveSettings(); };
 
   els.sysVal.value = st.settings.system || '';
@@ -1358,6 +1583,13 @@ function refreshDlRootInfo() {
   // فیلدهای متنی: ذخیره با تأخیر (تایپ بدون لگ) + نهایی‌سازی در blur
   els.sysVal.oninput = () => { st.settings.system = els.sysVal.value; saveSettingsSoon(); };
   els.sysVal.onblur = saveSettings;
+  if (els.sysReset) els.sysReset.onclick = () => {
+    if (st.settings.system === PERSONA) return toast('همین حالا متن پیش‌فرض است', 'ok');
+    if (st.settings.system.trim() && !confirm('متن فعلی پاک و متن پیش‌فرض آتریا جایگزین شود؟')) return;
+    st.settings.system = PERSONA;
+    els.sysVal.value = PERSONA;
+    saveSettings();
+  };
   els.maxTokVal.onchange = () => {
     let v = Math.round(Number(els.maxTokVal.value));
     if (!Number.isFinite(v)) v = 8192;
@@ -1373,14 +1605,6 @@ function refreshDlRootInfo() {
   if (els.githubToolsVal) {
     els.githubToolsVal.checked = st.settings.github_tools !== false;
     els.githubToolsVal.onchange = () => { st.settings.github_tools = els.githubToolsVal.checked; saveSettings(); };
-  }
-  if (els.autoModeVal) {
-    els.autoModeVal.value = st.settings.autonomous_mode ? 'autonomous' : 'ask';
-    els.autoModeVal.onchange = () => {
-      st.settings.autonomous_mode = els.autoModeVal.value === 'autonomous';
-      saveSettings();
-      toast(st.settings.autonomous_mode ? 'حالت خودکار محدود فعال شد؛ برای بی‌تأییدشدن GitHub، دسترسی خودکار گسترده را جداگانه روشن کن.' : 'حالت پرسش پیش از اقدام فعال شد.', 'ok');
-    };
   }
   if (els.fullAccessProfileVal) {
     els.fullAccessProfileVal.value = st.settings.full_access_system ? 'system' : (st.settings.full_access_profile ? 'profile' : 'workspace');
@@ -1399,10 +1623,10 @@ function refreshDlRootInfo() {
     els.terminalToolsVal.checked = st.settings.terminal_tools !== false;
     els.terminalToolsVal.onchange = () => { st.settings.terminal_tools = els.terminalToolsVal.checked; saveSettings(); };
   }
-  if (els.fullAccessVal) {
-    els.fullAccessVal.checked = st.settings.full_access_mode === true;
-    els.fullAccessVal.onchange = () => setFullAccessMode(els.fullAccessVal.checked);
-  }
+  if (els.accessAsk) els.accessAsk.onchange = () => setAccessLevel(false);
+  if (els.accessAuto) els.accessAuto.onchange = () => setAccessLevel(true);
+  if (els.fullAccessVal) els.fullAccessVal.onchange = () => setFullAccessMode(els.fullAccessVal.checked);
+  syncAccess();
   if (els.codexChatBtn) els.codexChatBtn.onclick = () => setCodex(false);
   if (els.codexCodeBtn) els.codexCodeBtn.onclick = () => setCodex(true);
   if (els.fullAccessIndicator) {
@@ -1440,6 +1664,30 @@ function mcpServers() {
   if (!Array.isArray(st.settings.mcp_servers)) st.settings.mcp_servers = [];
   return st.settings.mcp_servers;
 }
+// MCP servers often need tokens in their environment. Like API keys, those
+// values live in the OS credential store; browser storage keeps names only.
+function mcpForStorage(servers) {
+  return servers.map((sv) => ({ ...sv, env: (sv.env || []).map((e) => String(e).split('=')[0] + '=') }));
+}
+async function storeMcpEnv(sv) {
+  if (!sv || !(sv.env || []).length) return;
+  if (!sv._envId) sv._envId = 'mcp-env-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+  try {
+    await window.__atria.secret_set({ id: sv._envId, value: JSON.stringify(sv.env) });
+    saveSettings();
+  } catch (e) {
+    toast('مقدارهای محیطی «' + sv.name + '» در مخزن امن ذخیره نشد؛ فقط تا بستن برنامه می‌ماند.', 'err');
+  }
+}
+async function hydrateMcpEnv() {
+  for (const sv of mcpServers()) {
+    if (sv._envId) {
+      try { sv.env = JSON.parse(await window.__atria.secret_get({ id: sv._envId }) || '[]'); }
+      catch { sv.env = []; }
+    } else await storeMcpEnv(sv); // values saved in plain text by older versions
+  }
+  saveSettings();
+}
 function mcpRender() {
   if (!els.mcpList) return;
   els.mcpList.innerHTML = '';
@@ -1458,15 +1706,15 @@ function mcpRender() {
     head.className = 'mcp-head';
     const nm = document.createElement('span');
     nm.className = 'mcp-name';
-    nm.textContent = '🔌 ' + sv.name;
+    nm.textContent = sv.name;
     head.appendChild(nm);
     const test = document.createElement('button');
-    test.className = 'btn sm';
-    test.textContent = '🔍 تست';
+    test.className = 'btn tiny';
+    test.textContent = 'آزمون';
     test.onclick = () => mcpTestServer(i);
     const del = document.createElement('button');
-    del.className = 'btn sm';
-    del.textContent = '🗑 حذف';
+    del.className = 'btn tiny danger';
+    del.textContent = 'حذف';
     del.onclick = () => mcpRemoveServer(i);
     head.appendChild(test);
     head.appendChild(del);
@@ -1484,7 +1732,7 @@ function mcpRender() {
     }
     if (sv._status) {
       const stEl = document.createElement('div');
-      stEl.className = 'mcp-status' + (sv._ok ? ' ok' : sv._status === 'در حال تست اتصال…' ? '' : ' err');
+      stEl.className = 'mcp-status' + (sv._ok ? ' ok' : sv._status === 'در حال آزمون…' ? '' : ' err');
       stEl.textContent = sv._status;
       card.appendChild(stEl);
     }
@@ -1503,8 +1751,10 @@ function mcpAddServer() {
   if (!command) return toast('دستور سرور MCP را بنویس', 'warn');
   const servers = mcpServers();
   if (servers.some((s) => String(s.name).toLowerCase() === name.toLowerCase())) return toast('سرور MCP با همین اسم هست', 'warn');
-  servers.push({ name, command, args, env, _ok: undefined, _status: 'در حال تست اتصال…', _tools: [] });
+  servers.push({ name, command, args, env, _ok: undefined, _status: 'در حال آزمون…', _tools: [] });
   saveSettings();
+  storeMcpEnv(servers[servers.length - 1]);
+  for (const input of [els.mcpName, els.mcpCmd, els.mcpArgs, els.mcpEnv]) if (input) input.value = '';
   mcpRender();
   mcpTestServer(servers.length - 1, true);
 }
@@ -1518,7 +1768,7 @@ async function mcpTestServer(i, silent) {
     mcpRender();
     return;
   }
-  sv._status = 'در حال تست اتصال…';
+  sv._status = 'در حال آزمون…';
   mcpRender();
   try {
     const res = await window.__atria.mcp_test_server({ name: sv.name, command: sv.command, args: sv.args || [], env: sv.env || [] });
@@ -1538,15 +1788,40 @@ async function mcpTestServer(i, silent) {
 function mcpRemoveServer(i) {
   const servers = mcpServers();
   const sv = servers.splice(i, 1)[0];
+  if (sv && sv._envId && window.__atria && window.__atria.secret_delete) {
+    window.__atria.secret_delete({ id: sv._envId }).catch(() => {});
+  }
   saveSettings();
   mcpRender();
   if (sv) toast('سرور MCP «' + sv.name + '» حذف شد', 'ok');
 }
 
+// The three access levels are stored as two flags: Full Access, and what stays
+// in force without it (ask first / open public links unasked).
+function syncAccess() {
+  const full = st.settings.full_access_mode === true;
+  const auto = st.settings.autonomous_mode === true;
+  if (els.fullAccessVal) els.fullAccessVal.checked = full;
+  if (els.accessAuto) els.accessAuto.checked = !full && auto;
+  if (els.accessAsk) els.accessAsk.checked = !full && !auto;
+  if (els.agentToolsState) els.agentToolsState.textContent = full ? 'روشن' : 'خاموش';
+  if (els.navAccessFlag) {
+    els.navAccessFlag.classList.toggle('hidden', !full);
+    els.navAccessFlag.title = 'Full Access روشن است';
+  }
+}
+function setAccessLevel(autonomous) {
+  st.settings.autonomous_mode = autonomous;
+  saveSettings();
+  if (st.settings.full_access_mode === true) { setFullAccessMode(false); return; }
+  syncAccess();
+  toast(autonomous ? 'پیوندهای عمومی بدون پرسش باز می‌شوند' : 'پیش از هر اقدام از تو می‌پرسد', 'ok');
+}
+
 function setFullAccessMode(enabled) {
   const next = enabled === true;
   if (next === (st.settings.full_access_mode === true)) {
-    if (els.fullAccessVal) els.fullAccessVal.checked = next;
+    syncAccess();
     syncChips();
     return false;
   }
@@ -1557,14 +1832,14 @@ function setFullAccessMode(enabled) {
       : scopeVal === 'profile' ? 'پروفایل کاربر ویندوز (به‌جز مسیرهای محافظت‌شده)' : 'فقط ورک‌اسپیس';
     const accepted = !window.confirm || window.confirm(`دسترسی خودکار گسترده پرخطر است: حالت ایجنت، عملیات پشتیبانی‌شدهٔ GitHub، بازکردن پیوندهای عمومی، نوشتن فایل در ${scopeLabel}، ابزارهای سرورهای MCP و اجرای دستورات ترمینال بدون تأیید تک‌به‌تک اجرا می‌شوند. ترمینال با محدودیت ۱۲۰ ثانیه و بدون ارتقاء به مدیر اجرا می‌شود و متن هر دستور و نتیجه‌اش در گفتگو ثبت می‌شود؛ با این حال محتوای نامطمئنِ وب یا فایل می‌تواند به مدل دستور مخرب را پیشنهاد کند (ریسک prompt-injection). توکن GitHub فقط در محدودهٔ مجوزهای خودش عمل می‌کند؛ دسترسی مدیر، حذف مستقیم، merge، secrets و تنظیمات فعال نمی‌شوند. ادامه می‌دهی؟`);
     if (!accepted) {
-      if (els.fullAccessVal) els.fullAccessVal.checked = false;
+      syncAccess();
       syncChips();
       return false;
     }
   }
   st.settings.full_access_mode = next;
-  if (els.fullAccessVal) els.fullAccessVal.checked = next;
   saveSettings();
+  syncAccess();
   syncChips();
   let stopRequested = false;
   if (!next && st.sending && window.__atria && window.__atria.chat_stop) {
@@ -1572,7 +1847,7 @@ function setFullAccessMode(enabled) {
     window.__atria.chat_stop().catch(() => {});
   }
   const limitedModeNote = st.settings.autonomous_mode
-    ? 'حالت خودکار محدودِ انتخاب‌شده برای وب عمومی و ورک‌اسپیس می‌ماند؛ GitHub دوباره تأیید می‌خواهد.'
+    ? 'حالت خودکار محدود می‌ماند: پیوندهای عمومی بدون پرسش باز می‌شوند؛ ترمینال و GitHub تأیید می‌خواهند.'
     : 'حالت پرسش پیش از اقدام بازگشت.';
   toast(next
     ? 'Full Access روشن شد و از درخواست بعدی اعمال می‌شود؛ هر زمان خواستی خاموشش کن.'
@@ -2388,7 +2663,7 @@ function send() {
     openConns(null);
     return toast('ابتدا یک اتصال با کلید بساز', 'warn');
   }
-  if (!conn.key) {
+  if (!connHasAccess(conn)) {
     openConns(conn.id);
     return toast('کلید/توکن اتصال «' + conn.name + '» را وارد کن', 'warn');
   }
@@ -3105,6 +3380,7 @@ async function checkForUpdate(silent = false) {
       els.updateStatus.textContent = `نسخهٔ ${result.latest_version} آماده است · فایل: ${fmtN(result.download_size)} بایت · امضای معتبر`;
       if (els.btnInstallUpdate) els.btnInstallUpdate.classList.remove('hidden');
       if (els.btnSettings) els.btnSettings.classList.add('update-available');
+      if (els.navSysFlag) { els.navSysFlag.classList.remove('hidden'); els.navSysFlag.title = 'نسخهٔ تازه آماده است'; }
       // Every launch re-checks; the user decides (explicit click) whether to
       // download, replace and restart now. "نه، بعداً" only closes for this run.
       showUpdatePrompt(result);
@@ -3117,7 +3393,7 @@ async function checkForUpdate(silent = false) {
     els.updateStatus.textContent = 'بررسی به‌روزرسانی ناموفق بود: ' + String(error && error.message || error);
     if (!silent) toast('نتوانستم نسخهٔ تازه را بررسی کنم', 'warn');
   } finally {
-    if (els.btnCheckUpdate) { els.btnCheckUpdate.disabled = false; els.btnCheckUpdate.textContent = '↻ بررسی نسخه'; }
+    if (els.btnCheckUpdate) { els.btnCheckUpdate.disabled = false; els.btnCheckUpdate.textContent = 'بررسی نسخه'; }
   }
 }
 async function installUpdate() {
@@ -3166,7 +3442,7 @@ function modelCapabilities(conn, model) {
   const name = String(model || '').toLowerCase();
   const saved = conn && conn.capabilities && conn.capabilities[model];
   const defaults = {
-    vision: /(vision|\bvl\b|gpt-4o|gpt-4\.1|gemini|claude-3|claude-sonnet-4|pixtral|llava|qwen.*vl)/i.test(name),
+    vision: /(vision|\bvl\b|gpt-4o|gpt-4\.1|gpt-5|gemini|claude-(3|opus|sonnet|haiku)|pixtral|llava|qwen.*vl)/i.test(name),
     tools: !!conn && conn.kind !== 'deepseek_web',
     reasoning: /(reason|thinking|(^|[-_/])o[1-9]([-.]|$)|r1|qwq|deepseek.*reason)/i.test(name),
   };
@@ -3388,7 +3664,7 @@ function renderModelMenu() {
     if (!models.length) {
       noModels = document.createElement('div');
       noModels.className = 'mp-no-models';
-      noModels.textContent = conn.key || conn.kind === 'deepseek_web'
+      noModels.textContent = connHasAccess(conn)
         ? 'برای این اتصال هنوز مدلی اضافه نشده است.'
         : 'مدل و کلید این اتصال را در تنظیمات تکمیل کن.';
       group.appendChild(noModels);
@@ -3544,7 +3820,7 @@ function syncChips() {
     els.fullAccessIndicator.textContent = active ? '⚠ Full Access: روشن' : 'Full Access: خاموش';
     els.fullAccessIndicator.title = active
       ? 'Full Access فعال است: حالت ایجنت، ابزارهای فایل و سرورهای MCP در اختیار مدل‌اند؛ کلیک کن تا خاموش شود.'
-      : 'Full Access خاموش است: آتریا فقط پاسخ متنی می‌دهد (ایجنت/فایل/MCP غیرفعال)؛ کلیک کن تا روشن شود.';
+      : 'Full Access خاموش است: فایل، حافظه و MCP در دسترس نیستند و ترمینال و GitHub تأیید می‌خواهند؛ کلیک کن تا روشن شود.';
     els.fullAccessIndicator.setAttribute('aria-pressed', String(active));
   }
 }
@@ -3553,6 +3829,7 @@ async function boot() {
   cacheEls();
   st.conns = loadConns();
   await migrateConns();
+  await hydrateMcpEnv();
   await hydrateConnSecrets();
   migratePersona();
   const savedActiveId = localStorage.getItem(LS_ACTIVE_CONN) || '';
@@ -3567,7 +3844,7 @@ async function boot() {
   renderHistory();
 
   els.btnNew.onclick = () => newChat();
-  els.btnSettings.onclick = () => openConns(null);
+  els.btnSettings.onclick = openSettings;
   els.btnMemory.onclick = openMemory;
   if (els.btnProjects) els.btnProjects.onclick = openProjects;
   if (els.projectsX) els.projectsX.onclick = () => closeModal(els.projectsModal);
@@ -3748,7 +4025,7 @@ async function boot() {
 
   // Connection credentials are kept in the OS credential store; localStorage holds metadata only.
   const startupConn = activeConn();
-  if (!startupConn || !String(startupConn.key || '').trim()) {
+  if (!connHasAccess(startupConn)) {
     openConns(startupConn ? startupConn.id : null);
     setTimeout(() => toast(
       startupConn ? 'کلید/توکن اتصال فعال را وارد کن' : 'برای شروع، یک اتصال جدید بساز و کلید/API را وارد کن',
@@ -3828,6 +4105,8 @@ function vInit() {
       window.__atria.invoke('app_meta', {}).then((m) => {
         const el = $('#appVer');
         if (el && m && m.version) el.textContent = 'v' + m.version;
+        const inSettings = $('#spVersion');
+        if (inSettings && m && m.version) inSettings.textContent = m.version;
       }).catch(() => {});
     }
   } catch (e) {}
@@ -4194,7 +4473,7 @@ function v18Speak(text, btn) {
 function v18ExtractMemory(text, btn, silent) {
   const conn = activeConn();
   if (!conn) return toast('ابتدا یک اتصال فعال انتخاب کن', 'warn');
-  if (!conn.key) return toast('کلید اتصال فعال خالی است', 'warn');
+  if (!connHasAccess(conn)) return toast('کلید اتصال فعال خالی است', 'warn');
   if (btn) { btn.disabled = true; btn.title = 'در حال خلاصه‌کردن…'; }
   const payload = {
     text: String(text || '').slice(0, 12000),
@@ -4268,45 +4547,12 @@ function v18WireMic() {
   };
 }
 
-/* ---------------- connection presets ---------------- */
-const V18_PRESETS = [
-  { name: 'Ollama', base: 'http://127.0.0.1:11434/v1', kind: 'openai', model: 'llama3.1', hint: 'محلی — بدون کلید (خالی بگذار)' },
-  { name: 'LM Studio', base: 'http://127.0.0.1:1234/v1', kind: 'openai', model: 'local-model', hint: 'محلی — بدون کلید (خالی بگذار)' },
-  { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', kind: 'openai', model: '', hint: 'کلید openrouter.ai' },
-  { name: 'DeepSeek', base: 'https://api.deepseek.com/v1', kind: 'openai', model: 'deepseek-chat', hint: 'کلید platform.deepseek.com' },
-  { name: 'OpenAI', base: 'https://api.openai.com/v1', kind: 'openai', model: 'gpt-4o-mini', hint: 'کلید platform.openai.com' },
-  { name: 'Anthropic', base: 'https://api.anthropic.com', kind: 'anthropic', model: 'claude-sonnet-4-20250514', hint: 'کلید console.anthropic.com' },
-  { name: 'Gemini (compat)', base: 'https://generativelanguage.googleapis.com/v1beta/openai', kind: 'openai', model: 'gemini-2.0-flash', hint: 'کلید aistudio.google.com' },
-];
-function v18RenderPresets() {
-  const box = els.connPresets;
-  if (!box) return;
-  box.innerHTML = '';
-  V18_PRESETS.forEach((pr) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'preset-chip'; b.textContent = pr.name;
-    b.title = pr.base + ' — ' + pr.hint;
-    b.onclick = () => {
-      const c = normConn({ name: pr.name, kind: pr.kind, base: pr.base, key: '', lastModel: pr.model, models: pr.model ? [pr.model] : [] });
-      st.conns.unshift(c);
-      saveConns();
-      setActiveConn(c.id);
-      connEditId = c.id;
-      connSrvRequest++;
-      connSrv = [];
-      renderConnsModal();
-      toast('اتصال «' + pr.name + '» ساخته شد؛ در صورت نیاز کلید را وارد کن', 'ok');
-    };
-    box.appendChild(b);
-  });
-}
-
 /* ---------------- MCP hub + env ---------------- */
 const V18_MCP_HUB = [
   { name: 'filesystem', command: 'npx', args: '-y @modelcontextprotocol/server-filesystem C:/files', env: '' , hint: 'دسترسی فایل‌های یک پوشه (مسیر را با پوشهٔ خودت عوض کن)' },
   { name: 'memory', command: 'npx', args: '-y @modelcontextprotocol/server-memory', env: '', hint: 'حافظهٔ گراف‌محور MCP' },
-  { name: 'fetch', command: 'npx', args: '-y @modelcontextprotocol/server-fetch', env: '', hint: 'خواندن محتوای پیوندها' },
-  { name: 'github', command: 'npx', args: '-y @modelcontextprotocol/server-github', env: 'GITHUB_PERSONAL_ACCESS_TOKEN=', hint: 'ابزارهای GitHub — توکن را فقط در مخزن امن سیستم نگه‌دار؛ اینجا فقط برای اجرای سرور استفاده می‌شود' },
+  { name: 'fetch', command: 'uvx', args: 'mcp-server-fetch', env: '', hint: 'خواندن محتوای پیوندها — به uv (پایتون) نیاز دارد' },
+  { name: 'github', command: 'npx', args: '-y @modelcontextprotocol/server-github', env: 'GITHUB_PERSONAL_ACCESS_TOKEN=', hint: 'ابزارهای GitHub — توکن را جلوی = بنویس. نگه‌داری این بسته متوقف شده؛ ابزار GitHub خود آتریا جایگزین بهتری است' },
 ];
 function v18RenderMcpHub() {
   const box = els.mcpHub;
@@ -4321,7 +4567,7 @@ function v18RenderMcpHub() {
       els.mcpCmd.value = h.command;
       els.mcpArgs.value = h.args;
       els.mcpEnv.value = h.env;
-      toast('فرم MCP با پیش‌تنظیم «' + h.name + '» پر شد — «افزودن و تست» را بزن', 'ok');
+      els.mcpArgs.focus();
     };
     box.appendChild(b);
   });
@@ -4523,7 +4769,7 @@ function v18WireSchedule() {
     const c = (st.conns || []).find((x) => x.id === els.schedConnPick.value);
     if (!c) return toast('اول یک اتصال انتخاب کن', 'warn');
     window.__atria.invoke('schedule_set_connection', {
-      conn: { api_key: c.key || '', base_url: c.base || '', model: c.model || effModel() || '', kind: c.kind || 'anthropic' },
+      conn: { api_key: c.key || '', base_url: c.base || (c.kind === 'anthropic' ? 'https://api.anthropic.com' : ''), model: defaultModelOf(c), kind: c.kind || 'anthropic' },
     }).then(() => {
       els.schedConnLabel.textContent = 'ارتباط زمان‌بندی: ذخیره شده است («' + c.name + '»)';
       toast('ارتباط زمان‌بندی ذخیره شد', 'ok');
@@ -4557,7 +4803,6 @@ function v18Init() {
   try { v18WireMic(); } catch (e) { console.warn('v18 mic', e); }
   try { v18WireSchedule(); } catch (e) { console.warn('v18 schedule', e); }
   try { v18WireSettingsBits(); } catch (e) { console.warn('v18 settings bits', e); }
-  try { v18RenderPresets(); } catch (e) { console.warn('v18 presets', e); }
   try { v18RenderMcpHub(); } catch (e) { console.warn('v18 mcp hub', e); }
   try { if (window.__atria && window.__atria.invoke) v18ScheduleBootMerge(); } catch (e) {}
 }
@@ -4652,12 +4897,12 @@ function v24El(tag, cls, text) {
 
 
 function v24Init() {
-  // v0.28.0: proxy lives in Settings (اتصال‌ها tab) — used by the auto-updater
+  // Settings → سیستم: the proxy serves both chat and the auto-updater
   if (els.netProxySave) els.netProxySave.onclick = async () => {
     try {
       const url = (els.netProxy.value || '').trim();
       await v24Atr('net_set_proxy', { url });
-      toast(url ? 'پروکسی ذخیره شد — خودبه‌روزی از این به بعد از آن می‌رود' : 'پروکسی پاک شد — اتصال مستقیم', 'ok');
+      toast(url ? 'پروکسی ذخیره شد؛ گفتگو و به‌روزرسانی از آن می‌روند' : 'پروکسی پاک شد — اتصال مستقیم', 'ok');
       if (els.netConnResult) { els.netConnResult.textContent = ''; els.netConnResult.className = 'hf-proxy-result'; }
     } catch (e) { toast(v24Err(e), 'err'); }
   };
@@ -4680,7 +4925,7 @@ function v24Init() {
       toast(msg, 'err');
     } finally {
       btn.disabled = false;
-      btn.textContent = 'آزمون اتصال';
+      btn.textContent = 'آزمون شبکه';
     }
   };
   if (els.netProxy) {
