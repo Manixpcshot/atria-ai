@@ -95,7 +95,10 @@ jobs:
           fail_on_unmatched_files: true
 
   macos:
-    runs-on: macos-latest
+    # v0.29.0: macos-latest (ARM) queued-jobs got cancelled twice at exactly
+    # 15 min (no runner pickup). Intel queue is shorter; the universal
+    # (arm64 + x86_64) dmg still cross-compiles fine here.
+    runs-on: macos-13
     steps:
       - name: Checkout
         uses: actions/checkout@v4
