@@ -716,6 +716,7 @@ impl DsWebClient {
             if resp.status().is_success() {
                 break resp;
             }
+            let status = resp.status().as_u16();
             let text = resp.text().await.unwrap_or_default();
             if allow_retry {
                 allow_retry = false;
@@ -723,7 +724,7 @@ impl DsWebClient {
                 continue;
             }
             return Err(CoreError::Api {
-                status: 500,
+                status,
                 message: format!("{} [{url}]", extract_error(&text)),
             });
         };

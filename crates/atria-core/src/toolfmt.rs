@@ -17,6 +17,23 @@ fn tool_tag(text: &str) -> Option<usize> {
         .map(|(at, _)| at)
 }
 
+/// The first closing tag and its length. Hermes-style models (Qwen and others
+/// on local servers) close with `</tool_call>`, DeepSeek with `</tool>`.
+fn close_tag(text: &str) -> Option<(usize, usize)> {
+    ["</tool>", "</tool_call>"].into_iter().filter_map(|tag| text.find(tag).map(|at| (at, tag.len()))).min()
+}
+
+/// Where the last tool tag starts, when that tag is not closed yet.
+fn open_tail(text: &str) -> Option<usize> {
+    let mut last = None;
+    let mut from = 0;
+    while let Some(at) = tool_tag(&text[from..]) {
+        last = Some(from + at);
+        from += at + "<tool".len();
+    }
+    last.filter(|at| close_tag(&text[*at..]).is_none())
+}
+
 /// Full cleanup: strip every tool-markup family, return (clean, [(name, input)]).
 pub fn parse_tool_markup(text: &str) -> (String, Vec<(String, Value)>) {
     let mut calls: Vec<(String, Value)> = Vec::new();
@@ -39,9 +56,9 @@ pub fn parse_tool_markup(text: &str) -> (String, Vec<(String, Value)>) {
             }
         };
         let body_all = &after[open_end..];
-        let end = body_all.find("</tool>").unwrap_or(body_all.len());
+        let (end, closer) = close_tag(body_all).unwrap_or((body_all.len(), 0));
         let body = &body_all[..end];
-        let consumed = open_end + end + if end < body_all.len() { "</tool>".len() } else { 0 };
+        let consumed = open_end + end + closer;
         match parse_tool_body(body) {
             Some(call) => {
                 calls.push(call);
@@ -99,8 +116,8 @@ fn noise_len(s: &str) -> usize {
         }
         return n;
     }
-    if t.starts_with("</tool>") {
-        return lead + "</tool>".len();
+    if let Some((0, len)) = close_tag(t) {
+        return lead + len;
     }
     0
 }
@@ -118,6 +135,7 @@ fn strip_noise(s: &str) -> String {
                 || core.contains("invoke name=")
                 || core.contains("calls>")))
             || core == "</tool>"
+            || core == "</tool_call>"
             || core == "tool_call>";
         if is_debris {
             continue;
@@ -446,25 +464,23 @@ impl LiveFilter {
                     }
                 }
             } else {
-                let ends = ["</tool>", "tool_call>", "end▁of", "calls>"];
-                let mut done = false;
-                for e in ends {
-                    if self.buf.contains(e) {
-                        done = true;
-                        break;
-                    }
-                }
+                // The opening `<tool_call>` is not an end.
+                let mut done = ["</tool>", "end▁of", "calls>"].iter().any(|end| self.buf.contains(*end))
+                    || self.buf.replace("<tool_call>", "").contains("tool_call>");
                 if self.buf.matches('\n').count() >= 2 && self.buf.contains("invoke") {
                     done = true;
                 }
                 if done {
+                    // The next call may have begun in the same piece; keep holding it.
+                    let next = open_tail(&self.buf).filter(|at| *at > 0);
+                    let rest = self.buf.split_off(next.unwrap_or(self.buf.len()));
                     let (clean, _calls) = parse_tool_markup(&self.buf);
                     let clean = clean.trim().to_string();
                     if !clean.is_empty() {
                         out.push(clean);
                     }
-                    self.buf.clear();
-                    self.holding = false;
+                    self.buf = rest;
+                    self.holding = next.is_some();
                 } else {
                     break;
                 }
@@ -511,6 +527,33 @@ mod tests {
         let mid: String = f.feed("DSML چیست؟ توضیح بده").into_iter().collect();
         let rest: String = f.finish().into_iter().collect();
         assert_eq!(mid + &rest, "DSML چیست؟ توضیح بده");
+    }
+
+    const TWO_CALLS: &str = "می‌خوانم.\n<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"a.js\"}}\n</tool_call>\n<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"b.js\"}}\n</tool_call>\nتمام.";
+
+    #[test]
+    fn every_tool_call_tag_is_one_call() {
+        let (clean, calls) = parse_tool_markup(TWO_CALLS);
+        let paths: Vec<_> = calls.iter().map(|(name, input)| (name.as_str(), input["path"].as_str().unwrap_or(""))).collect();
+        assert_eq!(paths, [("read_file", "a.js"), ("read_file", "b.js")]);
+        assert!(clean.starts_with("می‌خوانم.") && clean.ends_with("تمام."), "clean was: {clean:?}");
+        assert!(!clean.contains("tool_call"), "clean was: {clean:?}");
+    }
+
+    #[test]
+    fn tool_call_tags_never_show_while_streaming() {
+        // Any piece size, because providers cut the text anywhere.
+        for size in [1, 3, 7, 40, 400] {
+            let letters: Vec<char> = TWO_CALLS.chars().collect();
+            let mut filter = LiveFilter::default();
+            let mut shown = String::new();
+            for piece in letters.chunks(size) {
+                shown.extend(filter.feed(&piece.iter().collect::<String>()));
+            }
+            shown.extend(filter.finish());
+            assert!(!shown.contains("tool_call") && !shown.contains("read_file"), "size {size}: {shown:?}");
+            assert!(shown.contains("می‌خوانم.") && shown.contains("تمام."), "size {size}: {shown:?}");
+        }
     }
 
     #[test]

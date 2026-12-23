@@ -292,7 +292,8 @@ fn token_hash(token: &str) -> u64 {
 }
 
 static IDENTITY_CACHE: Mutex<Option<(u64, std::time::Instant, GithubIdentity)>> = Mutex::new(None);
-static REPO_CACHE: std::sync::LazyLock<Mutex<std::collections::HashMap<(String, String), (std::time::Instant, String)>>> =
+// The token is part of the key: another account may not see the same repository.
+static REPO_CACHE: std::sync::LazyLock<Mutex<std::collections::HashMap<(u64, String, String), (std::time::Instant, String)>>> =
     std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
 
 fn cache_get<T: Clone>(slot: &Mutex<Option<(u64, std::time::Instant, T)>>, key: u64, ttl: Duration) -> Option<T> {
@@ -373,7 +374,7 @@ pub async fn search(query: &str, kind: &str, per_page: usize, token: &str) -> Re
 }
 
 pub async fn repository(owner: &str, repo: &str, token: &str) -> Result<String, String> {
-    let key = (owner.to_string(), repo.to_string());
+    let key = (token_hash(token.trim()), owner.to_string(), repo.to_string());
     if let Ok(guard) = REPO_CACHE.lock() {
         if let Some((at, text)) = guard.get(&key) {
             if at.elapsed() < Duration::from_secs(300) {

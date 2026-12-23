@@ -976,6 +976,7 @@ Usage:
   atria-cli --provider NAME        openai|anthropic|deepseek|groq|openrouter|gemini|ollama|deepseekweb
   atria-cli --full                 Claude-Code style: terminal + computer + files in the current dir
   atria-cli --update               self-update from the latest release (SHA-256 verified)
+  atria-cli --fa | --en            Persian (right-to-left) or English interface (default)
   atria-cli --tools | --no-tools   force the tool loop on/off
   atria-cli --version              print version and build time
 
@@ -988,6 +989,7 @@ Session commands:
   /full [on|off]        FULL mode: terminal + computer control + files in the
                         current directory (same Atria Full Access rules:
                         every command logged, no admin escalation)
+  /fa | /en             interface language: Persian or English
   /key [VALUE]          show key status or set the key (session only)
   /exit                 quit (Ctrl+D also works)
 
