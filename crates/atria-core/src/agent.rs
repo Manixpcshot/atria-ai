@@ -271,6 +271,9 @@ pub async fn run_agent(
         CodeAccess::Read
     };
     let mut system = cfg.system.clone();
+    for (server, why) in &mcp_tools.missing {
+        system.push_str(&format!("\n\nThe user's MCP server \"{server}\" gave no tools this time: {why}\nSay so if its tools are needed."));
+    }
     if cfg.codex_mode && cfg.file_tools {
         let (root, _, _) = effective_roots(cfg);
         let (has_project, access, terminal) = (!cfg.project_root.trim().is_empty(), access, cfg.terminal_tools);

@@ -5,7 +5,7 @@
 
 use base64::Engine;
 use futures::StreamExt;
-use reqwest::{Client, Method, StatusCode, Url};
+use reqwest::{Client, Method, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::hash::{Hash, Hasher};
@@ -15,7 +15,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const API_ROOT: &str = "https://api.github.com/";
-const MAX_API_BODY: usize = 1_500_000;
+const MAX_API_BODY: usize = 4_000_000;
 const MAX_READ_FILE_BYTES: usize = 512_000;
 const MAX_CREATE_FILE_BYTES: usize = 24_000;
 static NEXT_ACTION_ID: AtomicU64 = AtomicU64::new(1);
@@ -405,14 +405,19 @@ pub async fn list_issues(owner: &str, repo: &str, state: &str, per_page: usize, 
     if !matches!(state, "open" | "closed" | "all") {
         return Err("وضعیت باید open، closed یا all باشد".into());
     }
+    // GitHub lists pull requests as issues too; those have their own tool. So
+    // more are fetched than wanted.
     let mut url = repo_url(owner, repo, &["issues"])?;
-    url.query_pairs_mut().append_pair("state", state).append_pair("per_page", &per_page.clamp(1, 10).to_string());
-    let mut value = get(url, token).await?;
-    // GitHub lists pull requests as issues too; those have their own tool.
+    url.query_pairs_mut().append_pair("state", state).append_pair("per_page", "50");
+    format_items(only_issues(get(url, token).await?, per_page.clamp(1, 10)), "issues")
+}
+
+fn only_issues(mut value: Value, wanted: usize) -> Value {
     if let Some(items) = value.as_array_mut() {
         items.retain(|item| item.get("pull_request").is_none());
+        items.truncate(wanted);
     }
-    format_items(value, "issues")
+    value
 }
 
 pub async fn list_pulls(owner: &str, repo: &str, state: &str, per_page: usize, token: &str) -> Result<String, String> {
@@ -647,10 +652,12 @@ pub async fn apply_pending_action(id: &str, token: &str, data_root: &Path) -> Re
             let mut get_url = contents_url(&action.owner, &action.repo, path)?;
             if let Some(branch) = action.branch.as_deref() { get_url.query_pairs_mut().append_pair("ref", branch); }
             // Never overwrite an existing path through the create-file operation.
-            let http = client()?;
-            let response = headers(http.get(get_url), token).send().await.map_err(|e| format!("بررسی مسیر GitHub ناموفق بود: {e}"))?;
-            if response.status().is_success() { return Err("فایل از زمان پیش‌نمایش ایجاد شده است؛ برای جلوگیری از overwrite، این اقدام لغو شد".into()); }
-            if response.status() != StatusCode::NOT_FOUND { return Err(response_json(response).await.err().unwrap_or_else(|| "بررسی فایل GitHub ناموفق بود".into())); }
+            match send_once(headers(client()?.get(get_url), token), "بررسی مسیر").await {
+                Err(GhFailure::Http { status: 404, .. }) => {}
+                Ok(_) => return Err("فایل از زمان پیش‌نمایش ایجاد شده است؛ برای جلوگیری از overwrite، این اقدام لغو شد".into()),
+                Err(GhFailure::Network(e)) => return Err(e),
+                Err(GhFailure::Http { status, headers, message }) => return Err(gh_error_message(status, &headers, &message)),
+            }
             let content = action.content.as_deref().ok_or("پیش‌نویس محتوای فایل ندارد")?;
             let mut payload = json!({
                 "message": action.commit_message,
@@ -732,6 +739,14 @@ mod tests {
         assert!(stage_action(&json!({"operation":"create_issue","owner":"..","repo":"b","title":"x"}), &root).is_err());
         assert!(stage_action(&json!({"operation":"create_comment","owner":"a","repo":"b","issue_number":0,"body":"x"}), &root).is_err());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn issues_are_not_crowded_out_by_pull_requests() {
+        let mut items: Vec<Value> = (1..=12).map(|n| json!({ "number": n, "pull_request": {} })).collect();
+        items.extend((13..=16).map(|n| json!({ "number": n })));
+        let left = only_issues(json!(items), 3);
+        assert_eq!(left.as_array().unwrap().iter().map(|i| i["number"].as_u64().unwrap()).collect::<Vec<_>>(), [13, 14, 15]);
     }
 
     #[test]

@@ -59,7 +59,7 @@ pub fn save_file(path: &std::path::Path, url: &str) -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|e| format!("cannot create folder: {e}"))?;
     }
     let v = serde_json::json!({ "url": url.trim() });
-    std::fs::write(path, v.to_string()).map_err(|e| format!("cannot write proxy config: {e}"))
+    crate::store::write_atomic(path, v.to_string().as_bytes()).map_err(|e| format!("cannot write proxy config: {e}"))
 }
 
 /// Load a proxy setting written by `save_file`. Invalid/missing → None.

@@ -752,7 +752,11 @@ pub(crate) fn contains_credential_material(text: &str) -> bool {
                 let after_label = search_from + found + label.len();
                 let tail = &lower[after_label..];
                 let Some(separator) = tail.find(|c| c == '=' || c == ':') else { break };
-                if separator > 16 { break; }
+                if separator > 16 {
+                    // Prose such as "password is required; password=…".
+                    search_from = after_label;
+                    continue;
+                }
                 // `type="password" placeholder=…`: the `=` belongs to the next
                 // attribute of an HTML tag.
                 let next_attribute = tail[..separator]
@@ -775,9 +779,29 @@ pub(crate) fn contains_credential_material(text: &str) -> bool {
             }
         }
         for prefix in PREFIXES {
-            if lower.find(&prefix.to_ascii_lowercase()).is_some_and(|at| {
+            if lower.match_indices(&prefix.to_ascii_lowercase()).any(|(at, _)| {
                 line[at + prefix.len()..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').count() >= 16
             }) {
+                return true;
+            }
+        }
+        // sk-… keys of model providers; `task-…` and CSS classes are not keys.
+        if line.match_indices("sk-").any(|(at, _)| {
+            let key: String = line[at + 3..].chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')).collect();
+            !line[..at].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '-' | '_'))
+                && key.len() >= 20
+                && key.chars().any(|c| c.is_ascii_digit())
+                && key.split('-').any(|part| part.len() >= 16)
+        }) {
+            return true;
+        }
+    }
+    // A key block itself, not code that looks for one.
+    let mut lines = text.lines().map(str::trim);
+    while let Some(line) = lines.next() {
+        if line.starts_with("-----BEGIN ") && line.ends_with("PRIVATE KEY-----") {
+            let body = lines.next().unwrap_or("");
+            if body.len() >= 32 && body.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=')) || body.starts_with("Proc-Type:") {
                 return true;
             }
         }
@@ -1616,7 +1640,7 @@ pub fn apply_pending_edit(id: &str, data_root: &Path) -> Result<String, String> 
     static TIDIED: std::sync::Once = std::sync::Once::new();
     TIDIED.call_once(|| {
         remove_old_files(&backup_dir, 90);
-        for staged in ["pending-edits", "pending-commands", "pending-browser-actions"] {
+        for staged in ["pending-edits", "pending-commands", "pending-browser-actions", "pending-github-actions"] {
             remove_old_files(&data_root.join(staged), 30);
         }
     });
@@ -1909,8 +1933,8 @@ fn system_info() -> ToolOutcome {
 /// Fixed area -> Settings URI map. `area` must match a key exactly; anything
 /// else is refused, so no shell/URI injection is possible.
 const SETTINGS_AREAS: &[(&str, &str)] = &[
-    ("network", "ms-settings:network-wifi"),
-    ("wifi", "ms-settings:wifi"),
+    ("network", "ms-settings:network-status"),
+    ("wifi", "ms-settings:network-wifi"),
     ("ethernet", "ms-settings:network-ethernet"),
     ("bluetooth", "ms-settings:bluetooth"),
     ("display", "ms-settings:display"),
@@ -1919,9 +1943,9 @@ const SETTINGS_AREAS: &[(&str, &str)] = &[
     ("apps", "ms-settings:appsfeatures"),
     ("privacy", "ms-settings:privacy"),
     ("windows-update", "ms-settings:windowsupdate"),
-    ("power", "ms-settings:powersaving"),
-    ("date-time", "ms-settings:dateformat"),
-    ("accessibility", "ms-settings:accessibility"),
+    ("power", "ms-settings:powersleep"),
+    ("date-time", "ms-settings:dateandtime"),
+    ("accessibility", "ms-settings:easeofaccess"),
     ("accounts", "ms-settings:otherusers"),
     ("developer", "ms-settings:developers"),
     ("defender", "ms-settings:windowsdefender"),
@@ -1984,7 +2008,12 @@ pub(crate) fn cap_output(combined: &str, limit: usize) -> String {
 /// Kill a timed-out command and everything it spawned. Windows uses
 /// `taskkill /T` (whole process tree); Unix kills the dedicated process group.
 pub(crate) fn kill_command_tree(child: &mut std::process::Child) {
-    let pid = child.id();
+    kill_tree(child.id());
+    let _ = child.kill();
+}
+
+/// End a program started in its own group, with everything it started.
+pub(crate) fn kill_tree(pid: u32) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -2004,7 +2033,6 @@ pub(crate) fn kill_command_tree(child: &mut std::process::Child) {
             libc::kill(-(pid as i32), libc::SIGKILL);
         }
     }
-    let _ = child.kill();
 }
 
 /// Counts "stop" requests. A command the agent started remembers the value it
@@ -2065,9 +2093,13 @@ const OUTPUT_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 fn windows_command_line(command: &str) -> String {
     let mut line = String::new();
     let mut continued = false;
-    for part in command.lines().map(str::trim).filter(|l| !l.is_empty()) {
+    let lines: Vec<&str> = command.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    // On one line a comment would swallow the commands after it.
+    let comment = |l: &str| lines.len() > 1 && (l.starts_with("::") || l.split_whitespace().next().is_some_and(|w| w.trim_start_matches('@').eq_ignore_ascii_case("rem")));
+    for part in lines.iter().copied().filter(|l| !comment(l)) {
         if !line.is_empty() {
-            line.push_str(if continued { " " } else { " & " });
+            // Inside `if … (` and `)` the brackets separate, not `&`.
+            line.push_str(if continued || line.ends_with('(') || part.starts_with(')') { " " } else { " & " });
         }
         continued = part.ends_with('^') && !part.ends_with("^^");
         line.push_str(if continued { part[..part.len() - 1].trim_end() } else { part });
@@ -2835,6 +2867,12 @@ mod tests {
         assert!(!contains_credential_material("api_key: your_api_key_here"));
         assert!(!contains_credential_material("password = ${PASSWORD}"));
         assert!(contains_credential_material("password=hunter"));
+        assert!(contains_credential_material("password is required to continue; password=hunter2"));
+        assert!(contains_credential_material("client = OpenAI('sk-proj-0123456789abcdefABCDEF')"));
+        assert!(!contains_credential_material("<div class=\"task-12345678901234567890 sk-loading-indicator-wrapper-2\">"));
+        let block = format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----", "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC");
+        assert!(contains_credential_material(&block));
+        assert!(!contains_credential_material("if pem.starts_with(\"-----BEGIN PRIVATE KEY-----\") {"));
         assert!(contains_credential_material("  password: 'hunter2',"));
         for code in [
             "pub password: String,",
@@ -3265,6 +3303,7 @@ mod tests {
         assert_eq!(exit, 0);
         assert!(out.contains("one") && out.contains("two"), "output: {out}");
         assert_eq!(windows_command_line("a ^\n  b\n\nc"), "\"chcp 65001>nul & a b & c\"");
+        assert_eq!(windows_command_line("rem build\nif exist x (\n  del x\n) else (\n  echo no\n)\n:: end\necho done"), "\"chcp 65001>nul & if exist x ( del x ) else ( echo no ) & echo done\"");
     }
 
     #[cfg(unix)]

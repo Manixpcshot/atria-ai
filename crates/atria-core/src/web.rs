@@ -147,8 +147,8 @@ pub fn open_pending_url(id: &str, data_root: &Path) -> Result<String, String> {
         },
         Err(error) => { let _ = std::fs::remove_file(&claimed); return Err(format!("پیش‌نمایش پیوند پیدا نشد: {error}")); }
     };
-    let url = validate_public_url(&pending.url)?;
     std::fs::remove_file(claimed).map_err(|e| format!("مصرف امن پیش‌نمایش پیوند ناموفق بود: {e}"))?;
+    let url = validate_public_url(&pending.url)?;
     launch_public_url(&url)?;
     Ok(format!("مرورگر پیش‌فرض با نشانی عمومی باز شد: {}", url))
 }
