@@ -1,15 +1,24 @@
 name: Release (Windows + macOS + Linux)
 
-# Run on a branch: builds and tests everything, publishes nothing.
-# Run on a vX.Y.Z tag: also signs the files and publishes the release, once all
+# Pull request, or a manual run on a branch: builds and tests everything,
+# publishes nothing.
+# Pushed vX.Y.Z tag: also signs the files and publishes the release, once all
 # three platforms are done. Publishing a release by hand does the same.
 on:
+  pull_request:
+    branches: [main]
+  push:
+    tags: ['v*.*.*']
   release:
     types: [published]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
@@ -175,8 +184,10 @@ jobs:
 
   publish:
     needs: [windows, macos, linux]
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
+    if: github.event_name == 'release' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4

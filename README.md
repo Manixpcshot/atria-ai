@@ -85,7 +85,7 @@ cargo build --release -p atria-app
 cargo test -p atria-core
 ```
 
-ساخت خودکار ویندوز، مک و لینوکس با **GitHub Actions** انجام می‌شود. ورک‌فلو [`.github/workflows/windows-release.yml`](.github/workflows/windows-release.yml) اگر روی یک شاخه اجرا شود فقط می‌سازد و تست می‌کند؛ اگر روی تگ `vX.Y.Z` اجرا شود، بعد از سبز شدن هر سه پلتفرم فایل‌ها را با checksum و مانیفست امضاشدهٔ Ed25519 منتشر می‌کند. کلید خصوصی امضا فقط در GitHub Actions Secret با نام `ATRIA_UPDATE_PRIVATE_KEY` نگه‌داری می‌شود؛ کلید عمومی در برنامه تعبیه شده است. یادداشت‌های نصب و تغییرات هر نسخه در `docs/releases/` نگهداری می‌شوند.
+ساخت خودکار ویندوز، مک و لینوکس با **GitHub Actions** انجام می‌شود. ورک‌فلو [`.github/workflows/windows-release.yml`](.github/workflows/windows-release.yml) برای هر pull request فقط می‌سازد و تست می‌کند؛ با push شدن تگ `vX.Y.Z`، بعد از سبز شدن هر سه پلتفرم فایل‌ها را با checksum و مانیفست امضاشدهٔ Ed25519 منتشر می‌کند. کلید خصوصی امضا فقط در GitHub Actions Secret با نام `ATRIA_UPDATE_PRIVATE_KEY` نگه‌داری می‌شود؛ کلید عمومی در برنامه تعبیه شده است. یادداشت‌های نصب و تغییرات هر نسخه در `docs/releases/` نگهداری می‌شوند.
 
 ## 🧱 معماری
 
