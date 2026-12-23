@@ -2640,6 +2640,7 @@ mod tests {
             true,
             false,
             &data,
+            true,
         );
         assert!(!applied.is_error, "{}", applied.output);
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "after");
@@ -2663,6 +2664,7 @@ mod tests {
                 true,
                 false,
                 &data,
+                true,
             );
             assert!(result.is_error, "profile write should be blocked: {path}");
         }
@@ -2677,6 +2679,7 @@ mod tests {
             true,
             false,
             &private,
+            true,
         );
         assert!(result.is_error);
         assert!(!private.join("secret.json").exists());
@@ -2692,6 +2695,7 @@ mod tests {
                 true,
                 false,
                 &data,
+                true,
             );
             assert!(result.is_error);
             assert!(!external.join("escape.txt").exists());

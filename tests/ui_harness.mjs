@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const read = (path) => readFileSync(join(ROOT, path), 'utf8');
+// A Windows checkout has CRLF line ends; the patterns below expect LF.
+const read = (path) => readFileSync(join(ROOT, path), 'utf8').replace(/\r\n/g, '\n');
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 let passed = 0;

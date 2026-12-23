@@ -177,6 +177,11 @@ async fn coding_action(
     emit: &mut impl FnMut(AgentEvent),
 ) -> Result<ToolOutcome, CoreError> {
     let failed = |output: String| ToolOutcome { output, is_error: true };
+    // These tools are not offered in this mode; a model that calls one anyway
+    // gets no further than here.
+    if *access == CodeAccess::Read {
+        return Ok(failed(format!("{name} is not available: this session is read-only")));
+    }
     let ask = *access == CodeAccess::Ask;
     let (home, system) = file_scope(cfg, *access);
     if matches!(name, "write_file" | "edit_file") {
