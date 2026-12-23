@@ -216,6 +216,19 @@ pub async fn run_agent(
         stripped_retry = false;
         // ابزارهای جاسازی‌شده در متن (DSML / <tool>) را به ToolUse واقعی تبدیل کن
         crate::toolfmt::extract_tool_calls(&mut turn.message);
+        // Without live streaming a whole round is reported at once, so its text is
+        // on screen (and kept) even when a later round fails.
+        if !cfg.stream && cfg.kind != crate::client::ApiKind::DeepSeekWeb {
+            for block in &turn.message.content {
+                match block {
+                    Block::Thinking { thinking, .. } if !thinking.is_empty() => {
+                        emit(AgentEvent::Stream(StreamEvent::Thinking(thinking.clone())));
+                    }
+                    Block::Text { text } if !text.is_empty() => emit(AgentEvent::Stream(StreamEvent::Text(text.clone()))),
+                    _ => {}
+                }
+            }
+        }
         // A finished answer that holds a tool call wants it run, whatever the
         // provider calls the ending: Ollama and Gemini say "stop" here.
         if !is_output_limit_stop_reason(&turn.stop_reason)

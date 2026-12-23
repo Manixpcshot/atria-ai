@@ -264,7 +264,7 @@ function startTurn() {
       tools_enabled: full,
       stream: s.stream !== false,
       kind: conn ? conn.kind : 'anthropic',
-      file_tools: full || codex, // the engine limits Codex to backed-up writes in the home folder
+      file_tools: full || codex, // the engine limits Codex to backed-up writes in the project and home folders
       web_tools: s.web_tools !== false,
       github_tools: s.github_tools !== false,
       autonomous_mode: s.autonomous_mode === true,
