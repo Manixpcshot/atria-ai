@@ -17,7 +17,9 @@ futures = "0.3"
 chrono = "0.4"
 thiserror = "2"
 libc = "0.2"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "io-util", "process"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "io-util", "process", "sync"] }
+# Code search (`search_files`) and file name patterns.
+regex = "1"
 
 # v0.18.0: raw deflate decoding for embedded ZIP reading (docx/xlsx extraction)
 flate2 = "1"

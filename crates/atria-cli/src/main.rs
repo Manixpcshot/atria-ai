@@ -219,6 +219,7 @@ fn pause_if_tty() {
 
 /// Error exit that never flashes the window closed.
 fn fail(code: i32) -> ! {
+    atria_core::code::stop_all_processes();
     pause_if_tty();
     std::process::exit(code);
 }
@@ -423,6 +424,7 @@ impl Session {
             computer_tools: self.full,
             terminal_tools: self.full,
             project_root: cwd,
+            code_access: Default::default(),
             codex_mode: false, // CLI exposes its own `--full` trust tier; Codex mode is the desktop UI section
             downloads_root: String::new(),
             web_thinking: false,
@@ -449,7 +451,7 @@ fn first_line(s: &str) -> String {
 /// Claude-Code style detail for a tool call, keyed by the (English) tool name.
 fn tool_detail(name: &str, input: &Value) -> String {
     match name {
-        "run_command" => input
+        "run_command" | "start_process" => input
             .get("command")
             .and_then(Value::as_str)
             .unwrap_or("")
@@ -460,7 +462,7 @@ fn tool_detail(name: &str, input: &Value) -> String {
             let code = input.get("code").and_then(Value::as_str).unwrap_or("");
             format!("{lang}: {}", first_line(code))
         }
-        "web_search" | "search_web" => input
+        "web_search" | "search_web" | "search_files" | "recall" => input
             .get("query")
             .and_then(Value::as_str)
             .unwrap_or("")
@@ -470,7 +472,14 @@ fn tool_detail(name: &str, input: &Value) -> String {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string(),
-        "list_files" | "read_file" | "write_file" => input
+        "find_files" => input.get("pattern").and_then(Value::as_str).unwrap_or("").to_string(),
+        "process_output" | "stop_process" => input.get("id").and_then(Value::as_str).unwrap_or("").to_string(),
+        "multi_search" => input
+            .get("queries")
+            .and_then(Value::as_array)
+            .map(|q| q.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" | "))
+            .unwrap_or_default(),
+        "list_files" | "read_file" | "write_file" | "edit_file" | "extract_text" | "git_changes" => input
             .get("path")
             .and_then(Value::as_str)
             .unwrap_or("")
@@ -481,9 +490,9 @@ fn tool_detail(name: &str, input: &Value) -> String {
             .unwrap_or("")
             .to_string(),
         "system_info" => String::new(),
-        "remember" | "recall" => input
-            .get("text")
-            .or_else(|| input.get("query"))
+        "remember" => input
+            .get("title")
+            .or_else(|| input.get("content"))
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string(),
@@ -531,6 +540,7 @@ fn run_turn(
         let stop_task = tokio::spawn(async move {
             let _ = tokio::signal::ctrl_c().await;
             stop_flag.store(true, Ordering::SeqCst);
+            atria_core::tools::stop_running_commands();
         });
         // Thinking bar: a magenta "✻ thinking… N.Ns" line that refreshes while
         // the model is silent and clears itself on the first real output.
@@ -568,7 +578,7 @@ fn run_turn(
         let eol = Arc::new(AtomicBool::new(true));
         let res = atria_core::run_agent(&client, messages, &mut mem, Arc::clone(&stop), |ev| {
             // bookkeeping events don't touch the thinking-bar state
-            if matches!(ev, atria_core::AgentEvent::Round(_) | atria_core::AgentEvent::Retry { .. }) {
+            if matches!(ev, atria_core::AgentEvent::Round(_) | atria_core::AgentEvent::Retry { .. } | atria_core::AgentEvent::ToolOutput { .. }) {
                 return;
             }
             let first = !first_output.swap(true, Ordering::SeqCst);
@@ -1033,7 +1043,17 @@ fn print_help_fa() {
 
 /* ---------------- main ---------------- */
 
+/// A server the model started must not outlive the session.
+struct StopProcesses;
+
+impl Drop for StopProcesses {
+    fn drop(&mut self) {
+        atria_core::code::stop_all_processes();
+    }
+}
+
 fn main() {
+    let _stop_processes = StopProcesses;
     // A crash must never flash the console window closed either.
     std::panic::set_hook(Box::new(|info| {
         let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {

@@ -115,7 +115,9 @@ pub fn file_tool_catalog_for_access(
             "input_schema": {
                 "type": "object",
                 "properties": {
-                    "path": { "type": "string", "description": "relative file path, e.g. 'notes/todo.md'" }
+                    "path": { "type": "string", "description": "relative file path, e.g. 'notes/todo.md'" },
+                    "offset": { "type": "integer", "description": "first line to return, starting at 1 (optional; for long files)" },
+                    "limit": { "type": "integer", "description": "how many lines to return (optional)" }
                 },
                 "required": ["path"]
             }
@@ -239,7 +241,9 @@ pub fn terminal_tool_catalog(full_access_mode: bool) -> Vec<Value> {
         "input_schema": {
             "type": "object",
             "properties": {
-                "command": { "type": "string", "description": "the exact command line to run (e.g. 'cargo build --release')" }
+                "command": { "type": "string", "description": "the exact command line to run (e.g. 'cargo build --release')" },
+                "cwd": { "type": "string", "description": "subfolder of the working folder to run in (optional)" },
+                "timeout_secs": { "type": "integer", "description": "stop the command after this many seconds, 1 to 600 (default 600)" }
             },
             "required": ["command"]
         }
@@ -251,7 +255,8 @@ pub fn terminal_tool_catalog(full_access_mode: bool) -> Vec<Value> {
             "type": "object",
             "properties": {
                 "code": { "type": "string", "description": "the source code to run" },
-                "lang": { "type": "string", "description": "language hint: python | javascript | powershell | bat | sh (default: auto-detected)" }
+                "lang": { "type": "string", "description": "language hint: python | javascript | powershell | bat | sh (default: auto-detected)" },
+                "cwd": { "type": "string", "description": "subfolder of the working folder to run in (optional)" }
             },
             "required": ["code"]
         }
@@ -356,6 +361,14 @@ pub fn tool_label(name: &str) -> &'static str {
         "list_files" => "فهرست فایل‌ها",
         "read_file" => "خواندن فایل",
         "write_file" => "نوشتن فایل",
+        "edit_file" => "ویرایش فایل",
+        "search_files" => "جست‌وجو در کد",
+        "find_files" => "پیداکردن فایل",
+        "git_changes" => "تغییرات git",
+        "start_process" => "اجرای پس‌زمینه",
+        "process_output" => "خروجی پس‌زمینه",
+        "stop_process" => "توقف پس‌زمینه",
+        "update_plan" => "برنامهٔ کار",
         "system_info" => "اطلاعات سیستم",
         "open_windows_settings" => "بازکردن صفحات تنظیمات",
         "run_command" => "اجرای دستور ترمینال",
@@ -405,7 +418,10 @@ pub fn execute_with_data_root(
                     let out = if v.fract() == 0.0 && v.abs() < 1e15 {
                         format!("{}", v as i64)
                     } else {
-                        format!("{v:.8}")
+                        // Twelve significant digits: hides rounding noise such as
+                        // 0.30000000000000004 and still shows very small results.
+                        let rounded = format!("{v:.11e}").parse::<f64>().unwrap_or(v);
+                        format!("{rounded}")
                     };
                     ToolOutcome { output: format!("{expr} = {out}"), is_error: false }
                 }
@@ -478,28 +494,15 @@ pub async fn execute_async_tool(
 ) -> Option<ToolOutcome> {
     let result = match name {
         "run_command" => {
-            let command = input.get("command").and_then(Value::as_str).unwrap_or("");
             if full_access_mode || codex_mode {
-                // Explicit Full Access or Codex mode: the user opted into no
-                // per-command approvals; the run is still fully logged in the
-                // chat and the working folder is the active project (or the
-                // workspace) — never an arbitrary directory.
-                let command_owned = command.to_string();
-                let cwd_owned = command_cwd.to_string();
-                let done = tokio::task::spawn_blocking(move || {
-                    let outcome = run_command_full_access(&command_owned, &cwd_owned, COMMAND_TIMEOUT_SECS);
-                    if outcome.is_error { Err(outcome.output) } else { Ok(outcome.output) }
-                })
-                .await;
-                Some(match done {
-                    Ok(result) => result,
-                    Err(_) => Err("execution worker unavailable".into()),
-                })
-            } else {
-                // Ask/autonomous modes: stage and wait for the user's approval.
-                let outcome = stage_command(command, command_cwd, data_root);
-                Some(if outcome.is_error { Err(outcome.output) } else { Ok(outcome.output) })
+                return Some(run_direct(name, input, command_cwd, data_root, None).await);
             }
+            // Ask/autonomous modes: stage and wait for the user's approval.
+            let command = input.get("command").and_then(Value::as_str).unwrap_or("");
+            Some(command_folder(input, command_cwd).and_then(|cwd| {
+                let outcome = stage_command(command, &cwd, data_root);
+                if outcome.is_error { Err(outcome.output) } else { Ok(outcome.output) }
+            }))
         }
         "web_search" => {
             let query = input.get("query").and_then(Value::as_str).unwrap_or("");
@@ -586,7 +589,7 @@ pub async fn execute_async_tool(
             Ok((id, preview)) => Ok(format!("[ATRIA_PENDING_GITHUB:{id}]\n{preview}")),
             Err(error) => Err(error),
         }),
-        "run_code" => Some(run_code_tool(input, full_access_mode || codex_mode, command_cwd, data_root).await),
+        "run_code" => Some(run_code_tool(input, full_access_mode || codex_mode, command_cwd, data_root, None).await),
         "multi_search" => Some(run_multi_search(input).await),
         _ => None,
     }?;
@@ -594,6 +597,50 @@ pub async fn execute_async_tool(
         Ok(output) => ToolOutcome { output, is_error: false },
         Err(output) => ToolOutcome { output, is_error: true },
     })
+}
+
+/// What a running command printed since the last look, for the live view.
+pub type LiveBuffer = std::sync::Arc<std::sync::Mutex<Vec<u8>>>;
+
+/// Run a command or a script at once (Full Access, Codex mode, or approved by
+/// the user a moment ago). The run is still fully logged in the chat and its
+/// folder is the active project or the workspace, never an arbitrary one.
+pub async fn run_direct(name: &str, input: &Value, command_cwd: &str, data_root: &Path, live: Option<LiveBuffer>) -> ToolOutcome {
+    if name == "run_code" {
+        return match run_code_tool(input, true, command_cwd, data_root, live).await {
+            Ok(output) => ToolOutcome { output, is_error: false },
+            Err(output) => ToolOutcome { output, is_error: true },
+        };
+    }
+    let cwd = match command_folder(input, command_cwd) {
+        Ok(cwd) => cwd,
+        Err(output) => return ToolOutcome { output, is_error: true },
+    };
+    let command = input.get("command").and_then(Value::as_str).unwrap_or("").to_string();
+    let timeout = input.get("timeout_secs").and_then(Value::as_u64).unwrap_or(COMMAND_TIMEOUT_SECS).clamp(1, COMMAND_TIMEOUT_SECS);
+    tokio::task::spawn_blocking(move || run_command_full_access(&command, &cwd, timeout, live))
+        .await
+        .unwrap_or_else(|_| ToolOutcome { output: "execution worker unavailable".into(), is_error: true })
+}
+
+/// The folder a command runs in: the working folder, or a subfolder the call
+/// names. A working folder that is gone is an error; without this check the
+/// command ran in the folder the app itself was started from.
+pub(crate) fn command_folder(input: &Value, base: &str) -> Result<String, String> {
+    if !base.is_empty() && !Path::new(base).is_dir() {
+        return Err(format!("پوشهٔ کار پیدا نشد: {base}"));
+    }
+    let sub = input.get("cwd").and_then(Value::as_str).unwrap_or("").trim();
+    if sub.is_empty() || sub == "." {
+        return Ok(base.to_string());
+    }
+    let (root, relative) = resolve_file_target(Path::new(base), sub, false)?;
+    let scoped = resolve_scoped_path(&root, &relative, false)?;
+    if !scoped.path.is_dir() {
+        return Err(format!("'{sub}' is not a folder"));
+    }
+    // Not the resolved path: on Windows that has a prefix cmd cannot start in.
+    Ok(Path::new(base).join(&scoped.relative).to_string_lossy().to_string())
 }
 
 fn user_data_root() -> PathBuf {
@@ -611,32 +658,49 @@ fn user_data_root() -> PathBuf {
 
 const MAX_READ: usize = 256 * 1024;
 
-struct ScopedPath {
-    root: PathBuf,
-    path: PathBuf,
-    relative: String,
+pub(crate) struct ScopedPath {
+    pub(crate) root: PathBuf,
+    pub(crate) path: PathBuf,
+    pub(crate) relative: String,
+}
+
+/// Program source, by extension. `password.rs` or `credentials.ts` is code that
+/// deals with a password, not a file that holds one, and what it says is still
+/// checked for real keys before the model sees it.
+fn is_source_file(lower: &str) -> bool {
+    const SOURCE: &[&str] = &[
+        "rs", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "svelte", "astro", "py", "rb", "go", "java",
+        "kt", "kts", "swift", "c", "cc", "cpp", "cxx", "h", "hpp", "cs", "fs", "php", "scala", "dart", "lua", "ex", "exs",
+        "erl", "hs", "ml", "clj", "zig", "css", "scss", "sass", "less", "html", "sql", "proto", "graphql",
+    ];
+    Path::new(lower).extension().and_then(|e| e.to_str()).is_some_and(|e| SOURCE.contains(&e))
+}
+/// `.env.example` and its relatives list variable names without values.
+fn is_env_template(lower: &str) -> bool {
+    matches!(lower, ".env.example" | ".env.sample" | ".env.template" | ".env.dist")
 }
 
 pub(crate) fn is_protected_file_component(component: &str) -> bool {
     let normalized = component.trim_end_matches(|c| c == '.' || c == ' ');
     let lower = normalized.to_lowercase();
     let compact: String = lower.chars().filter(|c| !matches!(c, '-' | '_' | ' ')).collect();
+    if is_env_template(&lower) {
+        return false;
+    }
+    let source = is_source_file(&lower);
     is_protected_profile_component(normalized)
         || matches!(lower.as_str(),
             ".git" | ".mozilla" | ".thunderbird" | "user data" | "application support" |
-            "browser" | "browsers" | "cookies" | "cookies.sqlite" | "cookie.sqlite" |
+            "cookies" | "cookies.sqlite" | "cookie.sqlite" |
             "login data" | "web data" | "local state" | "key4.db" | "key3.db" |
             "logins.json" | "profiles.ini" | "local storage" | "session storage" | "indexeddb" |
             "auth.json" | "tokens.json" | "token.json" | "master.key" | "passwords.csv")
         || lower.starts_with(".env")
-        || lower.starts_with("cookies-")
+        || (!source && lower.starts_with("cookies-"))
         || lower.starts_with("login data ")
-        || compact.contains("credential")
-        || compact.contains("password")
-        || compact.contains("passwd")
+        || (!source && ["credential", "password", "passwd", "apikey"].iter().any(|word| compact.contains(word)))
         || matches!(compact.as_str(), "secret" | "secrets")
-        || compact.contains("apikey")
-        || matches!(compact.as_str(), "token" | "tokens" | "accesstoken" | "refreshtoken" | "authtoken")
+        || matches!(compact.as_str(), "token" | "accesstoken" | "refreshtoken" | "authtoken")
         || matches!(Path::new(normalized).extension().and_then(|ext| ext.to_str()).map(str::to_ascii_lowercase).as_deref(),
             Some("pem" | "key" | "p12" | "pfx" | "jks" | "keystore" | "kdbx" | "ppk"))
 }
@@ -660,7 +724,7 @@ fn is_code_value(value: &str) -> bool {
 /// A conservative last-resort guard for common secret assignments and token
 /// formats, so a credential accidentally placed in an ordinary workspace file
 /// is not echoed into a model-visible read or diff.
-fn contains_credential_material(text: &str) -> bool {
+pub(crate) fn contains_credential_material(text: &str) -> bool {
     const LABELS: &[&str] = &[
         "api_key", "api-key", "apikey", "client_secret", "client-secret",
         "access_token", "access-token", "refresh_token", "refresh-token",
@@ -740,7 +804,8 @@ fn split_system_path(raw: &str) -> Result<(PathBuf, String), String> {
     if normalized.len() >= 4 && &normalized[2..4] == "//" {
         return Err("UNC/network paths are blocked for file tools".into());
     }
-    let drive = &normalized[..2];
+    // With the slash: a bare "C:" is the current folder of that drive.
+    let drive = format!("{}/", &normalized[..2]);
     let rest = if normalized.len() > 2 { normalized[2..].trim_start_matches('/') } else { "" };
     for value in rest.split('/') {
         match value {
@@ -763,7 +828,7 @@ fn split_system_path(raw: &str) -> Result<(PathBuf, String), String> {
             }
         }
     }
-    Ok((PathBuf::from(drive.to_string()), rest.to_string()))
+    Ok((PathBuf::from(drive), rest.to_string()))
 }
 
 /// `raw` relative to `root`, when it is an absolute path inside it. Commands
@@ -782,7 +847,7 @@ fn inside_root(raw: &str, root: &Path) -> Option<String> {
 
 /// Route a file-tool target: relative paths always stay workspace-scoped; in
 /// system scope, absolute drive paths are re-rooted at their drive root.
-fn resolve_file_target(root: &Path, raw: &str, system_scope: bool) -> Result<(PathBuf, String), String> {
+pub(crate) fn resolve_file_target(root: &Path, raw: &str, system_scope: bool) -> Result<(PathBuf, String), String> {
     let trimmed = raw.trim();
     if let Some(relative) = inside_root(trimmed, root) {
         return Ok((root.to_path_buf(), relative));
@@ -797,7 +862,7 @@ fn resolve_file_target(root: &Path, raw: &str, system_scope: bool) -> Result<(Pa
     Ok((root.to_path_buf(), trimmed.to_string()))
 }
 
-fn resolve_scoped_path(root: &Path, raw: &str, allow_missing: bool) -> Result<ScopedPath, String> {
+pub(crate) fn resolve_scoped_path(root: &Path, raw: &str, allow_missing: bool) -> Result<ScopedPath, String> {
     if root.as_os_str().is_empty() {
         return Err("file tools need a configured workspace folder".into());
     }
@@ -926,6 +991,13 @@ fn file_read(input: &Value, root: &Path, system_scope: bool) -> ToolOutcome {
         Ok(scoped) => scoped.path,
         Err(e) => return ToolOutcome { output: e, is_error: true },
     };
+    let wanted = |key: &str| input[key].as_u64().map(|n| n.max(1) as usize);
+    if wanted("offset").is_some() || wanted("limit").is_some() {
+        return match read_lines(&path, wanted("offset").unwrap_or(1), wanted("limit").unwrap_or(MAX_READ_LINES)) {
+            Ok(output) => ToolOutcome { output, is_error: false },
+            Err(output) => ToolOutcome { output, is_error: true },
+        };
+    }
     let file = match std::fs::File::open(&path) {
         Ok(file) => file,
         Err(e) => return ToolOutcome { output: format!("cannot read file: {e}"), is_error: true },
@@ -962,7 +1034,47 @@ fn file_read(input: &Value, root: &Path, system_scope: bool) -> ToolOutcome {
     ToolOutcome { output, is_error: false }
 }
 
-const MAX_WRITE: usize = 2 * 1024 * 1024;
+const MAX_READ_LINES: usize = 4_000;
+const MAX_RANGE_FILE: usize = 8 * 1024 * 1024;
+const MAX_RANGE_CHARS: usize = 120_000;
+
+/// A stretch of a text file by line numbers. A file that fits is returned as it
+/// is; otherwise the first line says which part this is and the last how to go on.
+fn read_lines(path: &Path, offset: usize, limit: usize) -> Result<String, String> {
+    let text = read_utf8_file_capped(path, MAX_RANGE_FILE).map_err(|e| {
+        if e.starts_with("refusing") { "file is not valid UTF-8 text".to_string() } else { e.replace("edit limit", "read limit") }
+    })?;
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let total = lines.len();
+    if offset > total.max(1) {
+        return Err(format!("the file has only {total} lines"));
+    }
+    let mut shown = String::new();
+    let mut end = offset - 1;
+    for line in lines.iter().skip(offset - 1).take(limit.min(MAX_READ_LINES)) {
+        if !shown.is_empty() && shown.len() + line.len() > MAX_RANGE_CHARS {
+            break;
+        }
+        shown.push_str(line);
+        end += 1;
+    }
+    if shown.len() > MAX_RANGE_CHARS {
+        // One enormous line, such as a minified file.
+        let cut = (0..=MAX_RANGE_CHARS).rev().find(|&at| shown.is_char_boundary(at)).unwrap_or(0);
+        shown.truncate(cut);
+        shown.push_str("\n… (the line is longer and was cut)");
+    }
+    if contains_credential_material(&shown) {
+        return Err("possible credential material detected; file contents were withheld from the model".into());
+    }
+    if offset == 1 && end >= total {
+        return Ok(shown);
+    }
+    let rest = if end < total { format!("\n[{} more lines; read on with offset {}]", total - end, end + 1) } else { String::new() };
+    Ok(format!("[lines {offset}-{end} of {total}]\n{}{rest}", shown.trim_end_matches('\n')))
+}
+
+pub(crate) const MAX_WRITE: usize = 2 * 1024 * 1024;
 static NEXT_EDIT_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -988,7 +1100,7 @@ struct FileBackup {
     applied_content: String,
 }
 
-fn new_id(prefix: &str) -> String {
+pub(crate) fn new_id(prefix: &str) -> String {
     let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis()).unwrap_or(0);
     format!("{prefix}-{n}-{}", NEXT_EDIT_ID.fetch_add(1, Ordering::Relaxed))
@@ -998,7 +1110,50 @@ fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 96 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn diff_preview(old: &str, new: &str) -> String {
+/// Which lines stay, go and come: (' ' or '-', index in `a`) and ('+', index in
+/// `b`), in reading order.
+fn line_changes(a: &[&str], b: &[&str]) -> Vec<(char, usize)> {
+    let (n, m) = (a.len(), b.len());
+    if n.saturating_mul(m) > 4_000_000 {
+        // Comparing every pair would take too much memory; show it as replaced.
+        return (0..n).map(|i| ('-', i)).chain((0..m).map(|j| ('+', j))).collect();
+    }
+    // longest[i][j]: how many lines a[i..] and b[j..] have in common, in order.
+    let width = m + 1;
+    let mut longest = vec![0u32; (n + 1) * width];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            longest[i * width + j] = if a[i] == b[j] {
+                longest[(i + 1) * width + j + 1] + 1
+            } else {
+                longest[(i + 1) * width + j].max(longest[i * width + j + 1])
+            };
+        }
+    }
+    let mut out = Vec::with_capacity(n + m);
+    let (mut i, mut j) = (0, 0);
+    while i < n || j < m {
+        if i < n && j < m && a[i] == b[j] {
+            out.push((' ', i));
+            i += 1;
+            j += 1;
+        } else if i < n && (j == m || longest[(i + 1) * width + j] >= longest[i * width + j + 1]) {
+            out.push(('-', i));
+            i += 1;
+        } else {
+            out.push(('+', j));
+            j += 1;
+        }
+    }
+    out
+}
+
+const DIFF_CONTEXT: usize = 3;
+const MAX_DIFF: usize = 40_000;
+
+/// The change as separate hunks with three lines around each, and how many
+/// lines were added and removed.
+pub(crate) fn diff_with_stats(old: &str, new: &str) -> (String, usize, usize) {
     let a: Vec<&str> = old.lines().collect();
     let b: Vec<&str> = new.lines().collect();
     let mut prefix = 0;
@@ -1006,24 +1161,48 @@ fn diff_preview(old: &str, new: &str) -> String {
     let mut suffix = 0;
     while suffix < a.len().saturating_sub(prefix).min(b.len().saturating_sub(prefix))
         && a[a.len() - 1 - suffix] == b[b.len() - 1 - suffix] { suffix += 1; }
-    let mut out = String::from("--- current\n+++ proposed\n");
-    for line in a.iter().take(prefix).rev().take(3).rev() { out.push_str(&format!(" {line}\n")); }
-    for line in &a[prefix..a.len() - suffix] { out.push_str(&format!("-{line}\n")); }
-    for line in &b[prefix..b.len() - suffix] { out.push_str(&format!("+{line}\n")); }
-    if suffix > 0 {
-        for line in a.iter().rev().take(suffix.min(3)).collect::<Vec<_>>().into_iter().rev() {
-            out.push_str(&format!(" {line}\n"));
+    let first = prefix - prefix.min(DIFF_CONTEXT);
+    let tail = a.len() - suffix;
+    let mut ops: Vec<(char, usize)> = (first..prefix).map(|i| (' ', i)).collect();
+    ops.extend(line_changes(&a[prefix..tail], &b[prefix..b.len() - suffix]).into_iter().map(|(kind, i)| (kind, i + prefix)));
+    ops.extend((tail..tail + suffix.min(DIFF_CONTEXT)).map(|i| (' ', i)));
+    let added = ops.iter().filter(|op| op.0 == '+').count();
+    let removed = ops.iter().filter(|op| op.0 == '-').count();
+
+    // An unchanged line is shown only near a change.
+    let mut near = vec![false; ops.len()];
+    for (at, op) in ops.iter().enumerate() {
+        if op.0 != ' ' {
+            let end = (at + DIFF_CONTEXT + 1).min(ops.len());
+            near[at.saturating_sub(DIFF_CONTEXT)..end].fill(true);
         }
     }
-    if out.len() > 12_000 {
-        let cut = (0..=12_000).rev().find(|&at| out.is_char_boundary(at)).unwrap_or(0);
+    let mut out = String::from("--- current\n+++ proposed\n");
+    let (mut line_a, mut line_b) = (first + 1, first + 1);
+    let mut gap = true;
+    for (at, (kind, i)) in ops.iter().enumerate() {
+        if near[at] {
+            if gap {
+                out.push_str(&format!("@@ -{line_a} +{line_b} @@\n"));
+                gap = false;
+            }
+            out.push_str(&format!("{kind}{}\n", if *kind == '+' { b[*i] } else { a[*i] }));
+        } else {
+            gap = true;
+        }
+        if *kind != '+' { line_a += 1; }
+        if *kind != '-' { line_b += 1; }
+        if out.len() > MAX_DIFF { break; }
+    }
+    if out.len() > MAX_DIFF {
+        let cut = (0..=MAX_DIFF).rev().find(|&at| out.is_char_boundary(at)).unwrap_or(0);
         out.truncate(cut);
         out.push_str("\n… diff truncated");
     }
-    out
+    (out, added, removed)
 }
 
-fn read_utf8_file_capped(path: &Path, limit: usize) -> Result<String, String> {
+pub(crate) fn read_utf8_file_capped(path: &Path, limit: usize) -> Result<String, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("cannot read file: {e}"))?;
     let metadata = file.metadata().map_err(|e| format!("cannot inspect file: {e}"))?;
     if !metadata.is_file() {
@@ -1041,6 +1220,8 @@ fn read_utf8_file_capped(path: &Path, limit: usize) -> Result<String, String> {
     }
     String::from_utf8(bytes).map_err(|_| "refusing to replace a non-UTF-8/binary file with a text edit".into())
 }
+
+const STAGED_NOTE: &str = "This edit is staged only and has NOT been applied. Review the diff in Atria and wait for the user to approve or reject it.";
 
 fn file_write(input: &Value, root: &Path, data_root: &Path, system_scope: bool) -> ToolOutcome {
     let (root, rel) = match resolve_file_target(root, input["path"].as_str().unwrap_or("").trim(), system_scope) {
@@ -1099,10 +1280,10 @@ fn file_write(input: &Value, root: &Path, data_root: &Path, system_scope: bool) 
     if let Err(e) = std::fs::write(file, serialized) {
         return ToolOutcome { output: format!("cannot stage edit: {e}"), is_error: true };
     }
+    let (diff, added, removed) = diff_with_stats(&old, content);
     ToolOutcome {
         output: format!(
-            "This edit is staged only and has NOT been applied. Review the diff in Atria and wait for the user to approve or reject it.\n[ATRIA_PENDING_EDIT:{id}]\n{}",
-            diff_preview(&old, content)
+            "{STAGED_NOTE}\n[ATRIA_PENDING_EDIT:{id}]\n[ATRIA_DIFF_STAT:{added}-{removed}]\n{diff}"
         ),
         is_error: false,
     }
@@ -1129,6 +1310,29 @@ pub fn auto_file_write_full_access(
     system_scope: bool,
     data_root: &Path,
 ) -> ToolOutcome {
+    routed_file_write(input, workspace_root, profile_scope, system_scope, data_root, true)
+}
+
+/// The same paths and checks, but the change only waits: `apply_pending_edit`
+/// or `reject_pending_edit` decides about it.
+pub(crate) fn stage_file_write_full_access(
+    input: &Value,
+    workspace_root: &Path,
+    profile_scope: bool,
+    system_scope: bool,
+    data_root: &Path,
+) -> ToolOutcome {
+    routed_file_write(input, workspace_root, profile_scope, system_scope, data_root, false)
+}
+
+fn routed_file_write(
+    input: &Value,
+    workspace_root: &Path,
+    profile_scope: bool,
+    system_scope: bool,
+    data_root: &Path,
+    apply: bool,
+) -> ToolOutcome {
     let raw = input.get("path").and_then(Value::as_str).unwrap_or("").trim();
     let at = |path: String| {
         let mut input = input.clone();
@@ -1136,7 +1340,7 @@ pub fn auto_file_write_full_access(
         input
     };
     if let Some(relative) = inside_root(raw, workspace_root) {
-        return auto_file_write_at_root(&at(relative), workspace_root, false, false, data_root);
+        return auto_file_write_at_root(&at(relative), workspace_root, false, false, data_root, apply);
     }
     let bytes = raw.as_bytes();
     if system_scope && bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
@@ -1146,25 +1350,28 @@ pub fn auto_file_write_full_access(
             Ok(v) => v,
             Err(e) => return ToolOutcome { output: e, is_error: true },
         };
-        return auto_file_write_at_root(input, &drive, false, true, data_root);
+        return auto_file_write_at_root(input, &drive, false, true, data_root, apply);
     }
     if profile_scope || system_scope {
         if let Some(home) = user_profile_root() {
             let relative = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")).map(str::to_string);
             if let Some(relative) = relative.or_else(|| inside_root(raw, &home)) {
-                return auto_file_write_at_root(&at(relative), &home, true, false, data_root);
+                return auto_file_write_at_root(&at(relative), &home, true, false, data_root, apply);
             }
         }
     }
-    auto_file_write_at_root(input, workspace_root, false, false, data_root)
+    auto_file_write_at_root(input, workspace_root, false, false, data_root, apply)
 }
 
-fn auto_file_write_at_root(input: &Value, root: &Path, profile_scope: bool, system_scope: bool, data_root: &Path) -> ToolOutcome {
+fn auto_file_write_at_root(input: &Value, root: &Path, profile_scope: bool, system_scope: bool, data_root: &Path, apply: bool) -> ToolOutcome {
     let raw = input.get("path").and_then(Value::as_str).unwrap_or("").trim();
     let canonical_root = match validate_auto_write_path(root, raw, profile_scope, system_scope, data_root) {
         Ok(path) => path,
         Err(error) => return ToolOutcome { output: error, is_error: true },
     };
+    if !apply {
+        return file_write(input, &canonical_root, data_root, system_scope);
+    }
     apply_auto_file_write(
         input,
         &canonical_root,
@@ -1175,7 +1382,7 @@ fn auto_file_write_at_root(input: &Value, root: &Path, profile_scope: bool, syst
     )
 }
 
-fn user_profile_root() -> Option<PathBuf> {
+pub(crate) fn user_profile_root() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
@@ -1199,7 +1406,7 @@ fn apply_auto_file_write(
             let applied_note = format!("تغییر به‌صورت خودکار {scope_label} اعمال شد؛ نسخهٔ پشتیبان قابل‌بازگردانی ساخته شده است.");
             let clean_diff = staged.output
                 .replace(&format!("[ATRIA_PENDING_EDIT:{id}]"), "")
-                .replace("This edit is staged only and has NOT been applied. Review the diff in Atria and wait for the user to approve or reject it.", &applied_note);
+                .replace(STAGED_NOTE, &applied_note);
             ToolOutcome { output: format!("{clean_diff}\n{applied}"), is_error: false }
         }
         Err(error) if discard_failed_preview => {
@@ -1207,7 +1414,7 @@ fn apply_auto_file_write(
                 let _ = reject_pending_edit(id, data_root);
             }
             let marker_removed = staged.output
-                .replace("This edit is staged only and has NOT been applied. Review the diff in Atria and wait for the user to approve or reject it.", "")
+                .replace(STAGED_NOTE, "")
                 .split("[ATRIA_PENDING_EDIT:").next().unwrap_or(&staged.output).to_string();
             ToolOutcome {
                 output: format!("تغییر خودکار اعمال نشد و هیچ پیش‌نویسِ نیازمند تأییدی باقی نماند. {error}\n{marker_removed}"),
@@ -1342,7 +1549,36 @@ fn is_protected_profile_component(component: &str) -> bool {
             "id_rsa" | "id_dsa" | "id_ecdsa" | "id_ed25519" | "authorized_keys" |
             "known_hosts" | ".netrc" | ".npmrc" | ".pypirc" | ".git-credentials" |
             "credentials.json" | "credentials.xml" | "secrets.json")
-        || lower == ".env" || lower.starts_with(".env.")
+        || lower == ".env" || (lower.starts_with(".env.") && !is_env_template(&lower))
+}
+
+/// A path as people write it: Windows puts `\\\\?\\` before every resolved one.
+pub(crate) fn plain_path(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    text.strip_prefix(r"\\?\UNC\").map(|rest| format!(r"\\{rest}"))
+        .unwrap_or_else(|| text.strip_prefix(r"\\?\").unwrap_or(&text).to_string())
+}
+
+/// The id of the edit a staged result announces.
+pub(crate) fn staged_edit_id(output: &str) -> Option<String> {
+    let id = output.split("[ATRIA_PENDING_EDIT:").nth(1)?.split(']').next()?;
+    Some(id.to_string())
+}
+
+/// Apply an edit the user has just accepted and report it like an automatic one.
+pub(crate) fn apply_reviewed_edit(staged: &str, id: &str, data_root: &Path) -> ToolOutcome {
+    match apply_pending_edit(id, data_root) {
+        Ok(applied) => {
+            let shown = staged
+                .replace(&format!("[ATRIA_PENDING_EDIT:{id}]"), "")
+                .replace(STAGED_NOTE, "تغییر با تأیید کاربر اعمال شد؛ نسخهٔ پشتیبان قابل‌بازگردانی ساخته شده است.");
+            ToolOutcome { output: format!("{shown}\n{applied}"), is_error: false }
+        }
+        Err(error) => {
+            let _ = reject_pending_edit(id, data_root);
+            ToolOutcome { output: format!("تغییر اعمال نشد. {error}"), is_error: true }
+        }
+    }
 }
 
 /// Apply a previously staged text edit, creating a restorable backup first.
@@ -1392,7 +1628,7 @@ pub fn apply_pending_edit(id: &str, data_root: &Path) -> Result<String, String> 
         return Err(format!("cannot apply edit (backup is preserved): {e}"));
     }
     let _ = std::fs::remove_file(pending_path);
-    Ok(format!("Edit applied to {}. Undo is available in Atria.\n[ATRIA_BACKUP:{backup_id}]", pending.path.display()))
+    Ok(format!("Edit applied to {}. Undo is available in Atria.\n[ATRIA_BACKUP:{backup_id}]", plain_path(&pending.path)))
 }
 
 pub fn reject_pending_edit(id: &str, data_root: &Path) -> Result<(), String> {
@@ -1443,10 +1679,10 @@ pub fn restore_file_backup(id: &str, data_root: &Path) -> Result<String, String>
         }
         if let Some(parent) = meta.path.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
         std::fs::write(&meta.path, bytes).map_err(|e| e.to_string())?;
-        Ok(format!("Restored previous contents of {}.", meta.path.display()))
+        Ok(format!("Restored previous contents of {}.", plain_path(&meta.path)))
     } else {
         match std::fs::remove_file(&meta.path) {
-            Ok(()) => Ok(format!("Removed newly-created file {}.", meta.path.display())),
+            Ok(()) => Ok(format!("Removed newly-created file {}.", plain_path(&meta.path))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok("File was already absent.".into()),
             Err(e) => Err(e.to_string()),
         }
@@ -1686,7 +1922,7 @@ fn valid_action_id(id: &str) -> bool {
 
 /// Keep only the last `limit` characters — the tail of command output is the
 /// part that matters (final status, errors), and it bounds the model context.
-fn cap_output(combined: &str, limit: usize) -> String {
+pub(crate) fn cap_output(combined: &str, limit: usize) -> String {
     let total = combined.chars().count();
     if total <= limit {
         return combined.to_string();
@@ -1698,7 +1934,7 @@ fn cap_output(combined: &str, limit: usize) -> String {
 
 /// Kill a timed-out command and everything it spawned. Windows uses
 /// `taskkill /T` (whole process tree); Unix kills the dedicated process group.
-fn kill_command_tree(child: &mut std::process::Child) {
+pub(crate) fn kill_command_tree(child: &mut std::process::Child) {
     let pid = child.id();
     #[cfg(windows)]
     {
@@ -1761,6 +1997,7 @@ fn windows_command_line(command: &str) -> String {
 /// Read a pipe to its end on its own thread, keeping only the newest part.
 fn collect_output(
     mut pipe: impl Read + Send + 'static,
+    live: Option<LiveBuffer>,
 ) -> (std::thread::JoinHandle<()>, std::sync::Arc<std::sync::Mutex<Vec<u8>>>) {
     const KEEP: usize = COMMAND_OUTPUT_CAP * 4;
     let kept = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -1774,6 +2011,14 @@ fn collect_output(
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Err(_) => break,
             };
+            if let Some(live) = &live {
+                let mut news = live.lock().unwrap_or_else(|e| e.into_inner());
+                news.extend_from_slice(&chunk[..n]);
+                if news.len() > KEEP {
+                    let extra = news.len() - KEEP / 2;
+                    news.drain(..extra);
+                }
+            }
             let mut buf = shared.lock().unwrap_or_else(|e| e.into_inner());
             buf.extend_from_slice(&chunk[..n]);
             if buf.len() > KEEP * 2 {
@@ -1792,20 +2037,8 @@ fn output_text(kept: &std::sync::Mutex<Vec<u8>>) -> String {
     String::from_utf8_lossy(&buf).into_owned()
 }
 
-/// Spawn the shell with the command, bounded by `timeout`. stdout+stderr are
-/// drained on separate threads (avoids pipe deadlocks), the child is killed
-/// on timeout. Returns (exit code, capped combined output).
-fn run_command_capped(command: &str, cwd: Option<&std::path::Path>, timeout: std::time::Duration) -> Result<(i32, String), String> {
-    run_command_until(command, cwd, timeout, || false)
-}
-
-/// Same as `run_command_capped`, and also ends when `stopped` turns true.
-fn run_command_until(
-    command: &str,
-    cwd: Option<&std::path::Path>,
-    timeout: std::time::Duration,
-    stopped: impl Fn() -> bool,
-) -> Result<(i32, String), String> {
+/// The system shell set up to run `command`: no window, no input, output piped.
+pub(crate) fn shell(command: &str, cwd: Option<&Path>) -> std::process::Command {
     #[cfg(windows)]
     let mut cmd = {
         use std::os::windows::process::CommandExt;
@@ -1833,15 +2066,31 @@ fn run_command_until(
         cmd.process_group(0);
     }
     // Nobody can answer a question the command asks, so it gets no input.
-    let mut child = cmd
-        .env("PYTHONIOENCODING", "utf-8")
+    cmd.env("PYTHONIOENCODING", "utf-8")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("اجرای دستور ناموفق بود: {e}"))?;
-    let (out_reader, out) = collect_output(child.stdout.take().expect("stdout piped"));
-    let (err_reader, err) = collect_output(child.stderr.take().expect("stderr piped"));
+        .stderr(std::process::Stdio::piped());
+    cmd
+}
+
+/// Spawn the shell with the command, bounded by `timeout`. stdout+stderr are
+/// drained on separate threads (avoids pipe deadlocks), the child is killed
+/// on timeout. Returns (exit code, capped combined output).
+fn run_command_capped(command: &str, cwd: Option<&std::path::Path>, timeout: std::time::Duration) -> Result<(i32, String), String> {
+    run_command_until(command, cwd, timeout, None, || false)
+}
+
+/// Same as `run_command_capped`, and also ends when `stopped` turns true.
+fn run_command_until(
+    command: &str,
+    cwd: Option<&std::path::Path>,
+    timeout: std::time::Duration,
+    live: Option<LiveBuffer>,
+    stopped: impl Fn() -> bool,
+) -> Result<(i32, String), String> {
+    let mut child = shell(command, cwd).spawn().map_err(|e| format!("اجرای دستور ناموفق بود: {e}"))?;
+    let (out_reader, out) = collect_output(child.stdout.take().expect("stdout piped"), live.clone());
+    let (err_reader, err) = collect_output(child.stderr.take().expect("stderr piped"), live);
     let start = std::time::Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -1878,7 +2127,7 @@ fn run_command_until(
     Ok((exit, cap_output(&combined, COMMAND_OUTPUT_CAP)))
 }
 
-fn validate_command(command: &str) -> Result<String, String> {
+pub(crate) fn validate_command(command: &str) -> Result<String, String> {
     let command = command.trim().to_string();
     if command.is_empty() {
         return Err("متن دستور خالی است".into());
@@ -1919,7 +2168,7 @@ fn stage_command(command: &str, cwd: &str, data_root: &Path) -> ToolOutcome {
 }
 
 /// Full Access: run now (the user opted into no per-command approvals).
-fn run_command_full_access(command: &str, cwd: &str, timeout_secs: u64) -> ToolOutcome {
+fn run_command_full_access(command: &str, cwd: &str, timeout_secs: u64, live: Option<LiveBuffer>) -> ToolOutcome {
     let command = match validate_command(command) {
         Ok(c) => c,
         Err(e) => return ToolOutcome { output: e, is_error: true },
@@ -1930,7 +2179,7 @@ fn run_command_full_access(command: &str, cwd: &str, timeout_secs: u64) -> ToolO
     let result = std::thread::spawn(move || {
         let cwd_path = std::path::PathBuf::from(&cwd_owned);
         let cwd_arg = if cwd_path.is_dir() { Some(cwd_path.as_path()) } else { None };
-        run_command_until(&cmd_owned, cwd_arg, std::time::Duration::from_secs(timeout_secs), || {
+        run_command_until(&cmd_owned, cwd_arg, std::time::Duration::from_secs(timeout_secs), live, || {
             COMMAND_STOP_EPOCH.load(std::sync::atomic::Ordering::SeqCst) != epoch
         })
     })
@@ -1955,6 +2204,7 @@ pub fn apply_pending_command(id: &str, data_root: &Path, timeout_secs: u64) -> R
     let bytes = std::fs::read(&file).map_err(|e| format!("staged command not found: {e}"))?;
     let pending: PendingCommand = serde_json::from_slice(&bytes).map_err(|e| format!("invalid staged command: {e}"))?;
     let _ = std::fs::remove_file(&file); // approved (or failed) either way: one-shot
+    command_folder(&Value::Null, &pending.cwd)?;
     let cwd_path = std::path::PathBuf::from(&pending.cwd);
     let cwd_arg = if cwd_path.is_dir() { Some(cwd_path.as_path()) } else { None };
     let (exit, output) = run_command_capped(&pending.command, cwd_arg, std::time::Duration::from_secs(timeout_secs))?;
@@ -2041,7 +2291,19 @@ fn code_command(lang: &str, script: &Path) -> Result<String, String> {
     Ok(command)
 }
 
-async fn run_code_tool(input: &Value, full_access_mode: bool, command_cwd: &str, data_root: &Path) -> Result<String, String> {
+/// Scripts stay for a week, so the path shown in the chat still works for a
+/// while; before, they piled up for good.
+fn remove_old_scripts(dir: &Path) {
+    const WEEK: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let age = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        if age.is_some_and(|age| age > WEEK) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+async fn run_code_tool(input: &Value, full_access_mode: bool, command_cwd: &str, data_root: &Path, live: Option<LiveBuffer>) -> Result<String, String> {
     let code = input.get("code").and_then(Value::as_str).unwrap_or("").to_string();
     if code.trim().is_empty() {
         return Err("کد خالی است".into());
@@ -2061,9 +2323,11 @@ async fn run_code_tool(input: &Value, full_access_mode: bool, command_cwd: &str,
         "sh" => "sh",
         other => return Err(format!("زبان \'{other}\' پشتیبانی نمی‌شود (python/javascript/powershell/bat/sh)")),
     };
+    let command_cwd = command_folder(input, command_cwd)?;
     let id = new_id("code");
     let dir = data_root.join("code");
     std::fs::create_dir_all(&dir).map_err(|e| format!("ساخت پوشهٔ کد موقت نشد: {e}"))?;
+    remove_old_scripts(&dir);
     let script = dir.join(format!("{id}.{ext}"));
     // Windows PowerShell reads a script without this mark in the system's old
     // encoding and garbles Persian text.
@@ -2073,12 +2337,11 @@ async fn run_code_tool(input: &Value, full_access_mode: bool, command_cwd: &str,
     let note = format!("کد به‌صورت اسکریپت موقت ذخیره شد: {}\nزبان: {lang}\n", script.display());
     let outcome = if full_access_mode {
         let cmd_o = command.clone();
-        let cwd_o = command_cwd.to_string();
-        tokio::task::spawn_blocking(move || run_command_full_access(&cmd_o, &cwd_o, COMMAND_TIMEOUT_SECS))
+        tokio::task::spawn_blocking(move || run_command_full_access(&cmd_o, &command_cwd, COMMAND_TIMEOUT_SECS, live))
             .await
             .map_err(|_| "کارگر اجرای کد در دسترس نبود".to_string())?
     } else {
-        stage_command(&command, command_cwd, data_root)
+        stage_command(&command, &command_cwd, data_root)
     };
     if outcome.is_error {
         let _ = std::fs::remove_file(&script);
@@ -2604,10 +2867,10 @@ mod tests {
     #[test]
     fn split_system_path_enforces_drive_absolute_and_blocked_locations() {
         let (drive, rest) = split_system_path("C:/Users/you/notes/todo.txt").unwrap();
-        assert_eq!(drive.to_string_lossy(), "C:");
+        assert_eq!(drive.to_string_lossy(), "C:/");
         assert_eq!(rest, "Users/you/notes/todo.txt");
         let (drive2, rest2) = split_system_path("c:\\Users\\you\\x.md").unwrap();
-        assert_eq!(drive2.to_string_lossy(), "c:");
+        assert_eq!(drive2.to_string_lossy(), "c:/");
         assert_eq!(rest2, "Users/you/x.md");
         assert!(split_system_path("relative/path.txt").is_err());
         assert!(split_system_path("/abs/no-drive.txt").is_err());
@@ -2621,7 +2884,7 @@ mod tests {
         assert!(split_system_path("C:/CON/x.txt").is_err());
         assert!(split_system_path("C:/Users/you/file.txt:hidden").is_err());
         let (d3, r3) = split_system_path("D:").unwrap();
-        assert_eq!(d3.to_string_lossy(), "D:");
+        assert_eq!(d3.to_string_lossy(), "D:/");
         assert_eq!(r3, "");
     }
 
@@ -2721,9 +2984,76 @@ mod tests {
     }
 
     #[test]
+    fn a_diff_shows_each_change_on_its_own() {
+        let old: String = (1..=40).map(|n| format!("line {n}\n")).collect();
+        let new = old.replace("line 5\n", "line five\n").replace("line 30\n", "").replace("line 35\n", "line 35\nline 35b\n");
+        let (diff, added, removed) = diff_with_stats(&old, &new);
+        assert_eq!((added, removed), (2, 2), "{diff}");
+        assert!(diff.starts_with("--- current\n+++ proposed\n@@ -2 +2 @@\n line 2\n"), "{diff}");
+        assert!(diff.contains("-line 5\n+line five\n") && diff.contains("-line 30\n") && diff.contains("+line 35b\n"), "{diff}");
+        assert_eq!(diff.matches("@@ -").count(), 2, "{diff}");
+        assert!(!diff.contains("line 15"), "lines far from a change stay out: {diff}");
+        assert_eq!(diff_with_stats("", "a\nb\n").1, 2);
+    }
+
+    #[test]
+    fn a_long_file_is_read_in_parts() {
+        let root = terminal_temp("ranges");
+        let text: String = (1..=50).map(|n| format!("خط {n}\n")).collect();
+        std::fs::write(root.join("long.txt"), &text).unwrap();
+        let read = |input: Value| execute_with_data_root("read_file", &input, &mut MemoryStore::in_memory(), &root, &root.join("data"), false);
+        assert_eq!(read(serde_json::json!({ "path": "long.txt" })).output, text);
+        assert_eq!(read(serde_json::json!({ "path": "long.txt", "limit": 100 })).output, text);
+        let part = read(serde_json::json!({ "path": "long.txt", "offset": 10, "limit": 2 })).output;
+        assert_eq!(part, "[lines 10-11 of 50]\nخط 10\nخط 11\n[39 more lines; read on with offset 12]");
+        let end = read(serde_json::json!({ "path": "long.txt", "offset": 50 })).output;
+        assert_eq!(end, "[lines 50-50 of 50]\nخط 50");
+        assert!(read(serde_json::json!({ "path": "long.txt", "offset": 51 })).is_error);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn source_files_about_passwords_are_not_secrets() {
+        for open in ["password.rs", "PasswordReset.vue", "credentials.ts", "api-key.go", "tokens", "browser", ".env.example"] {
+            assert!(!is_protected_file_component(open), "{open}");
+        }
+        for closed in ["passwords.csv", "credentials.json", "credentials", "password.txt", "token", ".env", ".env.local", "id_rsa", "server.key"] {
+            assert!(is_protected_file_component(closed), "{closed}");
+        }
+    }
+
+    #[test]
+    fn small_results_keep_their_digits() {
+        let calc = |e: &str| execute("calculator", &serde_json::json!({ "expression": e }), &mut MemoryStore::in_memory(), Path::new("")).output;
+        assert_eq!(calc("1/4096000000"), "1/4096000000 = 0.000000000244140625");
+        assert_eq!(calc("0.1+0.2"), "0.1+0.2 = 0.3");
+        assert_eq!(calc("10/4"), "10/4 = 2.5");
+    }
+
+    #[tokio::test]
+    async fn a_command_runs_in_the_folder_it_names() {
+        let root = terminal_temp("cwd");
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        let base = root.to_string_lossy().to_string();
+        let live: LiveBuffer = Default::default();
+        let made = run_direct("run_command", &serde_json::json!({ "command": "echo here> made.txt && echo done", "cwd": "sub" }), &base, &root, Some(live.clone())).await;
+        assert!(!made.is_error, "{}", made.output);
+        assert!(root.join("sub/made.txt").exists());
+        assert!(String::from_utf8_lossy(&live.lock().unwrap()).contains("done"));
+        for cwd in ["missing", "../", "/"] {
+            let out = run_direct("run_command", &serde_json::json!({ "command": "echo no", "cwd": cwd }), &base, &root, None).await;
+            assert!(out.is_error, "{cwd}: {}", out.output);
+        }
+        // A project folder that was moved is reported, not replaced by another one.
+        let gone = root.join("gone").to_string_lossy().to_string();
+        assert!(run_direct("run_command", &serde_json::json!({ "command": "echo no" }), &gone, &root, None).await.is_error);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn a_long_persian_diff_is_cut_between_letters() {
         for pad in ["", "x"] {
-            assert!(diff_preview("", &format!("{pad}{}", "آب".repeat(10_000))).contains("diff truncated"));
+            assert!(diff_with_stats("", &format!("{pad}{}", "آب".repeat(20_000))).0.contains("diff truncated"));
         }
     }
 
@@ -2771,7 +3101,7 @@ mod tests {
     fn stop_ends_a_running_command() {
         let hang = if cfg!(windows) { "ping 127.0.0.1 -n 15" } else { "sleep 5" };
         let started = std::time::Instant::now();
-        let err = run_command_until(hang, None, std::time::Duration::from_secs(30), || {
+        let err = run_command_until(hang, None, std::time::Duration::from_secs(30), None, || {
             started.elapsed() > std::time::Duration::from_millis(300)
         })
         .expect_err("a stopped command must not report success");

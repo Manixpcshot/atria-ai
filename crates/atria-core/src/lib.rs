@@ -14,6 +14,7 @@
 pub mod agent;
 pub mod archive;
 pub mod client;
+pub mod code;
 pub mod downloads;
 pub mod dsweb;
 pub mod github;

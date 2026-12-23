@@ -78,6 +78,10 @@ pub struct ChatPayload {
     /// unchanged. The UI also appends the mode's system block.
     #[serde(default)]
     pub codex_mode: bool,
+    /// Codex mode: "read" (look only), "ask" (each edit and command waits for
+    /// a click) or "auto".
+    #[serde(default)]
+    pub code_access: String,
     /// DeepSeek-web: web-search toggle.
     #[serde(default)]
     pub web_search: bool,
@@ -143,6 +147,7 @@ pub async fn test_connection(base: String, key: String, model: String, kind: Str
         terminal_tools: true,
         project_root: String::new(),
         codex_mode: false,
+        code_access: Default::default(),
         downloads_root: String::new(),
         web_thinking: false,
         web_search: false,
@@ -344,6 +349,79 @@ pub async fn files_stash(name: String, b64: String) -> Result<StashedFile, Strin
 pub fn chat_stop(state: State<'_, AppState>) {
     state.stop.store(true, Ordering::Relaxed);
     atria_core::tools::stop_running_commands();
+}
+
+// ---------------------------------------------------------------------------
+// Codex: the project beside the chat, background processes, and the user's
+// answer to an action that waits for it.
+// ---------------------------------------------------------------------------
+
+/// The folder a chat works in: its project, or Atria's own workspace.
+fn work_dir(root: &str) -> PathBuf {
+    if root.trim().is_empty() {
+        atria_root().join("workspace")
+    } else {
+        PathBuf::from(root.trim())
+    }
+}
+
+/// Look at the disk without holding up the interface.
+async fn off_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())
+}
+
+/// `answer`: "yes", "all" (do not ask again during this answer) or "no".
+/// False when the action no longer waits.
+#[tauri::command]
+pub fn code_decide(id: String, answer: String) -> bool {
+    use atria_core::code::Answer;
+    let answer = match answer.as_str() {
+        "yes" => Answer::Yes,
+        "all" => Answer::All,
+        _ => Answer::No,
+    };
+    atria_core::code::decide(&id, answer)
+}
+
+#[tauri::command]
+pub async fn project_overview(root: String) -> Result<atria_core::code::Overview, String> {
+    off_thread(move || atria_core::code::overview(&work_dir(&root))).await
+}
+
+#[tauri::command]
+pub async fn project_entries(root: String, path: String) -> Result<Vec<atria_core::code::Entry>, String> {
+    off_thread(move || atria_core::code::entries(&work_dir(&root), &path)).await?
+}
+
+#[tauri::command]
+pub async fn project_file(root: String, path: String) -> Result<String, String> {
+    off_thread(move || atria_core::code::file_text(&work_dir(&root), &path)).await?
+}
+
+#[tauri::command]
+pub async fn project_diff(root: String, path: String) -> Result<String, String> {
+    off_thread(move || atria_core::code::change_diff(&work_dir(&root), &path)).await?
+}
+
+/// Files for the «@» list in the composer.
+#[tauri::command]
+pub async fn project_suggest(root: String, query: String) -> Result<Vec<String>, String> {
+    off_thread(move || atria_core::code::suggest_files(&work_dir(&root), &query, 30)).await
+}
+
+#[tauri::command]
+pub async fn code_processes() -> Result<Vec<atria_core::code::ProcessInfo>, String> {
+    off_thread(atria_core::code::list_processes).await
+}
+
+#[tauri::command]
+pub async fn code_process_output(id: String) -> Result<String, String> {
+    off_thread(move || atria_core::code::process_tail(&id)).await?
+}
+
+#[tauri::command]
+pub async fn code_process_stop(id: String) -> Result<String, String> {
+    off_thread(move || atria_core::code::stop_process(&id)).await?
 }
 
 /// Check the latest public release after verifying its Ed25519 signature.
@@ -636,6 +714,7 @@ pub async fn chat_send(
             terminal_tools: payload.terminal_tools,
             project_root: payload.project_root.trim().to_string(),
             codex_mode: payload.codex_mode,
+            code_access: atria_core::code::CodeAccess::parse(&payload.code_access),
             downloads_root: payload.downloads_root.trim().to_string(),
             web_thinking: payload.thinking,
             web_search: payload.web_search,
@@ -753,6 +832,12 @@ fn emit_agent_event(app: &AppHandle, ev: AgentEvent) {
                 serde_json::json!({ "id": id, "name": name, "label": label, "ok": ok, "output": output }),
             );
         }
+        AgentEvent::ToolOutput { id, text } => {
+            let _ = app.emit("atria:tool_output", serde_json::json!({ "id": id, "text": text }));
+        }
+        AgentEvent::Approval { id, ask, preview } => {
+            let _ = app.emit("atria:approval", serde_json::json!({ "id": id, "ask": ask, "preview": preview }));
+        }
     }
 }
 
@@ -837,6 +922,7 @@ pub async fn memory_extract(payload: serde_json::Value, state: State<'_, AppStat
         terminal_tools: false,
         project_root: String::new(),
         codex_mode: false,
+        code_access: Default::default(),
         downloads_root: String::new(),
         web_thinking: false,
         web_search: false,

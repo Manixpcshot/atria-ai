@@ -251,6 +251,7 @@ fn fire_job(root: &Path, job: &ScheduledJob) -> ScheduleResult {
         terminal_tools: false,
         project_root: String::new(),
         codex_mode: false,
+        code_access: Default::default(),
         downloads_root: String::new(),
         web_thinking: false,
         web_search: false,

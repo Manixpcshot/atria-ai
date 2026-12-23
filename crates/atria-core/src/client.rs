@@ -92,6 +92,8 @@ pub struct ClientConfig {
     ///   user's home folder (like the Full Access profile scope, never system).
     /// Web/GitHub/MCP/computer-tool gating stays exactly as configured.
     pub codex_mode: bool,
+    /// How far Codex mode may go without the user (ignored elsewhere).
+    pub code_access: crate::code::CodeAccess,
     /// Download root for the Full Access web-download tools; empty means the
     /// user's Desktop. The model may only address relative subfolders inside it.
     pub downloads_root: String,
@@ -135,6 +137,7 @@ impl std::fmt::Debug for ClientConfig {
             .field("terminal_tools", &self.terminal_tools)
             .field("project_root", &self.project_root)
             .field("codex_mode", &self.codex_mode)
+            .field("code_access", &self.code_access)
             .field("downloads_root", &self.downloads_root)
             .field("web_thinking", &self.web_thinking)
             .field("web_search", &self.web_search)
@@ -170,6 +173,7 @@ impl Default for ClientConfig {
             terminal_tools: true,
             project_root: String::new(),
             codex_mode: false,
+            code_access: Default::default(),
             downloads_root: String::new(),
             web_thinking: true,
             web_search: false,

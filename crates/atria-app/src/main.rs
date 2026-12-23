@@ -119,6 +119,15 @@ fn main() {
             commands::open_link,
             commands::chat_send,
             commands::chat_stop,
+            commands::code_decide,
+            commands::project_overview,
+            commands::project_entries,
+            commands::project_file,
+            commands::project_diff,
+            commands::project_suggest,
+            commands::code_processes,
+            commands::code_process_output,
+            commands::code_process_stop,
             commands::mcp_test_server,
             commands::files_stash,
             commands::memory_list,
@@ -149,5 +158,10 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Atria app")
-        .run(|_app_handle, _event| {});
+        .run(|_app, event| {
+            // A dev server the model started must not outlive the app.
+            if let tauri::RunEvent::Exit = event {
+                atria_core::code::stop_all_processes();
+            }
+        });
 }
