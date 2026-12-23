@@ -27,12 +27,17 @@ impl MemoryStore {
     /// Open (or create) a store at `path`.
     pub fn open(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
-        let notes = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<Store>(&s).ok())
-            .map(|st| st.notes)
-            .unwrap_or_default();
+        let notes = read_notes(&path).unwrap_or_default();
         Self { path: Some(path), notes }
+    }
+
+    /// Take over what another holder of the same file wrote in the meantime.
+    /// A running answer, the scheduler and the memory page can all have the
+    /// store open; writing from an old copy would drop the others' notes.
+    fn refresh(&mut self) {
+        if let Some(notes) = self.path.as_deref().and_then(read_notes) {
+            self.notes = notes;
+        }
     }
 
     /// Store that lives only in RAM (used in tests).
@@ -42,8 +47,24 @@ impl MemoryStore {
 
     pub fn add(&mut self, title: String, content: String) {
         let ts = chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string();
+        self.refresh();
         self.notes.push(Note { title, content, ts });
         self.save();
+    }
+
+    /// Remove one note. Returns false when no such note exists (any more).
+    pub fn remove(&mut self, title: &str, content: &str, ts: &str) -> bool {
+        self.refresh();
+        let Some(at) = self
+            .notes
+            .iter()
+            .position(|n| n.title == title && n.content == content && n.ts == ts)
+        else {
+            return false;
+        };
+        self.notes.remove(at);
+        self.save();
+        true
     }
 
     pub fn clear(&mut self) {
@@ -78,10 +99,19 @@ impl MemoryStore {
             }
             let st = Store { notes: self.notes.clone() };
             if let Ok(s) = serde_json::to_string_pretty(&st) {
-                let _ = std::fs::write(p, s);
+                // Write aside, then swap: a crash midway must not lose the notes.
+                let tmp = p.with_extension("json.tmp");
+                if std::fs::write(&tmp, &s).is_err() || std::fs::rename(&tmp, p).is_err() {
+                    let _ = std::fs::write(p, s);
+                }
             }
         }
     }
+}
+
+fn read_notes(path: &std::path::Path) -> Option<Vec<Note>> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str::<Store>(&raw).ok().map(|st| st.notes)
 }
 
 #[cfg(test)]
@@ -106,6 +136,28 @@ mod tests {
 
         mem2.clear();
         assert_eq!(MemoryStore::open(&path).notes().len(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn two_open_stores_keep_each_others_notes() {
+        let dir = std::env::temp_dir().join(format!("atria-mem-shared-{}", std::process::id()));
+        let path = dir.join("memory.json");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let mut chat = MemoryStore::open(&path);
+        let mut page = MemoryStore::open(&path);
+        page.add("from page".into(), "a".into());
+        chat.add("from chat".into(), "b".into());
+        let all = MemoryStore::open(&path);
+        assert_eq!(all.notes().len(), 2);
+
+        let first = all.notes()[0].clone();
+        assert!(chat.remove(&first.title, &first.content, &first.ts));
+        assert!(!chat.remove(&first.title, &first.content, &first.ts));
+        let left = MemoryStore::open(&path);
+        assert_eq!(left.notes().len(), 1);
+        assert_eq!(left.notes()[0].title, "from chat");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

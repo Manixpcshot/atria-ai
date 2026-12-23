@@ -15,13 +15,21 @@ use serde::{Deserialize, Serialize};
 use tauri::Emitter;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 pub const SCHEDULED_FILE: &str = "scheduled.json";
 pub const LOG_FILE: &str = "scheduled-log.jsonl";
 pub const CONN_FILE: &str = "scheduler-conn.json";
 const CONN_SECRET_ID: &str = "scheduler-connection";
 const TICK_SECS: u64 = 30;
+
+/// Guards every read-change-write of the job file. The scheduler thread and
+/// the UI commands both edit it.
+static JOBS_LOCK: Mutex<()> = Mutex::new(());
+
+pub fn jobs_lock() -> MutexGuard<'static, ()> {
+    JOBS_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScheduledJob {
@@ -172,9 +180,13 @@ pub fn next_run_epoch(job: &ScheduledJob) -> Option<i64> {
         })
 }
 
-/// Advance `every_minutes` minutes from `from_epoch`.
-pub fn advance_epoch(from_epoch: i64, every_minutes: u64) -> i64 {
-    from_epoch + (every_minutes as i64) * 60
+/// First slot after `now` on the job's own grid (`from` + n·`every_minutes`).
+/// Slots missed while the computer was off are skipped: the job runs once to
+/// catch up, not once for every slot it missed.
+pub fn next_slot(from: i64, every_minutes: u64, now: i64) -> i64 {
+    let step = (every_minutes.max(1) as i64).saturating_mul(60);
+    let missed = (now - from).max(0) / step;
+    from + (missed + 1).saturating_mul(step)
 }
 
 fn epoch_to_iso(epoch: i64) -> String {
@@ -292,19 +304,34 @@ fn fire_job(root: &Path, job: &ScheduledJob) -> ScheduleResult {
     }
 }
 
+/// Take the due jobs off the list: one-shot jobs are removed, repeating ones
+/// move to their next slot. This happens before anything runs, so an edit or
+/// delete made during a long run is never overwritten, and a crash midway
+/// cannot fire the same job twice.
+fn claim_due(root: &Path, now: i64) -> Vec<ScheduledJob> {
+    let _guard = jobs_lock();
+    let (due, mut rest): (Vec<_>, Vec<_>) = load_jobs(root)
+        .into_iter()
+        .partition(|job| matches!(next_run_epoch(job), Some(t) if t <= now));
+    if due.is_empty() {
+        return due;
+    }
+    for job in &due {
+        if job.every_minutes > 0 {
+            let from = next_run_epoch(job).unwrap_or(now);
+            let mut next = job.clone();
+            next.next_run = epoch_to_iso(next_slot(from, job.every_minutes, now));
+            rest.push(next);
+        }
+    }
+    let _ = save_jobs(root, &rest);
+    due
+}
+
 /// One scheduler tick: fire due jobs, persist results, emit the Tauri event.
 /// `emit` is called for each fired result (the frontend mirrors it to chat).
 pub fn tick(root: &Path, emit: &dyn Fn(ScheduleResult)) {
-    let now = chrono::Utc::now().timestamp();
-    let mut jobs = load_jobs(root);
-    let mut fired: Vec<ScheduleResult> = Vec::new();
-    let mut remaining: Vec<ScheduledJob> = Vec::new();
-    for mut job in jobs.into_iter() {
-        let due = matches!(next_run_epoch(&job), Some(t) if t <= now);
-        if !due {
-            remaining.push(job);
-            continue;
-        }
+    for job in claim_due(root, chrono::Utc::now().timestamp()) {
         let result = fire_job(root, &job);
         let _ = std::fs::OpenOptions::new()
             .create(true)
@@ -314,17 +341,8 @@ pub fn tick(root: &Path, emit: &dyn Fn(ScheduleResult)) {
                 use std::io::Write;
                 f.write_all((serde_json::to_string(&result).unwrap_or_default() + "\n").as_bytes())
             });
-        emit(result.clone());
-        fired.push(result);
-        if job.every_minutes > 0 {
-            let from = next_run_epoch(&job).unwrap_or(now);
-            job.next_run = epoch_to_iso(advance_epoch(from, job.every_minutes));
-            remaining.push(job);
-        }
-        // one-shot jobs are dropped after firing
+        emit(result);
     }
-    let _ = save_jobs(root, &remaining);
-    let _ = fired;
 }
 
 /// Spawn the scheduler thread. Returns nothing; the loop is daemon-like.
@@ -348,6 +366,48 @@ pub fn spawn(app: tauri::AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    use super::{claim_due, load_jobs, next_slot, save_jobs, ScheduledJob};
+
+    fn job(id: &str, next_run: &str, every_minutes: u64) -> ScheduledJob {
+        ScheduledJob {
+            id: id.into(),
+            label: id.into(),
+            next_run: next_run.into(),
+            every_minutes,
+            prompt: "p".into(),
+            conn_id: String::new(),
+        }
+    }
+
+    #[test]
+    fn missed_slots_are_skipped_not_replayed() {
+        // Hourly from 0; the app was closed for ten and a half hours.
+        assert_eq!(next_slot(0, 60, 10 * 3600 + 1800), 11 * 3600);
+        assert_eq!(next_slot(0, 60, 0), 3600);
+        assert_eq!(next_slot(0, 60, 3600), 7200);
+    }
+
+    #[test]
+    fn due_jobs_are_claimed_once() {
+        let root = std::env::temp_dir().join(format!("atria-sched-claim-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let now = chrono::DateTime::parse_from_rfc3339("2026-01-02T00:30:00Z").unwrap().timestamp();
+        save_jobs(&root, &[
+            job("once", "2026-01-01T00:00:00Z", 0),
+            job("hourly", "2026-01-01T00:00:00Z", 60),
+            job("later", "2026-01-03T00:00:00Z", 0),
+        ])
+        .unwrap();
+
+        let due: Vec<String> = claim_due(&root, now).into_iter().map(|j| j.id).collect();
+        assert_eq!(due, ["once", "hourly"]);
+        assert!(claim_due(&root, now).is_empty(), "nothing fires twice");
+        let left = load_jobs(&root);
+        assert_eq!(left.len(), 2);
+        assert_eq!(left.iter().find(|j| j.id == "hourly").unwrap().next_run, "2026-01-02T01:00:00Z");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     // Not on Windows: the credential store there is the developer's own, and
     // this id is the one the installed app uses.
     #[cfg(not(windows))]

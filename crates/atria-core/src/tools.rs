@@ -1583,7 +1583,7 @@ fn open_windows_settings(input: &Value) -> ToolOutcome {
 
 // ---------------------------------------------------------------------------
 // Terminal command tool: staged approval (ask modes) or direct execution
-// (explicit Full Access). Bounded: 120s timeout, 16KB output tail, no admin
+// (explicit Full Access). Bounded: 10 minutes, 64K characters of output tail, no admin
 // escalation. Every run is visible in the chat (ToolStart carries the command
 // text, ToolEnd the exit code and output tail).
 // ---------------------------------------------------------------------------
@@ -1622,9 +1622,15 @@ fn kill_command_tree(child: &mut std::process::Child) {
     let pid = child.id();
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
+        // Wait for it: taskkill finds the children through their parent, so
+        // the shell must still exist while it works.
         let _ = std::process::Command::new("taskkill")
             .args(["/F", "/T", "/PID", &pid.to_string()])
-            .spawn();
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
     }
     #[cfg(unix)]
     {
@@ -1636,15 +1642,100 @@ fn kill_command_tree(child: &mut std::process::Child) {
     let _ = child.kill();
 }
 
+/// Counts "stop" requests. A command the agent started remembers the value it
+/// began with and gives up as soon as it changes.
+static COMMAND_STOP_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// End every command the agent is running right now. Without this, pressing
+/// stop during a long build only took effect when the build ended.
+pub fn stop_running_commands() {
+    COMMAND_STOP_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+const COMMAND_STOPPED: &str = "دستور با توقف کاربر قطع شد";
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+/// How long to wait for the rest of the output once the command itself ended.
+const OUTPUT_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The text after `cmd /S /C`. `/S` removes exactly the outer pair of quotes,
+/// so quotes inside the command arrive as written. The UTF-8 code page keeps
+/// Persian output readable. A command line cannot contain line breaks (cmd
+/// ignores everything after the first one), so lines are chained instead.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_command_line(command: &str) -> String {
+    let mut line = String::new();
+    let mut continued = false;
+    for part in command.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if !line.is_empty() {
+            line.push_str(if continued { " " } else { " & " });
+        }
+        continued = part.ends_with('^') && !part.ends_with("^^");
+        line.push_str(if continued { part[..part.len() - 1].trim_end() } else { part });
+    }
+    format!("\"chcp 65001>nul & {line}\"")
+}
+
+/// Read a pipe to its end on its own thread, keeping only the newest part.
+fn collect_output(
+    mut pipe: impl Read + Send + 'static,
+) -> (std::thread::JoinHandle<()>, std::sync::Arc<std::sync::Mutex<Vec<u8>>>) {
+    const KEEP: usize = COMMAND_OUTPUT_CAP * 4;
+    let kept = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let shared = kept.clone();
+    let reader = std::thread::spawn(move || {
+        let mut chunk = [0u8; 8192];
+        loop {
+            let n = match pipe.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            };
+            let mut buf = shared.lock().unwrap_or_else(|e| e.into_inner());
+            buf.extend_from_slice(&chunk[..n]);
+            if buf.len() > KEEP * 2 {
+                let extra = buf.len() - KEEP;
+                buf.drain(..extra);
+            }
+        }
+    });
+    (reader, kept)
+}
+
+/// Bytes to text. Tools that ignore the code page still send other encodings:
+/// the unreadable characters are replaced and the rest is kept.
+fn output_text(kept: &std::sync::Mutex<Vec<u8>>) -> String {
+    let buf = kept.lock().unwrap_or_else(|e| e.into_inner());
+    String::from_utf8_lossy(&buf).into_owned()
+}
+
 /// Spawn the shell with the command, bounded by `timeout`. stdout+stderr are
 /// drained on separate threads (avoids pipe deadlocks), the child is killed
 /// on timeout. Returns (exit code, capped combined output).
 fn run_command_capped(command: &str, cwd: Option<&std::path::Path>, timeout: std::time::Duration) -> Result<(i32, String), String> {
-    let mut cmd = if cfg!(windows) {
+    run_command_until(command, cwd, timeout, || false)
+}
+
+/// Same as `run_command_capped`, and also ends when `stopped` turns true.
+fn run_command_until(
+    command: &str,
+    cwd: Option<&std::path::Path>,
+    timeout: std::time::Duration,
+    stopped: impl Fn() -> bool,
+) -> Result<(i32, String), String> {
+    #[cfg(windows)]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt;
         let mut c = std::process::Command::new("cmd");
-        c.arg("/C").arg(command);
+        c.raw_arg("/S /C").raw_arg(windows_command_line(command));
+        c.creation_flags(CREATE_NO_WINDOW);
         c
-    } else {
+    };
+    #[cfg(not(windows))]
+    let mut cmd = {
         let mut c = std::process::Command::new("sh");
         c.arg("-c").arg(command);
         c
@@ -1654,12 +1745,6 @@ fn run_command_capped(command: &str, cwd: Option<&std::path::Path>, timeout: std
             cmd.current_dir(dir);
         }
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
     // Unix: run in our own process group so a timeout can kill the whole
     // tree (the shell may fork the actual command).
     #[cfg(unix)]
@@ -1667,27 +1752,16 @@ fn run_command_capped(command: &str, cwd: Option<&std::path::Path>, timeout: std
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
+    // Nobody can answer a question the command asks, so it gets no input.
     let mut child = cmd
+        .env("PYTHONIOENCODING", "utf-8")
+        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .map_err(|e| format!("اجرای دستور ناموفق بود: {e}"))?;
-    let out_thread = {
-        let mut stdout = child.stdout.take().expect("stdout piped");
-        std::thread::spawn(move || {
-            let mut buf = String::new();
-            let _ = Read::read_to_string(&mut stdout, &mut buf);
-            buf
-        })
-    };
-    let err_thread = {
-        let mut stderr = child.stderr.take().expect("stderr piped");
-        std::thread::spawn(move || {
-            let mut buf = String::new();
-            let _ = Read::read_to_string(&mut stderr, &mut buf);
-            buf
-        })
-    };
+    let (out_reader, out) = collect_output(child.stdout.take().expect("stdout piped"));
+    let (err_reader, err) = collect_output(child.stderr.take().expect("stderr piped"));
     let start = std::time::Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -1695,18 +1769,31 @@ fn run_command_capped(command: &str, cwd: Option<&std::path::Path>, timeout: std
             Ok(None) => {}
             Err(e) => return Err(format!("پیگیری اجرای دستور ناموفق بود: {e}")),
         }
+        if stopped() {
+            kill_command_tree(&mut child);
+            let _ = child.wait();
+            return Err(COMMAND_STOPPED.into());
+        }
         if start.elapsed() > timeout {
             kill_command_tree(&mut child);
             let _ = child.wait();
-            // Drain threads are left detached: killing the tree closes the
-            // pipes, but we must not block on a late child here.
-            return Err(format!("دستور بیش از {} ثانیه طول کشید و متوقف شد", timeout.as_secs()));
+            // Say what it printed until then; that is usually the reason.
+            let so_far = cap_output(&format!("{}{}", output_text(&out), output_text(&err)), COMMAND_OUTPUT_CAP);
+            let mut message = format!("دستور بیش از {} ثانیه طول کشید و متوقف شد", timeout.as_secs());
+            if !so_far.trim().is_empty() {
+                message.push_str(&format!("\nخروجی تا آن لحظه:\n{so_far}"));
+            }
+            return Err(message);
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
-    let stdout = out_thread.join().unwrap_or_default();
-    let stderr = err_thread.join().unwrap_or_default();
-    let combined = format!("{stdout}{stderr}");
+    // A server the command left running keeps the pipes open for good, so the
+    // end of the output is awaited only briefly.
+    let ended = std::time::Instant::now();
+    while !(out_reader.is_finished() && err_reader.is_finished()) && ended.elapsed() < OUTPUT_GRACE {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let combined = format!("{}{}", output_text(&out), output_text(&err));
     let exit = status.code().unwrap_or(-1);
     Ok((exit, cap_output(&combined, COMMAND_OUTPUT_CAP)))
 }
@@ -1759,10 +1846,13 @@ fn run_command_full_access(command: &str, cwd: &str, timeout_secs: u64) -> ToolO
     };
     let cwd_owned = cwd.to_string();
     let cmd_owned = command.clone();
+    let epoch = COMMAND_STOP_EPOCH.load(std::sync::atomic::Ordering::SeqCst);
     let result = std::thread::spawn(move || {
         let cwd_path = std::path::PathBuf::from(&cwd_owned);
         let cwd_arg = if cwd_path.is_dir() { Some(cwd_path.as_path()) } else { None };
-        run_command_capped(&cmd_owned, cwd_arg, std::time::Duration::from_secs(timeout_secs))
+        run_command_until(&cmd_owned, cwd_arg, std::time::Duration::from_secs(timeout_secs), || {
+            COMMAND_STOP_EPOCH.load(std::sync::atomic::Ordering::SeqCst) != epoch
+        })
     })
     .join()
     .unwrap_or(Err("execution worker failed".into()));
@@ -1895,7 +1985,10 @@ async fn run_code_tool(input: &Value, full_access_mode: bool, command_cwd: &str,
     let dir = data_root.join("code");
     std::fs::create_dir_all(&dir).map_err(|e| format!("ساخت پوشهٔ کد موقت نشد: {e}"))?;
     let script = dir.join(format!("{id}.{ext}"));
-    std::fs::write(&script, &code).map_err(|e| format!("ذخیرهٔ اسکریپت موقت نشد: {e}"))?;
+    // Windows PowerShell reads a script without this mark in the system's old
+    // encoding and garbles Persian text.
+    let mark = if lang == "powershell" { "\u{feff}" } else { "" };
+    std::fs::write(&script, format!("{mark}{code}")).map_err(|e| format!("ذخیرهٔ اسکریپت موقت نشد: {e}"))?;
     let command = code_command(&lang, &script)?;
     let note = format!("کد به‌صورت اسکریپت موقت ذخیره شد: {}\nزبان: {lang}\n", script.display());
     let outcome = if full_access_mode {
@@ -2499,11 +2592,68 @@ mod tests {
     }
 
     #[test]
+    fn stop_ends_a_running_command() {
+        let hang = if cfg!(windows) { "ping 127.0.0.1 -n 15" } else { "sleep 5" };
+        let started = std::time::Instant::now();
+        let err = run_command_until(hang, None, std::time::Duration::from_secs(30), || {
+            started.elapsed() > std::time::Duration::from_millis(300)
+        })
+        .expect_err("a stopped command must not report success");
+        assert_eq!(err, COMMAND_STOPPED);
+        assert!(started.elapsed() < std::time::Duration::from_secs(4), "stop did not end it promptly");
+    }
+
+    #[test]
+    fn quotes_and_persian_survive_the_shell() {
+        let dir = terminal_temp("quotes");
+        let script = dir.join("a b.txt");
+        std::fs::write(&script, "سلام").expect("write");
+        let show = if cfg!(windows) { "type" } else { "cat" };
+        let (exit, out) = run_command_capped(
+            &format!("{show} \"{}\"", script.display()),
+            None,
+            std::time::Duration::from_secs(10),
+        )
+        .expect("must run");
+        assert_eq!(exit, 0, "output: {out}");
+        assert!(out.contains("سلام"), "output: {out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn every_line_of_a_command_runs() {
+        let (exit, out) = run_command_capped("echo one\necho two", None, std::time::Duration::from_secs(10))
+            .expect("must run");
+        assert_eq!(exit, 0);
+        assert!(out.contains("one") && out.contains("two"), "output: {out}");
+        assert_eq!(windows_command_line("a ^\n  b\n\nc"), "\"chcp 65001>nul & a b & c\"");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_bytes_do_not_empty_the_output() {
+        let (_, out) = run_command_capped("printf 'ok \\377 end'", None, std::time::Duration::from_secs(10))
+            .expect("must run");
+        assert!(out.starts_with("ok ") && out.ends_with(" end"), "output: {out}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_process_left_behind_does_not_block_the_answer() {
+        let started = std::time::Instant::now();
+        let (exit, out) = run_command_capped("echo ready; sleep 20 &", None, std::time::Duration::from_secs(30))
+            .expect("must run");
+        assert_eq!(exit, 0);
+        assert!(out.contains("ready"));
+        assert!(started.elapsed() < std::time::Duration::from_secs(8), "waited for the background process");
+    }
+
+    #[test]
     fn terminal_capped_output_and_exit_codes() {
         let (exit, _out) = run_command_capped("exit 3", None, std::time::Duration::from_secs(10))
             .expect("exit 3 must run");
         assert_eq!(exit, 3);
-        // Large output is capped to the 16KB tail (pure cap logic is tested
+        // Large output is capped to its tail (pure cap logic is tested
         // above; here we only assert the runner returns capped output).
         let big = if cfg!(windows) {
             "for /L %i in (1,1,30000) do @echo line-%i"

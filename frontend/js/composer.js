@@ -1,0 +1,420 @@
+/* Atria UI · composer: writing, attachments, snippets, modes and the ⋯ menu */
+'use strict';
+
+/* ---------------- writing and sending ---------------- */
+
+function autosize() {
+  els.input.style.height = 'auto';
+  els.input.style.height = Math.min(200, els.input.scrollHeight) + 'px';
+  const files = [...st.pendingImgs, ...st.pendingFiles];
+  els.btnSend.disabled = (!els.input.value.trim() && !files.length) || files.some((x) => x.loading);
+}
+// Opens the exact setting that is missing and says what it is.
+function readyToSend() {
+  const conn = activeConn();
+  const problem = connProblem(conn);
+  if (!problem) return true;
+  openConns(conn ? conn.id : null);
+  toast(conn ? `${iso(conn.name)} هنوز آماده نیست: ${problem}` : 'برای شروع یک اتصال بساز.', 'warn');
+  return false;
+}
+function send() {
+  const text = expandSnippet(els.input.value).trim();
+  const images = st.pendingImgs.slice();
+  const files = st.pendingFiles.slice();
+  if (!text && !images.length && !files.length) return;
+  if ([...images, ...files].some((x) => x.loading)) return toast('پیوست هنوز در حال خواندن است.', 'warn');
+  if (st.sending) {
+    return toast(st.run && st.run.chatId !== st.currentId ? 'پاسخ یک گفتگوی دیگر هنوز تمام نشده است.' : 'پاسخ قبلی هنوز تمام نشده است.', 'warn');
+  }
+  if (!currentChat()) newChat(true);
+  if (!readyToSend()) return;
+  const chat = currentChat();
+  const message = { role: 'user', text, plain: text, ts: Date.now() };
+  if (images.length) message.images = images;
+  if (files.length) message.files = files;
+  chat.messages.push(message);
+  if (chat.title === DEFAULT_TITLE) {
+    chat.title = clip((text || (files[0] || images[0]).name || 'پیوست').replace(/\s+/g, ' '), 48);
+  }
+  saveChats(chat.id);
+  closeSearch();
+  closeSnippetMenu();
+  els.messages.appendChild(messageEl(message));
+  els.input.value = '';
+  clearAttach();
+  startTurn();
+}
+
+/* ---------------- attachments ---------------- */
+
+const MAX_IMGS = 4;
+const MAX_IMG_BYTES = 4500 * 1024;
+const MAX_FILES = 8;
+const MAX_TEXT_FILE_BYTES = 200 * 1024;
+const MAX_BIN_FILE_BYTES = 10 * 1024 * 1024;
+const IMG_MEDIA = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+const TEXT_EXT = /\.(txt|md|markdown|rs|js|cjs|mjs|ts|jsx|tsx|py|rb|go|java|kt|c|cc|cpp|h|hpp|cs|php|pl|lua|sh|bash|bat|ps1|sql|json|json5|ya?ml|toml|ini|cfg|conf|xml|html?|css|scss|csv|tsv|log|env|gitignore|dockerfile|makefile|svelte|vue|tex|r)$/i;
+function isTextFile(name, type) { return /^text\//.test(type || '') || TEXT_EXT.test(name || ''); }
+function imageMedia(name) { return IMG_MEDIA[(/\.([a-z]+)$/i.exec(name || '') || ['', ''])[1].toLowerCase()] || ''; }
+
+function attachAllowed() {
+  const conn = activeConn();
+  if (!conn || conn.kind !== 'deepseek_web') return true;
+  toast('حساب وب DeepSeek پیوست فایل و تصویر ندارد. برای این کار اتصال دیگری انتخاب کن.', 'warn');
+  return false;
+}
+// Takes a place in the tray at once, so the limit holds even while several
+// files are still being read. Returns null when the tray is full.
+function reserve(list, max, what, entry) {
+  if (list.length >= max) { toast(`حداکثر ${faNum(max)} ${what} در هر پیام.`, 'warn'); return null; }
+  const slot = { ...entry, loading: true };
+  list.push(slot);
+  renderAttachTray();
+  return slot;
+}
+function settle(slot, values) { delete slot.loading; Object.assign(slot, values); renderAttachTray(); }
+function dropSlot(slot, reason) {
+  st.pendingImgs = st.pendingImgs.filter((x) => x !== slot);
+  st.pendingFiles = st.pendingFiles.filter((x) => x !== slot);
+  renderAttachTray();
+  if (reason) toast(iso(slot.name) + ': ' + reason, 'err');
+}
+function readBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const m = /^data:([^;,]*)[^,]*;base64,(.*)$/s.exec(String(reader.result || ''));
+      if (m) resolve({ media: m[1], data: m[2] }); else reject(new Error('محتوای فایل خوانده نشد'));
+    };
+    reader.onerror = () => reject(new Error('محتوای فایل خوانده نشد'));
+    reader.readAsDataURL(file);
+  });
+}
+async function stashBinary(slot, base64) {
+  const path = await window.__atria.files_stash(slot.name, base64);
+  settle(slot, { path });
+}
+async function addUploadFiles(files) {
+  const list = Array.from(files || []);
+  if (!list.length || !attachAllowed()) return;
+  await Promise.all(list.map(async (f) => {
+    const name = f.name || 'فایل';
+    const media = IMG_MEDIA[(f.type || '').split('/')[1]] || imageMedia(name);
+    if (media) {
+      if (f.size > MAX_IMG_BYTES) return toast(iso(name) + ': تصویر بزرگ‌تر از ۴٫۵ مگابایت است.', 'warn');
+      const slot = reserve(st.pendingImgs, MAX_IMGS, 'تصویر', { name });
+      if (!slot) return;
+      try { settle(slot, { media, data: (await readBase64(f)).data }); } catch (e) { dropSlot(slot, errText(e)); }
+      return;
+    }
+    if (f.size > MAX_BIN_FILE_BYTES) return toast(iso(name) + ': فایل بزرگ‌تر از ۱۰ مگابایت است.', 'warn');
+    const asText = isTextFile(name, f.type) && f.size <= MAX_TEXT_FILE_BYTES;
+    const slot = reserve(st.pendingFiles, MAX_FILES, 'فایل', { name, size: f.size, kind: asText ? 'text' : 'binary' });
+    if (!slot) return;
+    try {
+      if (asText) settle(slot, { text: String(await f.text()) });
+      else await stashBinary(slot, (await readBase64(f)).data);
+    } catch (e) { dropSlot(slot, errText(e)); }
+  }));
+}
+// Files dropped on the window arrive as paths; the engine reads them.
+async function onFilesDropped(paths) {
+  if (!paths.length || !attachAllowed()) return;
+  let results = [];
+  try { results = await window.__atria.invoke('files_read', { paths }) || []; }
+  catch (e) { return toast('فایل‌ها خوانده نشدند: ' + errText(e), 'err'); }
+  for (const f of results) {
+    const media = f.kind === 'image' ? imageMedia(f.name) : '';
+    if (f.error) toast(iso(f.name) + ': ' + f.error, 'warn');
+    else if (f.kind === 'image' && !media) toast(iso(f.name) + ': این نوع تصویر پشتیبانی نمی‌شود.', 'warn');
+    else if (f.kind === 'image' && f.b64) {
+      const slot = reserve(st.pendingImgs, MAX_IMGS, 'تصویر', { name: f.name });
+      if (slot) settle(slot, { media, data: f.b64 });
+    } else {
+      const slot = reserve(st.pendingFiles, MAX_FILES, 'فایل', { name: f.name, size: f.size, kind: f.kind === 'text' ? 'text' : 'binary' });
+      if (!slot) continue;
+      if (slot.kind === 'text') settle(slot, { text: String(f.text || '') });
+      else await stashBinary(slot, f.b64 || '').catch((e) => dropSlot(slot, errText(e)));
+    }
+  }
+  els.input.focus();
+}
+function renderAttachTray() {
+  if (!els.imgTray) return;
+  els.imgTray.innerHTML = '';
+  setHidden(els.imgTray, !st.pendingImgs.length && !st.pendingFiles.length);
+  const x = (slot) => iconButton('close', 'حذف پیوست', () => dropSlot(slot), 'img-x');
+  for (const im of st.pendingImgs) {
+    els.imgTray.appendChild(h('div.img-chip', { cls: im.loading ? 'loading' : '', title: im.name },
+      im.data ? h('img', { alt: im.name || '', src: 'data:' + im.media + ';base64,' + im.data }) : null, x(im)));
+  }
+  for (const fl of st.pendingFiles) {
+    els.imgTray.appendChild(h('div.file-chip', { cls: fl.loading ? 'loading' : '', title: fl.name },
+      iconEl('file'), h('span', { text: fl.name, attrs: { dir: 'auto' } }), h('small', { text: fl.loading ? 'در حال خواندن…' : fmtBytes(fl.size) }), x(fl)));
+  }
+  autosize();
+}
+function clearAttach() { st.pendingImgs = []; st.pendingFiles = []; renderAttachTray(); }
+
+/* ---------------- snippets («/نام») ---------------- */
+
+const LS_SNIPS = 'atria.snippets.v1';
+const SNIP_NAME = '[\\p{L}\\p{N}_.\\-\\u200c]';
+let snipsCache = null;
+let snipMenu = null;
+let snipSel = 0;
+let snipEditing = '';
+
+function snippets() {
+  if (snipsCache) return snipsCache;
+  try { snipsCache = JSON.parse(localStorage.getItem(LS_SNIPS) || '[]'); } catch { snipsCache = []; }
+  snipsCache = (Array.isArray(snipsCache) ? snipsCache : []).filter((x) => x && x.name);
+  return snipsCache;
+}
+function saveSnippets() {
+  try { localStorage.setItem(LS_SNIPS, JSON.stringify(snippets())); }
+  catch (e) { toast('متن آماده ذخیره نشد: ' + errText(e), 'err'); }
+}
+// The «/name» being typed at the start of the composer, or null.
+function snippetName() {
+  const m = new RegExp('^\\s*/(' + SNIP_NAME + '*)$', 'u').exec(els.input.value);
+  return m ? m[1] : null;
+}
+function matchingSnippets() {
+  const name = snippetName();
+  return name === null ? [] : snippets().filter((x) => foldText(x.name).startsWith(foldText(name)));
+}
+// Replaces a complete «/name» at the start with its text, with or without
+// words after it.
+function expandSnippet(value) {
+  const m = new RegExp('^\\s*/(' + SNIP_NAME + '+)(?=\\s|$)', 'u').exec(value);
+  const hit = m && snippets().find((x) => foldText(x.name) === foldText(m[1]));
+  return hit ? hit.text + value.slice(m[0].length) : value;
+}
+function closeSnippetMenu() {
+  if (snipMenu) snipMenu.remove();
+  snipMenu = null;
+  snipSel = 0;
+}
+function paintSnippetMenu() {
+  const items = matchingSnippets();
+  if (!items.length) return closeSnippetMenu();
+  if (!snipMenu) {
+    snipMenu = h('div.snippet-menu', { attrs: { role: 'listbox', 'aria-label': 'متن‌های آماده' } });
+    els.input.closest('.composer').appendChild(snipMenu);
+  }
+  snipSel = Math.min(snipSel, items.length - 1);
+  snipMenu.innerHTML = '';
+  items.forEach((it, i) => snipMenu.appendChild(h('div.sm-item', {
+    cls: i === snipSel ? 'sel' : '', attrs: { role: 'option', 'aria-selected': String(i === snipSel) },
+    onmousedown: (e) => { e.preventDefault(); applySnippet(it); },
+  }, h('span.sm-name', { text: '/' + it.name, attrs: { dir: 'ltr' } }), h('span.sm-prev', { text: clip(it.text.replace(/\s+/g, ' '), 90), attrs: { dir: 'auto' } }))));
+}
+function applySnippet(it) {
+  els.input.value = it.text;
+  closeSnippetMenu();
+  autosize();
+  els.input.focus();
+}
+// True when the open menu used the key, so the composer must not act on it.
+function snippetKey(e) {
+  if (!snipMenu) return false;
+  const items = matchingSnippets();
+  if (!items.length) return false;
+  if (e.key === 'ArrowDown') snipSel = (snipSel + 1) % items.length;
+  else if (e.key === 'ArrowUp') snipSel = (snipSel - 1 + items.length) % items.length;
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSnippetMenu(); return true; }
+  else if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); applySnippet(items[snipSel]); return true; }
+  else return false;
+  e.preventDefault();
+  paintSnippetMenu();
+  return true;
+}
+
+function openSnippets() {
+  editSnippet('');
+  openModal(els.snippetsModal);
+}
+function editSnippet(name) {
+  const it = snippets().find((x) => x.name === name);
+  snipEditing = it ? it.name : '';
+  els.snipName.value = it ? it.name : '';
+  els.snipText.value = it ? it.text : '';
+  els.snipTitle.textContent = it ? 'ویرایش ' + ltr('/' + it.name) : 'متن آمادهٔ جدید';
+  setHidden(els.snipDelete, !it);
+  setHidden(els.snipNew, !it);
+  renderSnippetList();
+}
+function renderSnippetList() {
+  els.snipList.innerHTML = '';
+  if (!snippets().length) els.snipList.appendChild(h('div.empty-note', { text: 'متنی را که زیاد می‌نویسی این‌جا ذخیره کن و بعد با «/نام» صدایش بزن.' }));
+  for (const it of snippets()) {
+    els.snipList.appendChild(h('button.snip-item', { cls: it.name === snipEditing ? 'active' : '', onclick: () => editSnippet(it.name) },
+      h('span.sn-name', { text: '/' + it.name, attrs: { dir: 'ltr' } }), h('span.sn-prev', { text: clip(it.text.replace(/\s+/g, ' '), 90), attrs: { dir: 'auto' } })));
+  }
+}
+function saveSnippet() {
+  const name = String(els.snipName.value || '').trim().replace(/^\//, '').toLowerCase();
+  const text = String(els.snipText.value || '');
+  if (!new RegExp('^' + SNIP_NAME + '{1,40}$', 'u').test(name)) return toast('نام باید ۱ تا ۴۰ نویسه و بدون فاصله باشد؛ حرف، عدد، نقطه، خط تیره و زیرخط.', 'warn');
+  if (!text.trim()) return toast('متن خالی است.', 'warn');
+  const items = snippets();
+  if (name !== snipEditing && items.some((x) => x.name === name)) return toast('متنی با همین نام داری.', 'warn');
+  const old = items.find((x) => x.name === snipEditing);
+  if (old) { old.name = name; old.text = text; } else items.push({ name, text });
+  saveSnippets();
+  editSnippet(name);
+  toast(ltr('/' + name) + ' ذخیره شد.', 'ok');
+}
+function deleteSnippet() {
+  const items = snippets();
+  const at = items.findIndex((x) => x.name === snipEditing);
+  if (at < 0) return;
+  const [gone] = items.splice(at, 1);
+  saveSnippets();
+  editSnippet('');
+  toast(ltr('/' + gone.name) + ' حذف شد.', '', { action: { label: 'بازگرداندن', run: () => {
+    if (snippets().some((x) => x.name === gone.name)) return;
+    snippets().push(gone);
+    saveSnippets();
+    editSnippet(gone.name);
+  } } });
+}
+
+/* ---------------- modes ---------------- */
+
+function setCodex(on) {
+  if ((st.settings.codex === true) === on) return;
+  st.settings.codex = on;
+  saveSettings();
+  syncChips();
+  els.input.focus();
+}
+function toggleThinking() {
+  st.settings.thinking = !st.settings.thinking;
+  els.thinkVal.checked = st.settings.thinking;
+  saveSettings();
+  syncChips();
+}
+function syncChips() {
+  const codex = st.settings.codex === true;
+  const full = st.settings.full_access_mode === true;
+  const press = (btn, on) => { if (!btn) return; btn.classList.toggle('on', on); btn.setAttribute(btn.getAttribute('role') === 'menuitemcheckbox' ? 'aria-checked' : 'aria-pressed', String(on)); };
+  press(els.codexChatBtn, !codex);
+  press(els.codexCodeBtn, codex);
+  press(els.chipThink, !!st.settings.thinking);
+  press(els.fullAccessIndicator, full);
+  if (els.codexSwitch) els.codexSwitch.classList.toggle('codex-on', codex);
+  els.input.placeholder = codex ? 'چه کدی را بسازم، بررسی یا درست کنم؟' : 'پیامت را بنویس…';
+  syncModeNote();
+}
+// Whatever runs without asking is stated next to the composer for as long as
+// it is on.
+function syncModeNote() {
+  if (!els.modeNote) return;
+  const codex = st.settings.codex === true;
+  const full = st.settings.full_access_mode === true;
+  setHidden(els.modeNote, !codex && !full);
+  if (!codex && !full) return;
+  const folder = (projectForChat(currentChat()) || {}).folder;
+  els.modeNote.dataset.tone = full ? 'warn' : '';
+  els.modeNoteText.textContent = full
+    ? 'Full Access روشن است: همهٔ ابزارها بدون پرسش کار می‌کنند.'
+    : (st.settings.terminal_tools ? 'کدکس دستورها را بدون پرسش اجرا می‌کند' : 'ترمینال در تنظیمات خاموش است و کدکس دستوری اجرا نمی‌کند')
+      + (folder ? '؛ پوشهٔ کار: ' + ltr(folder) : '؛ پوشهٔ کار ورک‌اسپیس است. برای کار روی پروژهٔ خودت یک پروژه با پوشه انتخاب کن.');
+  els.modeNoteBtn.textContent = full ? 'خاموش کن' : folder ? '' : 'انتخاب پروژه';
+  setHidden(els.modeNoteBtn, !full && !!folder);
+  els.modeNoteBtn.onclick = (e) => { e.stopPropagation(); if (full) setFullAccessMode(false); else openProjectMenu(); };
+}
+
+/* ---------------- ⋯ menu ---------------- */
+
+function closeMoreMenu() {
+  setHidden(els.moreMenu, true);
+  els.btnMore.classList.remove('open');
+  els.btnMore.setAttribute('aria-expanded', 'false');
+}
+function openMoreMenu() {
+  setHidden(els.moreMenu, false);
+  els.btnMore.classList.add('open');
+  els.btnMore.setAttribute('aria-expanded', 'true');
+}
+async function pasteClipboard() {
+  try {
+    const text = String(await window.__atria.invoke('clipboard_read', {}) || '');
+    if (!text) return toast('کلیپ‌بورد متنی ندارد.', 'warn');
+    els.input.value = (els.input.value ? els.input.value + '\n' : '') + text;
+    autosize();
+    els.input.focus();
+  } catch (e) { toast('کلیپ‌بورد خوانده نشد: ' + errText(e), 'warn'); }
+}
+
+let dictation = null;
+function toggleDictation() {
+  if (dictation) { try { dictation.stop(); } catch {} return; }
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) return toast('گفتار به متن روی این سیستم در دسترس نیست.', 'warn');
+  const rec = new Recognition();
+  const finish = () => { dictation = null; els.btnMic.classList.remove('on'); };
+  rec.lang = 'fa-IR';
+  rec.onresult = (ev) => {
+    const text = Array.from(ev.results || []).map((r) => r[0] && r[0].transcript || '').join(' ').trim();
+    if (!text) return;
+    els.input.value = (els.input.value ? els.input.value + ' ' : '') + text;
+    autosize();
+  };
+  rec.onerror = (ev) => { finish(); if (ev.error !== 'aborted') toast(ev.error === 'no-speech' ? 'صدایی نشنیدم.' : 'گفتار به متن کار نکرد: ' + ltr(ev.error || '?'), 'warn'); };
+  rec.onend = finish;
+  try {
+    rec.start();
+    dictation = rec;
+    els.btnMic.classList.add('on');
+    toast('بگو؛ برای پایان دوباره دکمهٔ گفتار را بزن.', 'ok');
+  } catch (e) { finish(); toast('گفتار به متن شروع نشد: ' + errText(e), 'err'); }
+}
+
+/* ---------------- wiring ---------------- */
+
+function bindComposer() {
+  els.input.addEventListener('input', () => { autosize(); paintSnippetMenu(); });
+  els.input.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return; // an input method is still writing a word
+    if (snippetKey(e)) return;
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+  els.input.addEventListener('blur', () => setTimeout(closeSnippetMenu, 150));
+  els.input.addEventListener('paste', (e) => {
+    const files = e.clipboardData ? Array.from(e.clipboardData.files || []) : [];
+    if (files.length) { e.preventDefault(); addUploadFiles(files); }
+  });
+  els.btnSend.onclick = send;
+  els.btnStop.onclick = stop;
+  els.btnAttach.onclick = () => els.fileInput.click();
+  els.fileInput.onchange = () => { addUploadFiles(els.fileInput.files); els.fileInput.value = ''; };
+  els.btnClipboard.onclick = pasteClipboard;
+  els.btnMic.onclick = toggleDictation;
+  els.btnChatSearch.onclick = openSearch;
+  els.chipThink.onclick = toggleThinking;
+  els.fullAccessIndicator.onclick = () => { closeMoreMenu(); setFullAccessMode(st.settings.full_access_mode !== true); };
+  els.codexChatBtn.onclick = () => setCodex(false);
+  els.codexCodeBtn.onclick = () => setCodex(true);
+  els.projectChip.onclick = (e) => {
+    e.stopPropagation();
+    if (els.projectMenu.classList.contains('hidden')) openProjectMenu(); else closeProjectMenu();
+  };
+  els.btnMore.onclick = (e) => {
+    e.stopPropagation();
+    if (els.moreMenu.classList.contains('hidden')) openMoreMenu(); else closeMoreMenu();
+  };
+  // One-off actions close the menu; the two switches leave it open.
+  for (const btn of [els.btnAttach, els.btnClipboard, els.btnMic, els.btnChatSearch]) btn.addEventListener('click', closeMoreMenu);
+  for (const menu of [els.moreMenu, els.projectMenu]) menu.addEventListener('keydown', (e) => menuKeys(menu, e));
+  document.querySelectorAll('.chip[data-q]').forEach((c) => {
+    c.onclick = () => { els.input.value = c.dataset.q; autosize(); els.input.focus(); };
+  });
+  els.snippetsManageBtn.onclick = openSnippets;
+  els.snipSave.onclick = saveSnippet;
+  els.snipDelete.onclick = deleteSnippet;
+  els.snipNew.onclick = () => { editSnippet(''); els.snipName.focus(); };
+}

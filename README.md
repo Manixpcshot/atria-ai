@@ -83,6 +83,9 @@ cargo build --release -p atria-app
 
 # تست‌های موتور
 cargo test -p atria-core
+
+# آزمون رابط کاربری (Node 22 یا 24)
+npm ci --prefix tests && node tests/ui_harness.mjs
 ```
 
 ساخت خودکار ویندوز، مک و لینوکس با **GitHub Actions** انجام می‌شود. ورک‌فلو [`.github/workflows/windows-release.yml`](.github/workflows/windows-release.yml) برای هر pull request فقط می‌سازد و تست می‌کند؛ با push شدن تگ `vX.Y.Z`، بعد از سبز شدن هر سه پلتفرم فایل‌ها را با checksum و مانیفست امضاشدهٔ Ed25519 منتشر می‌کند. کلید خصوصی امضا فقط در GitHub Actions Secret با نام `ATRIA_UPDATE_PRIVATE_KEY` نگه‌داری می‌شود؛ کلید عمومی در برنامه تعبیه شده است. یادداشت‌های نصب و تغییرات هر نسخه در `docs/releases/` نگهداری می‌شوند.
@@ -102,7 +105,10 @@ atria-desktop/
 │   │   ├── src/github.rs    # خواندن GitHub و mutationهای مرحله‌بندی‌شده
 │   │   └── src/memory.rs    # حافظهٔ پایدار remember/recall
 │   └── atria-app/       # 🖥 پوستهٔ Tauri v2 + پنجرهٔ سفارشی
-├── frontend/            # 🎨 UI انیمیشنی (HTML/CSS/JS + وزیرمی‌دان)
+├── frontend/            # 🎨 UI (HTML/CSS/JS ساده، بدون مرحلهٔ build + وزیرمتن)
+│   ├── index.html · styles.css
+│   └── js/              # هر بخش یک فایل: run (پاسخ زنده)، chats، composer، tools، settings، connections، …
+├── tests/ui_harness.mjs # آزمون UI: صفحهٔ واقعی در jsdom + تطبیق هر فراخوانی با امضای Rust
 └── .github/workflows/   # ساخت خودکار ویندوز → ضمیمه به Release
 ```
 

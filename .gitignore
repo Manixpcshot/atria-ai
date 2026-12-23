@@ -10,7 +10,7 @@ dist/
 .DS_Store
 Thumbs.db
 
-# Env / secrets (defaults live in frontend/app.js for this private repo)
+# Env / secrets (keys live in the OS credential store, never in the repo)
 .env
 *.local
 

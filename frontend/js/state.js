@@ -1,0 +1,211 @@
+/* Atria UI · state, storage and disk sync */
+'use strict';
+
+const DEFAULTS = {
+  provider: 'atria',
+  api_key: '',
+  base_url: 'https://api.atria-asi.ai',
+  api_kind: 'anthropic',
+  model: 'Atria-Dawn-Preview',
+  thinking: true,
+  codex: false,
+  temp: 0.7,
+  stream: true,
+  system: PERSONA,
+  max_tokens: 8192,
+  context_tokens: 32768,
+  tools_enabled: true,
+  file_tools: true,
+  web_tools: true,
+  github_tools: true,
+  autonomous_mode: false,
+  full_access_mode: false,
+  full_access_profile: true,
+  full_access_system: false,
+  computer_tools: true,
+  mcp_servers: [],
+  workspace: '',
+  downloads_root: '',
+  terminal_tools: true,
+  ds_search: false,
+  auto_mem: false,
+  speech_out: true,
+};
+const LS_SETTINGS = 'atria.settings.v2';
+const LS_CHATS = 'atria.chats.v1';
+const LS_CURRENT = 'atria.current.v1';
+const LS_CONNS = 'atria.conns.v1';
+const LS_ACTIVE_CONN = 'atria.activeconn.v1';
+const LS_PROJECTS = 'atria.projects.v1';
+const LS_CURRENT_PROJECT = 'atria.currentproject.v1';
+
+const st = {
+  settings: loadSettings(),
+  chats: loadChats(),
+  projects: loadProjects(),
+  currentProjectId: localStorage.getItem(LS_CURRENT_PROJECT) || '', // the one open in the projects window
+  currentId: localStorage.getItem(LS_CURRENT) || null,
+  sending: false,
+  run: null,      // the request in flight and its on-screen parts
+  conns: [],
+  activeConnId: '',
+  pendingImgs: [],
+  pendingFiles: [],
+};
+const dirtyChats = new Set();
+const goneChats = new Set();
+let flushTimer = 0;
+let diskDirs = null;
+
+function uid(prefix) { return prefix + Date.now() + Math.random().toString(36).slice(2, 7); }
+
+/* ---------------- settings ---------------- */
+
+function loadSettings() {
+  let s;
+  try { s = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}') }; }
+  catch { s = { ...DEFAULTS }; }
+  // The engine's own limits; also repairs broken values from old versions.
+  s.max_tokens = Math.min(65536, Math.max(256, Number(s.max_tokens) || DEFAULTS.max_tokens));
+  s.context_tokens = Math.min(200000, Math.max(4096, Number(s.context_tokens) || DEFAULTS.context_tokens));
+  for (const key of ['web_tools', 'github_tools', 'full_access_profile', 'computer_tools', 'terminal_tools', 'speech_out']) s[key] = s[key] !== false;
+  for (const key of ['autonomous_mode', 'full_access_mode', 'full_access_system', 'auto_mem']) s[key] = s[key] === true;
+  s.downloads_root = typeof s.downloads_root === 'string' ? s.downloads_root : '';
+  s.mcp_servers = Array.isArray(s.mcp_servers) ? s.mcp_servers : [];
+  return s;
+}
+function saveSettings() {
+  const persisted = { ...st.settings };
+  if (Array.isArray(persisted.mcp_servers)) persisted.mcp_servers = mcpForStorage(persisted.mcp_servers);
+  delete persisted.api_key; // secrets live in the OS credential store, never in browser storage
+  localStorage.setItem(LS_SETTINGS, JSON.stringify(persisted));
+  if (els.mpName) els.mpName.textContent = effModel() || '—';
+}
+let saveSetTimer = 0;
+function saveSettingsSoon() {
+  clearTimeout(saveSetTimer);
+  saveSetTimer = setTimeout(() => { saveSetTimer = 0; saveSettings(); }, 250);
+}
+// Moves users who are still on the old stock persona (or an empty one) to the
+// current text. Custom prompts are left alone.
+function migratePersona() {
+  if (localStorage.getItem('atria.persona.v2')) return;
+  const cur = st.settings.system || '';
+  if (!cur.trim() || cur.trim() === PERSONA_LEGACY.trim()) {
+    st.settings.system = PERSONA;
+    saveSettings();
+  }
+  localStorage.setItem('atria.persona.v2', '1');
+}
+
+/* ---------------- conversations ---------------- */
+
+function loadChats() {
+  try {
+    const list = JSON.parse(localStorage.getItem(LS_CHATS) || '[]');
+    return Array.isArray(list) ? list.filter((c) => c && c.id && Array.isArray(c.messages)) : [];
+  } catch { return []; }
+}
+function currentChat() { return st.chats.find((c) => c.id === st.currentId) || null; }
+function chatById(id) { return st.chats.find((c) => c.id === id) || null; }
+function setCurrentId(id) {
+  st.currentId = id || null;
+  if (id) localStorage.setItem(LS_CURRENT, id);
+  else localStorage.removeItem(LS_CURRENT);
+}
+// When something was last said in a chat; the list is ordered by this.
+function chatTime(c) {
+  const last = c.messages[c.messages.length - 1];
+  return Number((last && last.ts) || c.createdAt || 0);
+}
+// Always pass the id of the chat that changed: only those are written to disk,
+// and at the next launch the copy on disk wins.
+function saveChats(changedId) {
+  const chat = changedId ? chatById(changedId) : null;
+  if (chat) { chat.savedAt = Date.now(); dirtyChats.add(changedId); }
+  // The browser copy is only a fallback for the disk; it may hit its quota.
+  try { localStorage.setItem(LS_CHATS, JSON.stringify(st.chats)); } catch {}
+  scheduleFlush();
+}
+function scheduleFlush() {
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(flushChats, 250);
+}
+async function flushChats() {
+  flushTimer = 0;
+  if (!window.__atria || !window.__atria.chats_sync) return;
+  const files = [];
+  for (const c of st.chats) if (dirtyChats.has(c.id)) files.push({ id: c.id, data: JSON.stringify(c), at: c.savedAt });
+  const remove = Array.from(goneChats);
+  if (!files.length && !remove.length) return;
+  try {
+    await window.__atria.chats_sync({ files: files.map(({ id, data }) => ({ id, data })), remove });
+    // A chat that changed again during the write stays marked.
+    for (const f of files) { const c = chatById(f.id); if (!c || c.savedAt === f.at) dirtyChats.delete(f.id); }
+    for (const id of remove) goneChats.delete(id);
+  } catch {
+    setTimeout(() => { if (!flushTimer) scheduleFlush(); }, 2500);
+  }
+}
+function removeChatFile(id) { goneChats.add(id); dirtyChats.delete(id); scheduleFlush(); }
+function wipeChats() {
+  for (const c of st.chats) goneChats.add(c.id);
+  dirtyChats.clear();
+  st.chats = [];
+  try { localStorage.setItem(LS_CHATS, '[]'); } catch {}
+  scheduleFlush();
+  newChat(true);
+}
+// The newer copy of the same chat. Older files have no savedAt; there the one
+// with more messages wins, and the disk wins a tie.
+function newerChat(local, disk) {
+  if (local.savedAt || disk.savedAt) return (local.savedAt || 0) > (disk.savedAt || 0) ? local : disk;
+  return local.messages.length > disk.messages.length ? local : disk;
+}
+// Conversations live in ~/.atria/chats; browser storage is only the cache.
+async function restoreFromDisk() {
+  if (!window.__atria || !window.__atria.chats_load) return;
+  try {
+    diskDirs = await window.__atria.dirs_info();
+    if (!st.settings.workspace && diskDirs && diskDirs.workspace) {
+      st.settings.workspace = String(diskDirs.workspace);
+      if (els.wsVal) els.wsVal.value = st.settings.workspace;
+      saveSettings();
+    }
+    renderStorage();
+    const list = await window.__atria.chats_load();
+    const byId = new Map(st.chats.map((c) => [c.id, c]));
+    let found = 0;
+    for (const raw of list || []) {
+      let c = null;
+      try { c = JSON.parse(raw); } catch { continue; }
+      if (!c || !c.id || !Array.isArray(c.messages) || goneChats.has(c.id)) continue;
+      found++;
+      const local = byId.get(c.id);
+      const keep = local ? newerChat(local, c) : c;
+      if (keep === local) dirtyChats.add(c.id); // the last write before closing did not reach the disk
+      byId.set(c.id, keep);
+    }
+    if (!found) {
+      if (!st.chats.length) return;
+      for (const c of st.chats) dirtyChats.add(c.id); // first run with disk storage
+      flushChats();
+      return;
+    }
+    st.chats = Array.from(byId.values()).sort((a, b) => chatTime(b) - chatTime(a));
+    if (!currentChat()) setCurrentId(st.chats[0] ? st.chats[0].id : null);
+    if (dirtyChats.size) scheduleFlush();
+    renderConvList();
+    renderHistory();
+    renderProjectChip();
+  } catch (e) {
+    toast('خواندن گفتگوها از دیسک ناموفق بود: ' + errText(e), 'err');
+  }
+}
+function renderStorage() {
+  if (!els.storageBox || !diskDirs) return;
+  els.storageBox.innerHTML = '';
+  for (const [label, value] of [['گفتگوها', diskDirs.chats], ['ورک‌اسپیس', diskDirs.workspace], ['حافظه', diskDirs.memory]]) {
+    els.storageBox.appendChild(h('div.st-row', null, h('b', { text: label }), h('span', { text: String(value || '') })));
+  }
+}

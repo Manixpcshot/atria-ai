@@ -334,6 +334,7 @@ pub fn files_stash(name: String, b64: String) -> Result<String, String> {
 #[tauri::command]
 pub fn chat_stop(state: State<'_, AppState>) {
     state.stop.store(true, Ordering::Relaxed);
+    atria_core::tools::stop_running_commands();
 }
 
 /// Check the latest public release after verifying its Ed25519 signature.
@@ -368,6 +369,23 @@ pub fn app_meta() -> serde_json::Value {
 #[tauri::command]
 pub fn memory_list(state: State<'_, AppState>) -> Vec<Note> {
     MemoryStore::open(&state.mem_path).notes().to_vec()
+}
+
+/// Save one note the user typed on the memory page.
+#[tauri::command]
+pub fn memory_add(title: String, content: String, state: State<'_, AppState>) -> Result<(), String> {
+    let (title, content) = (title.trim().to_string(), content.trim().to_string());
+    if title.is_empty() || content.is_empty() {
+        return Err("عنوان و متن یادداشت لازم است".into());
+    }
+    MemoryStore::open(&state.mem_path).add(title, content);
+    Ok(())
+}
+
+/// Delete one note; it is identified by its full content, not by position.
+#[tauri::command]
+pub fn memory_delete(title: String, content: String, ts: String, state: State<'_, AppState>) -> bool {
+    MemoryStore::open(&state.mem_path).remove(&title, &content, &ts)
 }
 
 /// Clear all memory notes.
@@ -483,7 +501,7 @@ pub fn chats_sync(files: Vec<ChatFile>, remove: Vec<String>) -> Result<(), Strin
 /// "Save" dialog; returns the saved path, or `None` when the user cancelled.
 /// The Markdown itself is composed by the UI (it owns the message model).
 #[tauri::command]
-pub fn conv_export(
+pub async fn conv_export(
     app: AppHandle,
     markdown: String,
     suggested_name: String,
@@ -501,7 +519,12 @@ pub fn conv_export(
         .save_file(move |path| {
             let _ = tx.send(path);
         });
-    let chosen = rx.recv().map_err(|e| format!("save dialog closed: {e}"))?;
+    // The dialog runs on the main thread. Waiting for the answer there would
+    // freeze the window (and never return on macOS), so wait on a worker.
+    let chosen = tokio::task::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("save dialog closed: {e}"))?;
     let Some(fp) = chosen else {
         return Ok(None);
     };
@@ -522,6 +545,13 @@ pub fn reveal_dir() -> Result<(), String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let spawned = std::process::Command::new("xdg-open").arg(&root).spawn();
     spawned.map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Open a link the user clicked in a chat, in the default browser. Only public
+/// http(s) addresses pass (same check as the `open_url` tool).
+#[tauri::command]
+pub fn open_link(url: String) -> Result<(), String> {
+    atria_core::web::open_external_url(&url).map(|_| ())
 }
 
 /// Reveal an existing directory in the OS file manager (v0.24.0 model
@@ -564,7 +594,9 @@ pub async fn chat_send(
     };
     let sess_out = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
 
-    tauri::async_runtime::spawn(async move {
+    let watcher_app = app.clone();
+    let watcher_running = state.running.clone();
+    let task = tauri::async_runtime::spawn(async move {
         let app_data_path = mem_path.parent().unwrap_or_else(|| std::path::Path::new("."));
         // The credential is loaded natively and is used only for api.github.com requests.
         // It is never added to the conversation, tool arguments, or frontend payload.
@@ -634,6 +666,17 @@ pub async fn chat_send(
             Err(e) => {
                 let _ = app.emit("atria:error", serde_json::json!({ "message": e.to_string() }));
             }
+        }
+    });
+    // If the turn dies without an answer, say so and free the engine; before,
+    // the app refused every later message until it was restarted.
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = task.await {
+            watcher_running.store(false, Ordering::SeqCst);
+            let _ = watcher_app.emit(
+                "atria:error",
+                serde_json::json!({ "message": format!("the engine stopped unexpectedly: {e}") }),
+            );
         }
     });
 
@@ -824,6 +867,11 @@ pub struct FileReadOut {
 const MAX_DROP_TEXT: u64 = 200 * 1024;
 const MAX_DROP_BINARY: u64 = 10 * 1024 * 1024;
 
+fn file_read_binary(name: String, size: u64, bytes: &[u8]) -> FileReadOut {
+    let b64 = base64::engine::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes);
+    FileReadOut { name, size, kind: "binary".into(), text: None, b64: Some(b64), error: None }
+}
+
 /// Read files dropped onto the window (paths arrive via the drag-drop event).
 #[tauri::command]
 pub fn files_read(paths: Vec<String>) -> Vec<FileReadOut> {
@@ -854,23 +902,21 @@ pub fn files_read(paths: Vec<String>) -> Vec<FileReadOut> {
                             Err(e) => FileReadOut { name, size, kind: "image".into(), text: None, b64: None, error: Some(format!("خواندن تصویر نشد: {e}")) },
                         }
                     }
-                } else if size <= MAX_DROP_TEXT {
+                } else if size > MAX_DROP_BINARY {
+                    FileReadOut { name, size, kind: "binary".into(), text: None, b64: None, error: Some("فایل بزرگ‌تر از ۱۰ مگابایت است".into()) }
+                } else {
                     match std::fs::read(&p) {
-                        Ok(bytes) => match std::str::from_utf8(&bytes) {
-                            Ok(t) => FileReadOut { name, size, kind: "text".into(), text: Some(t.to_string()), b64: None, error: None },
-                            Err(_) => FileReadOut {
-                                name,
-                                size,
-                                kind: "binary".into(),
-                                text: None,
-                                b64: Some(base64::engine::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes)),
-                                error: None,
-                            },
+                        // Small UTF-8 files go into the message; anything else is
+                        // attached as a file (up to the limit above).
+                        Ok(bytes) => match String::from_utf8(bytes) {
+                            Ok(t) if size <= MAX_DROP_TEXT => {
+                                FileReadOut { name, size, kind: "text".into(), text: Some(t), b64: None, error: None }
+                            }
+                            Ok(t) => file_read_binary(name, size, t.as_bytes()),
+                            Err(e) => file_read_binary(name, size, e.as_bytes()),
                         },
                         Err(e) => FileReadOut { name, size, kind: "binary".into(), text: None, b64: None, error: Some(format!("خواندن فایل نشد: {e}")) },
                     }
-                } else {
-                    FileReadOut { name, size, kind: "binary".into(), text: None, b64: None, error: Some("فایل بزرگ‌تر از ۱۰ مگابایت است؛ برای متن‌های بزرگ extract_text را در چت بخواه".into()) }
                 }
             }
             Ok(_) => FileReadOut { name, size: 0, kind: "binary".into(), text: None, b64: None, error: Some("فقط فایل‌های عادی مجاز است".into()) },
@@ -903,6 +949,7 @@ pub fn schedule_upsert(job: crate::scheduler::ScheduledJob) -> Result<Vec<crate:
         return Err("زمان اجرا باید به صورت ISO-8601 باشد (مثلاً 2026-10-23T09:30:00Z)".into());
     }
     let root = crate::commands::atria_root();
+    let _guard = crate::scheduler::jobs_lock();
     let mut jobs = crate::scheduler::load_jobs(&root);
     match jobs.iter_mut().find(|j| j.id == job.id) {
         Some(j) => *j = job,
@@ -918,6 +965,7 @@ pub fn schedule_upsert(job: crate::scheduler::ScheduledJob) -> Result<Vec<crate:
 #[tauri::command]
 pub fn schedule_delete(id: String) -> Vec<crate::scheduler::ScheduledJob> {
     let root = crate::commands::atria_root();
+    let _guard = crate::scheduler::jobs_lock();
     let mut jobs = crate::scheduler::load_jobs(&root);
     jobs.retain(|j| j.id != id);
     let _ = crate::scheduler::save_jobs(&root, &jobs);
@@ -952,4 +1000,31 @@ pub fn schedule_unprocessed() -> Vec<crate::scheduler::ScheduleResult> {
 #[tauri::command]
 pub fn schedule_ack(ran_at: String) -> usize {
     crate::scheduler::ack_log(&crate::commands::atria_root(), &ran_at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::files_read;
+
+    #[test]
+    fn dropped_files_between_200kb_and_10mb_are_attached() {
+        let dir = std::env::temp_dir().join(format!("atria-drop-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str, bytes: &[u8]| {
+            let p = dir.join(name);
+            std::fs::write(&p, bytes).unwrap();
+            p.to_string_lossy().to_string()
+        };
+        let small = write("note.txt", "سلام".as_bytes());
+        let big_text = write("big.log", "x".repeat(300 * 1024).as_bytes());
+        let pdf = write("doc.pdf", &vec![0xFFu8; 300 * 1024]);
+        let out = files_read(vec![small, big_text, pdf, dir.to_string_lossy().to_string()]);
+        assert_eq!(out[0].text.as_deref(), Some("سلام"));
+        for f in &out[1..3] {
+            assert_eq!(f.kind, "binary", "{}", f.name);
+            assert!(f.error.is_none() && f.b64.is_some(), "{}", f.name);
+        }
+        assert!(out[3].error.is_some(), "a folder is not a file");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

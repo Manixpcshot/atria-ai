@@ -31,6 +31,9 @@ pub struct UpdateStatus {
     pub available: bool,
     pub release_url: String,
     pub download_size: u64,
+    /// Whether this build can replace itself. The updater swaps the Windows
+    /// executable; elsewhere the user installs the package from the release page.
+    pub can_install: bool,
 }
 
 fn decode_hex(value: &str) -> Result<Vec<u8>, String> {
@@ -149,10 +152,14 @@ pub async fn check() -> Result<UpdateStatus, String> {
         available,
         release_url: manifest.release_url,
         download_size: exe.size,
+        can_install: cfg!(windows),
     })
 }
 
 pub async fn download_verified_executable() -> Result<(String, std::path::PathBuf), String> {
+    if !cfg!(windows) {
+        return Err("automatic replacement is supported on Windows only; install the package from the release page".into());
+    }
     let (manifest, _http) = latest_verified().await?;
     let current = env!("CARGO_PKG_VERSION");
     if version_tuple(&manifest.version)? <= version_tuple(current)? {

@@ -1,0 +1,8 @@
+{
+  "name": "atria-ui-tests",
+  "private": true,
+  "description": "Only the UI tests need Node packages; the app itself has none.",
+  "type": "module",
+  "scripts": { "test": "node ui_harness.mjs" },
+  "devDependencies": { "jsdom": "31.3.0" }
+}
