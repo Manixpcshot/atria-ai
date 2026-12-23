@@ -81,7 +81,10 @@ jobs:
           retention-days: 7
 
   macos:
-    runs-on: macos-latest
+    # The arm64 pool (macos-latest) regularly has no free machine and GitHub
+    # cancels the job after 15 minutes. Intel has its own queue and builds the
+    # same universal files. This image is offered until August 2027.
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
