@@ -201,11 +201,13 @@ for (const id of ['frame', 'messages', 'empty', 'input', 'btnSend', 'btnStop', '
   'modelChip', 'modelPick', 'mpName', 'modelMenu', 'chipThink', 'fullAccessIndicator', 'codexSwitch', 'codexChatBtn', 'codexCodeBtn', 'codexChip', 'mcpList', 'mcpName', 'mcpCmd', 'mcpArgs', 'mcpAddBtn',
   'settingsModal', 'settingsX', 'settingsTitle', 'settingsSubtitle', 'memoryModal', 'memoryX', 'memoryClose',
   'memList', 'memClear', 'btnWipe', 'cmdk', 'cmdkInput', 'cmdkList', 'cmdkX', 'toasts',
-  'tempVal', 'tempOut', 'thinkVal', 'memVal', 'streamVal', 'sysVal', 'maxTokVal',
-  'wsVal', 'dlRootVal', 'dlRootInfo', 'webToolsVal', 'githubToolsVal', 'autoModeVal', 'fullAccessVal', 'fullAccessProfileVal', 'computerToolsVal', 'terminalToolsVal', 'githubTokenInput', 'githubConnect', 'githubDisconnect', 'githubStatus', 'dsSearchRow', 'dsSearchVal',
+  'tempVal', 'tempOut', 'thinkVal', 'streamVal', 'sysVal', 'maxTokVal',
+  'wsVal', 'dlRootVal', 'dlRootInfo', 'webToolsVal', 'githubToolsVal', 'accessAsk', 'accessAuto', 'agentToolsState', 'fullAccessVal', 'fullAccessProfileVal', 'computerToolsVal', 'terminalToolsVal', 'githubTokenInput', 'githubConnect', 'githubDisconnect', 'githubStatus', 'dsSearchRow', 'dsSearchVal',
   'tokenGuide', 'tokenGuideX', 'tokenGuideClose', 'connSummary', 'connList', 'connAdd', 'connForm', 'connsBody',
   'cfName', 'cfKind', 'cfTemplate', 'cfBase', 'cfKey', 'cfKeyEye', 'cfKeyLabel', 'cfTokenGuide', 'cfHint',
   'cfTags', 'cfModelInput', 'cfModelAdd', 'cfFetchModels', 'cfSrvWrap', 'cfSrvSearch', 'cfSrvList',
+  'connGallery', 'navConnFlag', 'navAccessFlag', 'navSysFlag', 'sysReset', 'spVersion',
+  'cfMark', 'cfState', 'cfEndpoint', 'cfTestBox', 'cfTestDetail', 'cfTestProxy', 'cfSrvCount', 'cfSrvClose',
   'cfDelete', 'cfSetActive', 'cfTestConn', 'cfTestStatus', 'storageBox', 'btnRevealAtria', 'btnAttach', 'fileInput', 'imgTray',
   'stars', 'appVer', 'tokChip',
   // v0.24.0: image chip + model library + image studio
@@ -231,7 +233,7 @@ addId('updatePromptStatus', 'div', 'update-status');
 for (const id of ['modelMenu', 'settingsModal', 'memoryModal', 'projectsModal', 'cmdk', 'tokenGuide', 'imgTray',
   'dsSearchRow', 'btnScroll', 'tokChip', 'connForm', 'btnStop', 'cfHint', 'cfTokenGuide', 'btnInstallUpdate',
   'scheduleModal', 'snippetsModal', 'chatSearchBar', 'connPresets', 'mcpHub', 'moreMenu']) byId[id].classList.add('hidden');
-for (const t of ['conn', 'behavior', 'sys']) {
+for (const t of ['conn', 'behavior', 'access', 'integrations', 'sys']) {
   const b = new El('button'); b.className = 'stab' + (t === 'conn' ? ' active' : ''); b.dataset.tab = t; doc.body.appendChild(b);
   const p = new El('div'); p.className = 'stab-body' + (t === 'conn' ? ' active' : ''); p.dataset.tab = t; doc.body.appendChild(p);
 }
@@ -374,7 +376,7 @@ const code = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app.js'), '
   ' setActiveConn, resetAttemptStream, USAGE_TOT, createProject, openProjects, addProjectTask,' +
   ' resumeProjectInNewChat, projectContextText, checkpointProject, toggleModelFavorite, modelCapabilities, saveConns,' +
   ' fileEditActions, commandActions, githubActionActions, openUrlActions, hasPendingApproval, toolCardEl, checkForUpdate, installUpdate, setCurrentProject, activeProject, setChatProject, openProjectMenu, closeProjectMenu, renderProjectChip, addUploadFiles, renderAttachTray, clearAttach, mcpServers, mcpRender, mcpAddServer, mcpTestServer, mcpRemoveServer, scrollBottom, forceScrollBottom, nearBottom, toolDesc, toolCardEl, migratePersona, PERSONA, PERSONA_LEGACY' +
-  ' , v18Snips, v18SaveSnips, v18ApplySnip, v18SnipMenu, v18CloseSnipMenu, v18ExpandSnippet, v18SnippetName, v18OpenSearch, v18CloseSearch, v18RunSearch, v18GotoSearch, v18SearchHits, v18ClearSearchMarks, v18SchedChat, v18OnScheduleResult, v18RenderDiff, v18ParseEnv, v18ExtractMemory, v18Speak, v18RenderPresets, v18RenderMcpHub, v18RepoCheck, V18_PRESETS, V18_MCP_HUB, v18ListenDragDrop, v18RunFinished, renderHistory, togglePinChat, startRename, convToMarkdown, exportFileName, exportChat };';
+  ' , v18Snips, v18SaveSnips, v18ApplySnip, v18SnipMenu, v18CloseSnipMenu, v18ExpandSnippet, v18SnippetName, v18OpenSearch, v18CloseSearch, v18RunSearch, v18GotoSearch, v18SearchHits, v18ClearSearchMarks, v18SchedChat, v18OnScheduleResult, v18RenderDiff, v18ParseEnv, v18ExtractMemory, v18Speak, v18RenderMcpHub, v18RepoCheck, V18_MCP_HUB, CONN_TEMPLATES, openSettings, selectConn, connProblem, connHasAccess, isLocalBase, chatEndpoint, explainConnError, v18ListenDragDrop, v18RunFinished, renderHistory, togglePinChat, startRename, convToMarkdown, exportFileName, exportChat };';
 vm.runInContext(code, sandbox, { filename: 'app.js' });
 const T = sandbox.__T;
 
@@ -420,14 +422,14 @@ ok('localStorage فقط metadata نگه می‌دارد و کلید را پاک 
 ok('settings legacy نیز api_key ندارد', !Object.prototype.hasOwnProperty.call(JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), 'api_key'));
 ok('جست‌وجوی وب و GitHub به‌صورت مستقل روشن‌اند', T.st.settings.web_tools === true && T.st.settings.github_tools === true);
 ok('حالت خودکار به‌صورت پیش‌فرض خاموش است', T.st.settings.autonomous_mode === false);
-byId.autoModeVal.value = 'autonomous'; byId.autoModeVal.onchange();
+byId.accessAuto.checked = true; byId.accessAuto.onchange();
 ok('کاربر می‌تواند حالت خودکار محدود را انتخاب کند', T.st.settings.autonomous_mode === true);
-byId.autoModeVal.value = 'ask'; byId.autoModeVal.onchange();
+byId.accessAsk.checked = true; byId.accessAsk.onchange();
 ok('بازگشت به تأیید پیش‌فرض ذخیره می‌شود', T.st.settings.autonomous_mode === false);
 ok('Full Access به‌صورت پیش‌فرض خاموش و کلید سریع همواره دیده می‌شود', T.st.settings.full_access_mode === false && byId.fullAccessVal.checked === false && !byId.fullAccessIndicator.classList.contains('on') && byId.fullAccessIndicator.textContent.includes('خاموش'));
 ok('محدودهٔ فایلِ پیش‌فرض پروفایل کاربر است', T.st.settings.full_access_profile === true && byId.fullAccessProfileVal.value === 'profile');
 confirmResult = false; byId.fullAccessVal.checked = true; byId.fullAccessVal.onchange();
-ok('لغو هشدار، Full Access را روشن نمی‌کند', T.st.settings.full_access_mode === false && byId.fullAccessVal.checked === false);
+ok('لغو هشدار، Full Access را روشن نمی‌کند', T.st.settings.full_access_mode === false && byId.fullAccessVal.checked === false && byId.accessAsk.checked === true);
 confirmResult = true; byId.fullAccessVal.checked = true; byId.fullAccessVal.onchange();
 ok('تأیید صریح Full Access را فعال می‌کند و ذخیره می‌شود', T.st.settings.full_access_mode === true && JSON.parse(localStorage.getItem('atria.settings.v2')).full_access_mode === true && byId.fullAccessIndicator.classList.contains('on'));
 byId.fullAccessProfileVal.value = 'workspace'; byId.fullAccessProfileVal.onchange();
@@ -1110,12 +1112,10 @@ console.log('\n=== 20) v0.18.0 — زمان‌بندی، پیش‌تنظیم‌�
   ok('حذف ارتباط زمان‌بندی', v18ConnSaved === false);
   byId.scheduleModal.classList.add('hidden');
   const connsBefore = T.st.conns.length;
-  T.v18RenderPresets();
   const chips = byId.connPresets.querySelectorAll('.preset-chip');
-  ok('پیش‌تنظیم‌های اتصال رندر می‌شوند', chips.length >= 5);
+  ok('گالری سرویس‌ها همهٔ کاتالوگ را نشان می‌دهد', chips.length === Object.keys(T.CONN_TEMPLATES).length);
   chips[0].click();
   ok('یک کلیک روی پیش‌تنظیم، اتصال می‌سازد', T.st.conns.length === connsBefore + 1);
-  ok('env پیش‌تنظیمی درشده خالی است یا پر', (T.st.conns[0].env || []).length >= 0);
   ok('v18ParseEnv متغیرهای K=V را می‌پذیرد', T.v18ParseEnv('A=1 B=2').length === 2);
   let threw = false;
   try { T.v18ParseEnv('NOEQUALS'); } catch (e) { threw = true; }
@@ -1128,6 +1128,9 @@ console.log('\n=== 20) v0.18.0 — زمان‌بندی، پیش‌تنظیم‌�
   await sleep(40);
   const withEnv = T.mcpServers().find((x) => x.name === 'harness-mcp');
   ok('سرور MCP با env ذخیره می‌شود', !!withEnv && withEnv.env.length === 2 && withEnv.env[0] === 'API_KEY=abc');
+  const mcpStored = JSON.parse(localStorage.getItem('atria.settings.v2')).mcp_servers.find((x) => x.name === 'harness-mcp');
+  ok('مقدار env در localStorage نمی‌ماند؛ فقط نام متغیر', mcpStored.env.join(' ') === 'API_KEY= DEF=');
+  ok('مقدار env در مخزن امن نشسته است', JSON.parse(secretStore.get(withEnv._envId) || '[]').includes('API_KEY=abc'));
   T.setActiveConn('c1');
   const memBefore = bridgeCalls.filter((c) => c[0] === 'memory_extract').length;
   await T.v18ExtractMemory('کاربر گفت: نامم علی است', null, false);
@@ -1466,6 +1469,78 @@ console.log('\n=== 22) v0.21.0 — حالت کدکس (بخش برنامه‌نو
     ok('IPC contract: Rust command signatures parsed (sanity: schedule_ack has ranAt)',
       rustCmdArgs.has('schedule_ack') && rustCmdArgs.get('schedule_ack').has('ranAt'));
   }
+}
+
+console.log('--- صفحهٔ تنظیمات v0.30.0 ---');
+{
+  const shown = (el) => !el.classList.contains('hidden');
+  const byName = (name) => T.st.conns.find((c) => c.name === name);
+  // every element the script looks up in Settings must exist in the page
+  const settingsHtml = htmlSrc.slice(htmlSrc.indexOf('id="settingsModal"'), htmlSrc.indexOf('id="projectsModal"'));
+  const cached = [...code.matchAll(/\$\('#([A-Za-z0-9_]+)'\)/g)].map((m) => m[1]);
+  const optional = new Set(['projectMenu', 'chipThink', 'tokChip', 'fullAccessBtn']);
+  const missing = [...new Set(cached)].filter((id) => !htmlSrc.includes('id="' + id + '"') && !optional.has(id));
+  ok('هر شناسه‌ای که اسکریپت می‌خواهد در صفحه هست' + (missing.length ? ' — کم است: ' + missing.join(', ') : ''), missing.length === 0);
+  const ids = [...settingsHtml.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  ok('شناسهٔ تکراری در تنظیمات نیست', new Set(ids).size === ids.length);
+  ok('هر برچسب تنظیمات به یک کنترل واقعی وصل است', [...settingsHtml.matchAll(/\sfor="([^"]+)"/g)].every((m) => ids.includes(m[1])));
+  const tabs = [...settingsHtml.matchAll(/class="stab(?: active)?" (?:type="button" )?data-tab="([a-z]+)"/g)].map((m) => m[1]);
+  ok('پنج بخش تنظیمات هرکدام بدنهٔ خودشان را دارند', tabs.length === 5 && tabs.every((t) => new RegExp('stab-body[^"]*"[^>]*data-tab="' + t + '"').test(settingsHtml)));
+
+  // local servers work without a key; remote ones do not
+  ok('سرور محلی بدون کلید آماده است', T.connHasAccess({ kind: 'openai', base: 'http://localhost:11434/v1', key: '' })
+    && T.isLocalBase('http://127.0.0.1:1234/v1') && T.isLocalBase('http://192.168.1.20:8080') && T.isLocalBase('http://[::1]:11434'));
+  ok('سرور اینترنتی بدون کلید آماده نیست', !T.connHasAccess({ kind: 'openai', base: 'https://api.openai.com/v1', key: '' })
+    && !T.isLocalBase('https://localhost.evil.example/v1') && !T.isLocalBase('https://10.example.com'));
+  ok('حساب وب DeepSeek همیشه توکن می‌خواهد', !T.connHasAccess({ kind: 'deepseek_web', base: 'http://localhost', key: '' }));
+
+  // the address preview must match messages_url / chat_completions_url in atria-core
+  eq('نشانی Messages API', T.chatEndpoint('anthropic', 'https://api.atria-asi.ai/v1/'), 'https://api.atria-asi.ai/v1/messages');
+  eq('نشانی Chat Completions برای میزبان تنها', T.chatEndpoint('openai', 'https://api.atria-asi.ai'), 'https://api.atria-asi.ai/v1/chat/completions');
+  eq('نشانی Chat Completions برای پایهٔ نسخه‌دار', T.chatEndpoint('openai', 'https://api.z.ai/api/paas/v4'), 'https://api.z.ai/api/paas/v4/chat/completions');
+
+  T.setActiveConn('c1');
+  T.openConns('c1');
+  byId.connAdd.click();
+  ok('«اتصال جدید» گالری را به‌جای فرم نشان می‌دهد', shown(byId.connGallery) && !shown(byId.connForm));
+  const chipOf = (label) => byId.connPresets.querySelectorAll('.preset-chip')[
+    ['main', 'local', 'more', 'own'].flatMap((g) => Object.values(T.CONN_TEMPLATES).filter((t) => (t.group || 'more') === g)).findIndex((t) => t.label === label)];
+  const callsBefore = bridgeCalls.length;
+  chipOf('Ollama').click();
+  await sleep(20);
+  const ollama = byName('Ollama');
+  ok('اتصال تازه باز می‌شود ولی چتِ سالم را نمی‌گیرد', !!ollama && shown(byId.connForm) && !shown(byId.connGallery) && T.st.activeConnId === 'c1');
+  const listCall = bridgeCalls.slice(callsBefore).find((c) => c[0] === 'list_models');
+  ok('سرور محلی همان لحظه فهرست مدل می‌دهد و گویش را می‌فرستد', !!listCall && listCall[1].kind === 'openai' && listCall[1].base === 'http://localhost:11434/v1');
+  byId.cfSrvList.querySelectorAll('.srv-item')[0].click();
+  eq('انتخاب از فهرست سرور، مدل را اضافه می‌کند', ollama.models.join(), 'm-server-1');
+  eq('اتصال محلی حالا بی‌مشکل است', T.connProblem(ollama), '');
+  byId.cfSetActive.click();
+  ok('«استفاده در چت» اتصال را فعال می‌کند', T.st.activeConnId === ollama.id && T.effModel() === 'm-server-1');
+
+  // one credential write per edit, not one per keystroke
+  T.selectConn('c1');
+  await sleep(20);
+  const secretWrites = () => bridgeCalls.filter((c) => c[0] === 'secret_set' && c[1].id === 'c1').length;
+  const writesBefore = secretWrites();
+  for (const part of ['n', 'ne', 'new-', 'new-key']) { byId.cfKey.value = part; byId.cfKey.oninput(); }
+  byId.cfKey.onblur();
+  await sleep(40);
+  ok('تایپ کلید فقط یک بار در مخزن امن نوشته می‌شود', secretWrites() === writesBefore + 1 && secretStore.get('c1') === 'new-key');
+
+  ok('خطای کلید نادرست راهِ درست‌کردن را می‌گوید', T.explainConnError('api error (401): bad', {}).includes('کلید'));
+  ok('خطای شبکهٔ سرور محلی از پروکسی حرف نمی‌زند', !T.explainConnError('network error: x', { base: 'http://localhost:1' }).includes('پروکسی'));
+
+  T.stabGo('access');
+  T.openSettings();
+  ok('تنظیمات روی آخرین بخش باز می‌شود', document_active() === 'access');
+  T.selectConn('c2');
+  T.setActiveConn('c2');
+  T.openSettings();
+  ok('اگر اتصال فعال مشکل داشته باشد، بخش اتصال‌ها باز می‌شود', document_active() === 'conn' && shown(byId.navConnFlag));
+  T.setActiveConn('c1');
+  ok('نشان هشدار با اتصال سالم می‌رود', !shown(byId.navConnFlag));
+  function document_active() { return doc.querySelectorAll('.stab').find((x) => x.classList.contains('active')).dataset.tab; }
 }
 
 console.log('\n============================');

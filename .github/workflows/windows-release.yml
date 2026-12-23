@@ -1,12 +1,27 @@
-name: Release (Windows + macOS)
+name: Release (Windows + macOS + Linux)
 
+# Pull request, or a manual run on a branch: builds and tests everything,
+# publishes nothing.
+# Pushed vX.Y.Z tag: also signs the files and publishes the release, once all
+# three platforms are done. Publishing a release by hand does the same.
 on:
+  pull_request:
+    branches: [main]
+  push:
+    tags: ['v*.*.*']
   release:
     types: [published]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
 
 jobs:
   windows:
@@ -14,8 +29,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Install Rust (stable)
         uses: dtolnay/rust-toolchain@stable
@@ -24,10 +37,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
-          # Stable key per OS: shared across all version tags/releases (the
-          # default key hashes Cargo.lock, orphaning ~1.3GB of cache on every
-          # version bump). Cargo fingerprints handle stale target dirs itself;
-          # a key change only happens when the dependency tree actually changes.
+          # Cargo fingerprints handle stale target dirs; the key only needs to
+          # change together with the manifests.
           key: atria-rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'crates/**/Cargo.toml') }}
 
       - name: Syntax-check frontend
@@ -47,63 +58,36 @@ jobs:
         run: cargo test --release --locked -p atria-core
       - name: Test atria-app
         run: cargo test --release --locked -p atria-app
+      - name: Test atria-cli
+        run: cargo test --release --locked -p atria-cli
 
-      - name: Package artifacts
+      - name: Stage files
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Path dist-stage | Out-Null
+          New-Item -ItemType Directory -Path dist-stage, release-assets | Out-Null
           Copy-Item target/release/atria.exe dist-stage/Atria.exe
           Copy-Item README.md dist-stage/
           Copy-Item LICENSE dist-stage/
-          Compress-Archive -Path dist-stage/* -DestinationPath Atria-Dawn-win64.zip
-
-      - name: Sign update manifest and create SHA-256 sums
-        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
-        shell: pwsh
-        env:
-          ATRIA_UPDATE_PRIVATE_KEY: ${{ secrets.ATRIA_UPDATE_PRIVATE_KEY }}
-          ATRIA_RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
-        run: node scripts/sign-release.mjs
-
-      - name: Stage signed release assets
-        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path release-assets | Out-Null
+          Compress-Archive -Path dist-stage/* -DestinationPath release-assets/Atria-Dawn-win64.zip
           Copy-Item target/release/atria.exe release-assets/atria.exe
           Copy-Item target/release/atria-cli.exe release-assets/atria-cli.exe
-          Copy-Item Atria-Dawn-win64.zip release-assets/
-          Copy-Item SHA256SUMS.txt release-assets/
-          Copy-Item update-manifest.json release-assets/
-          Copy-Item update-manifest.sig release-assets/
 
-      - name: Upload signed assets to the draft or published release
-        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
-        uses: softprops/action-gh-release@v2
+      - name: Keep files for the publish job
+        uses: actions/upload-artifact@v4
         with:
-          files: |
-            release-assets/atria.exe
-            release-assets/atria-cli.exe
-            release-assets/Atria-Dawn-win64.zip
-            release-assets/SHA256SUMS.txt
-            release-assets/update-manifest.json
-            release-assets/update-manifest.sig
-          tag_name: ${{ github.event.release.tag_name || github.ref_name }}
-          body_path: docs/releases/${{ github.event.release.tag_name || github.ref_name }}.md
-          draft: ${{ github.event_name == 'workflow_dispatch' }}
-          overwrite_files: true
-          fail_on_unmatched_files: true
+          name: release-windows
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
 
   macos:
-    # v0.29.0: macos-latest (ARM) queued-jobs got cancelled twice at exactly
-    # 15 min (no runner pickup). Intel queue is shorter; the universal
-    # (arm64 + x86_64) dmg still cross-compiles fine here.
-    runs-on: macos-13
+    # The arm64 pool (macos-latest) regularly has no free machine and GitHub
+    # cancels the job after 15 minutes. Intel has its own queue and builds the
+    # same universal files. This image is offered until August 2027.
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Install Rust (stable + Apple targets)
         run: |
@@ -115,42 +99,133 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
-          # Stable key per OS: shared across all version tags/releases (the
-          # default key hashes Cargo.lock, orphaning ~1.3GB of cache on every
-          # version bump). Cargo fingerprints handle stale target dirs itself;
-          # a key change only happens when the dependency tree actually changes.
           key: atria-rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'crates/**/Cargo.toml') }}
 
       - name: Install Tauri CLI v2
         run: npm install -g @tauri-apps/cli@^2
 
-      - name: Build atria-cli (macOS)
-        run: cargo build --release --locked -p atria-cli
+      - name: Build atria-cli (Apple Silicon + Intel)
+        run: cargo build --release --locked -p atria-cli --target aarch64-apple-darwin --target x86_64-apple-darwin
 
       - name: Build Atria (universal .dmg)
         run: |
-          export PATH="$(npm prefix -g)/bin:$PATH"
-          tauri build --bundles dmg --target universal-apple-darwin
+          set -o pipefail
+          # Last, not first: on Intel this folder also holds Homebrew's cargo,
+          # which has no arm64 target.
+          export PATH="$PATH:$(npm prefix -g)/bin"
+          tauri build --bundles dmg --target universal-apple-darwin 2>&1 | tee "$RUNNER_TEMP/tauri.log" || {
+            # Repeat the end of the log on the run's summary page.
+            echo "::error title=tauri build::$(tail -n 40 "$RUNNER_TEMP/tauri.log" | perl -pe 's/\e\[[0-9;]*m//g; s/%/%25/g; s/\r//g; s/\n/%0A/')"
+            exit 1
+          }
         working-directory: crates/atria-app
 
-      - name: Stage dmg
-        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
+      - name: Stage files
         run: |
           mkdir -p release-assets
-          D=$(find target -type d -path '*/release/bundle/dmg' | head -1)
-          echo "dmg dir: $D"
-          cp "$D"/*.dmg release-assets/Atria-Dawn-macos.dmg
-          cp target/release/atria-cli release-assets/atria-cli
+          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg release-assets/Atria-Dawn-macos.dmg
+          lipo -create -output release-assets/atria-cli \
+            target/aarch64-apple-darwin/release/atria-cli \
+            target/x86_64-apple-darwin/release/atria-cli
+          lipo -info release-assets/atria-cli
           ls -la release-assets
 
-      - name: Upload macOS assets to the release
-        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
-        uses: softprops/action-gh-release@v2
+      - name: Keep files for the publish job
+        uses: actions/upload-artifact@v4
         with:
-          files: |
-            release-assets/Atria-Dawn-macos.dmg
-            release-assets/atria-cli
-          tag_name: ${{ github.event_release.tag_name || github.ref_name }}
-          draft: ${{ github.event_name == 'workflow_dispatch' }}
-          overwrite_files: true
-          fail_on_unmatched_files: false
+          name: release-macos
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    # The oldest supported image keeps the glibc requirement low.
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev \
+            libssl-dev patchelf file xdg-utils
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: atria-rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'crates/**/Cargo.toml') }}
+
+      - name: Install Tauri CLI v2
+        run: npm install -g @tauri-apps/cli@^2
+
+      - name: Run all tests
+        run: cargo test --release --locked --workspace
+
+      - name: Build atria-cli (release)
+        run: cargo build --release --locked -p atria-cli
+
+      - name: Build Atria (.deb + .AppImage)
+        env:
+          # Runners have no FUSE; the AppImage tools unpack themselves instead.
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: tauri build --bundles deb,appimage
+        working-directory: crates/atria-app
+
+      - name: Stage files
+        run: |
+          mkdir -p release-assets
+          cp target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage release-assets/
+          cp target/release/atria-cli release-assets/atria-cli-linux-x86_64
+          ls -la release-assets
+
+      - name: Keep files for the publish job
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [windows, macos, linux]
+    if: github.event_name == 'release' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Collect files from all platforms
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Sign update manifest and write SHA-256 sums
+        env:
+          ATRIA_UPDATE_PRIVATE_KEY: ${{ secrets.ATRIA_UPDATE_PRIVATE_KEY }}
+          ATRIA_RELEASE_TAG: ${{ env.RELEASE_TAG }}
+        run: node scripts/sign-release.mjs
+
+      # The release stays a draft until every file is up, so nobody can update
+      # to a half-uploaded version.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="docs/releases/$RELEASE_TAG.md"
+          title="$(sed -n '1s/^# //p' "$notes")"
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --draft --verify-tag --title "$title" --notes-file "$notes"
+          fi
+          gh release upload "$RELEASE_TAG" release-assets/* --clobber
+          gh release edit "$RELEASE_TAG" --draft=false --latest --title "$title" --notes-file "$notes"
+          gh release view "$RELEASE_TAG" --json isDraft,assets --jq '.isDraft, (.assets[] | "\(.size)\t\(.name)")'

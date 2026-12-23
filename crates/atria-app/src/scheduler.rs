@@ -8,8 +8,8 @@
 //! merged into that chat at boot, so nothing is ever silently lost.
 //!
 //! A job runs only if the user explicitly saved a scheduler connection
-//! (`~/.atria/scheduler-conn.json`, written via the UI). Otherwise the
-//! firing is logged as a visible "app was closed / no connection" entry.
+//! (`~/.atria/scheduler-conn.json`, written via the UI; its API key goes
+//! to the credential store, never into that file). Otherwise the firing is logged as a visible "app was closed / no connection" entry.
 
 use serde::{Deserialize, Serialize};
 use tauri::Emitter;
@@ -20,6 +20,7 @@ use std::sync::Arc;
 pub const SCHEDULED_FILE: &str = "scheduled.json";
 pub const LOG_FILE: &str = "scheduled-log.jsonl";
 pub const CONN_FILE: &str = "scheduler-conn.json";
+const CONN_SECRET_ID: &str = "scheduler-connection";
 const TICK_SECS: u64 = 30;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,6 +58,8 @@ pub struct ScheduleResult {
 /// The connection profile the scheduler may use to run jobs.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SchedulerConn {
+    /// Lives in the credential store; always empty in the file on disk.
+    #[serde(default)]
     pub api_key: String,
     pub base_url: String,
     pub model: String,
@@ -92,18 +95,32 @@ pub fn save_jobs(root: &Path, jobs: &[ScheduledJob]) -> Result<(), String> {
 }
 
 pub fn load_conn(root: &Path) -> Option<SchedulerConn> {
-    std::fs::read_to_string(conn_path(root))
-        .ok()
-        .and_then(|r| serde_json::from_str(&r).ok())
+    let raw = std::fs::read_to_string(conn_path(root)).ok()?;
+    let mut conn: SchedulerConn = serde_json::from_str(&raw).ok()?;
+    if conn.api_key.trim().is_empty() {
+        conn.api_key = crate::secrets::get(root, CONN_SECRET_ID).ok().flatten().unwrap_or_default();
+    } else {
+        // Written before v0.30.0 with the key in plain text: move it out.
+        let _ = save_conn(root, &conn);
+    }
+    Some(conn)
 }
 
 pub fn save_conn(root: &Path, conn: &SchedulerConn) -> Result<(), String> {
-    let json = serde_json::to_string_pretty(conn).map_err(|e| e.to_string())?;
+    let key = conn.api_key.trim();
+    if key.is_empty() {
+        crate::secrets::delete(root, CONN_SECRET_ID)?;
+    } else {
+        crate::secrets::set(root, CONN_SECRET_ID, key)?;
+    }
+    let stored = SchedulerConn { api_key: String::new(), ..conn.clone() };
+    let json = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
     std::fs::write(conn_path(root), json).map_err(|e| format!("cannot save scheduler connection: {e}"))
 }
 
 pub fn clear_conn(root: &Path) {
     let _ = std::fs::remove_file(conn_path(root));
+    let _ = crate::secrets::delete(root, CONN_SECRET_ID);
 }
 
 pub fn read_log(root: &Path) -> Vec<ScheduleResult> {
@@ -182,13 +199,15 @@ fn fire_job(root: &Path, job: &ScheduledJob) -> ScheduleResult {
             caught_up: true,
         };
     };
-    if conn.api_key.trim().is_empty() || conn.base_url.trim().is_empty() {
+    // A key is not required: local servers (Ollama, LM Studio) run without one,
+    // and a remote server that needs it answers with a clear error.
+    if conn.base_url.trim().is_empty() {
         return ScheduleResult {
             job_id: job.id.clone(),
             label: job.label.clone(),
             ran_at,
             prompt: job.prompt.clone(),
-            output: "ارتباط زمان‌بندی نامعتبر است (پایگاه یا کلید خالی)؛ وظیفه اجرا نشد.".to_string(),
+            output: "ارتباط زمان‌بندی نامعتبر است (آدرس پایه خالی)؛ وظیفه اجرا نشد.".to_string(),
             is_error: true,
             caught_up: false,
         };
@@ -312,6 +331,7 @@ pub fn tick(root: &Path, emit: &dyn Fn(ScheduleResult)) {
 pub fn spawn(app: tauri::AppHandle) {
     let root = crate::commands::atria_root();
     let _ = std::fs::create_dir_all(&root);
+    let _ = load_conn(&root); // moves a plain-text key from older versions out of the file
     std::thread::Builder::new()
         .name("atria-scheduler".into())
         .spawn(move || loop {
@@ -324,4 +344,33 @@ pub fn spawn(app: tauri::AppHandle) {
             );
         })
         .expect("scheduler thread");
+}
+
+#[cfg(test)]
+mod tests {
+    // Not on Windows: the credential store there is the developer's own, and
+    // this id is the one the installed app uses.
+    #[cfg(not(windows))]
+    #[test]
+    fn scheduler_key_never_stays_in_the_connection_file() {
+        use super::*;
+
+        let root = std::env::temp_dir().join(format!("atria-scheduler-test-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        // The format older versions wrote.
+        std::fs::write(
+            conn_path(&root),
+            r#"{"api_key":"legacy-key","base_url":"https://example.test","model":"m","kind":"openai"}"#,
+        )
+        .unwrap();
+
+        assert_eq!(load_conn(&root).unwrap().api_key, "legacy-key");
+        assert!(!std::fs::read_to_string(conn_path(&root)).unwrap().contains("legacy-key"));
+        assert_eq!(load_conn(&root).unwrap().api_key, "legacy-key");
+
+        clear_conn(&root);
+        assert!(load_conn(&root).is_none());
+        assert_eq!(crate::secrets::get(&root, CONN_SECRET_ID).unwrap(), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
