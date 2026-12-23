@@ -364,7 +364,8 @@ function renderProviderGallery() {
       b.type = 'button';
       b.appendChild(mk('span', 'cx-mark', t.mark));
       const copy = mk('span', 'cc-copy');
-      copy.appendChild(mk('bdi', 'cc-name', t.label));
+      const name = copy.appendChild(mk('bdi', 'cc-name', t.label));
+      name.title = t.label;
       const sub = mk(t.base ? 'bdi' : 'span', 'cc-sub', t.base ? hostOf(t.base) : 'آدرس را خودت وارد کن');
       sub.title = sub.textContent;
       if (t.base) sub.dir = 'ltr';

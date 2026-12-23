@@ -503,18 +503,11 @@ rl.on('line', (line) => {
 "#;
 
     fn node() -> Option<String> {
-        std::env::var("PATH")
-            .ok()
-            .and_then(|p| {
-                p.split(':').chain(p.split(';')).find_map(|dir| {
-                    let cand = format!("{dir}/node");
-                    if std::path::Path::new(&cand).exists() {
-                        Some(cand)
-                    } else {
-                        None
-                    }
-                })
-            })
+        let name = format!("node{}", std::env::consts::EXE_SUFFIX);
+        std::env::split_paths(&std::env::var_os("PATH")?)
+            .map(|dir| dir.join(&name))
+            .find(|path| path.is_file())
+            .map(|path| path.to_string_lossy().into_owned())
     }
 
     fn fake_server() -> McpServer {

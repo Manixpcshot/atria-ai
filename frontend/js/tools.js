@@ -228,7 +228,7 @@ function paintToolResult(card, item) {
   const diffAt = raw.indexOf(DIFF_HEAD);
   const run = commandResult(item.name, raw);
   if (run) setToolOutput(card, cleanTerminal(run.text).trim() || 'بدون خروجی');
-  else setToolOutput(card, clearMarkerOutput(diffAt >= 0 ? raw.slice(0, diffAt) : raw).replace(STAGED_NOTE, '').trim());
+  else setToolOutput(card, stagedText(diffAt >= 0 ? raw.slice(0, diffAt) : raw));
   if (diffAt >= 0) {
     renderDiff(card, raw);
     setHidden(card.querySelector('.tool-in'), true); // the diff already shows the content
@@ -267,6 +267,13 @@ function paintQuestion(card, preview) {
 
 const DIFF_HEAD = '--- current\n+++ proposed\n';
 const STAGED_NOTE = /^This edit is staged only and has NOT been applied\.[^\n]*\n?/;
+// The card shows the command and its state already; only the folder is new.
+const STAGED_COMMAND = /^این دستور هنوز اجرا نشده است\.[^\n]*\n\s*دستور: [\s\S]*\n(پوشهٔ اجرا: [^\n]*)$/;
+function stagedText(output) {
+  const text = clearMarkerOutput(output).replace(STAGED_NOTE, '').trim();
+  const command = STAGED_COMMAND.exec(text);
+  return command ? command[1] : text;
+}
 const DIFF_MAX_LINES = 600;
 function renderDiff(card, rawOutput) {
   const at = String(rawOutput || '').indexOf(DIFF_HEAD);
@@ -374,7 +381,7 @@ function paintReview(card, kind, id) {
       // The engine uses a staged action once. A failed one may still have had an
       // effect, so it is never offered for a second click.
       if (kind === 'github') spec.reject(id).catch(() => {});
-      decide('failed', clearMarkerOutput(item.out) + '\n\n' + message);
+      decide('failed', (stagedText(item.out) + '\n\n' + message).trim());
       reviewBox(card).appendChild(h('span.review-note', { text: kind === 'github'
         ? 'معلوم نیست GitHub تغییر را گرفته یا نه. مخزن را ببین و اگر لازم بود از آتریا پیش‌نویس تازه بخواه.'
         : 'برای تلاش دوباره همین کار را از آتریا بخواه.' }));
@@ -384,7 +391,7 @@ function paintReview(card, kind, id) {
     lock(true);
     try {
       await spec.reject(id);
-      decide('rejected', clearMarkerOutput(item.out).replace(STAGED_NOTE, ''));
+      decide('rejected', stagedText(item.out));
     } catch (e) { note.textContent = 'رد نشد: ' + errText(e); lock(false); }
   };
   box.appendChild(note);
@@ -398,7 +405,7 @@ function appliedOutput(kind, before, result) {
     const backup = /\[ATRIA_BACKUP:[A-Za-z0-9_-]+\]/.exec(result);
     const diffAt = String(before).indexOf(DIFF_HEAD);
     const stat = /\[ATRIA_DIFF_STAT:[0-9-]+\]/.exec(before);
-    return (backup ? backup[0] + '\n' : '') + (stat ? stat[0] + '\n' : '') + (diffAt >= 0 ? String(before).slice(diffAt) : clearMarkerOutput(before).replace(STAGED_NOTE, ''));
+    return (backup ? backup[0] + '\n' : '') + (stat ? stat[0] + '\n' : '') + (diffAt >= 0 ? String(before).slice(diffAt) : stagedText(before));
   }
   return clearMarkerOutput(result) || clearMarkerOutput(before);
 }

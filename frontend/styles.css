@@ -803,7 +803,7 @@ label.set-row { cursor: pointer; }
 .range-wrap { display: flex; align-items: center; gap: 12px; flex: none; }
 .range-wrap input { width: 190px; accent-color: var(--accent); }
 .range-wrap output { min-width: 26px; color: #eef1ff; font: 600 13px var(--mono); }
-.more summary { width: fit-content; color: var(--accent-text); font-size: 12px; cursor: pointer; }
+.more summary { width: fit-content; padding: 3px 0; color: var(--accent-text); font-size: 12px; cursor: pointer; }
 .more p { margin-top: 6px; padding-inline-start: 14px; color: var(--soft); font-size: 12px; line-height: 1.95; }
 .gh-status { margin: 4px 0; color: var(--soft); font-size: 12.5px; }
 

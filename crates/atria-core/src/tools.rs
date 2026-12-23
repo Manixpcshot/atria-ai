@@ -3290,7 +3290,7 @@ mod tests {
             started.elapsed() > std::time::Duration::from_millis(300)
         })
         .expect_err("a stopped command must not report success");
-        assert_eq!(err, COMMAND_STOPPED);
+        assert!(err.starts_with(COMMAND_STOPPED), "unexpected error: {err}"); // ping prints at once, sleep does not
         assert!(started.elapsed() < std::time::Duration::from_secs(4), "stop did not end it promptly");
     }
 
@@ -3407,11 +3407,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&data_root);
     }
 
-    #[cfg(unix)]
     #[test]
     fn an_approved_command_can_be_stopped_from_its_card() {
+        let hang = if cfg!(windows) { "echo started& ping 127.0.0.1 -n 30" } else { "echo started; sleep 30" };
         let data_root = terminal_temp("stop-card");
-        let staged = stage_command("echo started; sleep 30", &data_root.to_string_lossy(), &data_root);
+        let staged = stage_command(hang, &data_root.to_string_lossy(), &data_root);
         let id = staged.output.split_once("[ATRIA_PENDING_COMMAND:").unwrap().1.split(']').next().unwrap().to_string();
         let begun = std::time::Instant::now();
         let stopper = {
