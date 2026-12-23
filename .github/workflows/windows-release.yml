@@ -177,7 +177,7 @@ jobs:
           set -o pipefail
           cargo test --release --locked --workspace --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/test.log" && exit 0
           sed -i 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/test.log"
-          why=$({ grep -E -A9 '^error(\[|:)' "$RUNNER_TEMP/test.log" | head -n 90; sed -n '/^---- /,/^test result/p' "$RUNNER_TEMP/test.log" | head -n 60; } | head -c 6000)
+          why=$({ grep -E -A9 '^error(\[|:)' "$RUNNER_TEMP/test.log" | head -n 90; sed -n '/^---- /,/^test result/p' "$RUNNER_TEMP/test.log" | head -n 60; } | head -c 6000 || true)
           echo "::error title=cargo test::$(printf '%s' "$why" | perl -pe 's/%/%25/g; s/\r//g; s/\n/%0A/')"
           exit 1
 

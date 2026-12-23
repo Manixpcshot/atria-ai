@@ -2271,18 +2271,24 @@ mod tests {
         restore_file_backup(backup_id, &data).unwrap();
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "old line\nkeep");
 
-        // Absolute paths are rejected; model-visible diffs must never read outside the workspace.
-        let new_target = dir.join("abs.txt");
-        let abs_s = new_target.to_string_lossy().replace('\\', "/");
-        let out = execute_with_data_root(
-            "write_file",
-            &serde_json::json!({"path": abs_s, "content": "full"}),
-            &mut mem,
-            &dir,
-            &data,
-         false);
-        assert!(out.is_error);
-        assert!(!new_target.exists());
+        // An absolute path is only another way to write a workspace path: inside
+        // it is staged like any edit, outside it is refused.
+        let mut write_absolute = |target: &Path| {
+            let path = target.to_string_lossy().replace('\\', "/");
+            execute_with_data_root(
+                "write_file", &serde_json::json!({ "path": path, "content": "full" }), &mut mem, &dir, &data, false,
+            )
+        };
+        let inside = dir.join("abs.txt");
+        let out = write_absolute(&inside);
+        assert!(out.output.contains("[ATRIA_PENDING_EDIT:"), "{}", out.output);
+        assert!(!inside.exists());
+        let outside = std::env::temp_dir().join(format!("atria-outside-{}.txt", std::process::id()));
+        for target in [outside.clone(), dir.join("../atria-escape.txt"), dir.join(".env")] {
+            let out = write_absolute(&target);
+            assert!(out.is_error, "{target:?}: {}", out.output);
+            assert!(!target.exists());
+        }
 
         // Undo of an already-missing newly-created file is idempotent.
         let out = execute_with_data_root(
