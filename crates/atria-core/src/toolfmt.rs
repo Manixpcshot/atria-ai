@@ -7,7 +7,9 @@
 //! debris seen from gateways). All are normalized into `(clean_text, calls)`.
 
 use crate::types::{Block, Message};
+use regex::Regex;
 use serde_json::{json, Value};
+use std::sync::OnceLock;
 
 /// Where a `<tool>` or `<tool_call>` tag starts. `<tooltip>` and a `<tool` at
 /// the very end of the text are not such tags.
@@ -34,6 +36,33 @@ fn open_tail(text: &str) -> Option<usize> {
     }
     last.filter(|at| close_tag(&text[*at..]).is_none())
         .or_else(|| (1..="<tool".len()).find(|n| text.ends_with(&"<tool"[..*n])).map(|n| text.len() - n))
+}
+
+/// Where DSML markup starts: the first `DSML` that has a pipe right before it,
+/// counted from its `<` (or from its pipes when a gateway ate the `<`).
+fn dsml_start(text: &str) -> Option<usize> {
+    text.match_indices("DSML").find_map(|(at, _)| {
+        let before = &text[..at];
+        let lead = &before[before.trim_end_matches(['|', '｜', '/', '<', ' ', '\t']).len()..];
+        if !lead.contains(['|', '｜']) {
+            return None;
+        }
+        Some(at - lead.len() + lead.rfind('<').unwrap_or(0))
+    })
+}
+
+/// Where a DSML parameter value ends.
+fn value_end(text: &str) -> usize {
+    let plain = ["</parameter>", "<parameter name=", "</invoke>", "<invoke name="].into_iter().filter_map(|tag| text.find(tag));
+    plain.chain(dsml_start(text)).min().unwrap_or(text.len())
+}
+
+/// One wrapper tag of an invoke block, in any dialect.
+fn wrapper_tag() -> &'static Regex {
+    static TAG: OnceLock<Regex> = OnceLock::new();
+    TAG.get_or_init(|| {
+        Regex::new(r"<\s*/?\s*(?:[|｜][|｜\s]*DSML[|｜\s]*|\w+:)?\s*(?:parameter|invoke|calls|tool_calls|function_calls)\b[^<>\n]*>").expect("valid pattern")
+    })
 }
 
 /// Full cleanup: strip every tool-markup family, return (clean, [(name, input)]).
@@ -82,7 +111,9 @@ pub fn parse_tool_markup(text: &str) -> (String, Vec<(String, Value)>) {
 
     // Family C: leftover debris lines.
     let clean = strip_noise(&clean);
-    let clean = clean.trim().to_string();
+    // Text without markup stays exactly as it came. A reply that continues in a
+    // second part would otherwise lose the space between two words.
+    let clean = if calls.is_empty() && clean.trim() == text.trim() { text.to_string() } else { clean.trim().to_string() };
 
     // de-dupe identical (name,input) pairs produced by duplicated markers
     let mut uniq: Vec<(String, Value)> = Vec::new();
@@ -194,26 +225,30 @@ fn extract_dsml(s: &str, calls: &mut Vec<(String, Value)>) -> String {
             let pa = &region["parameter name=\"".len()..];
             let pname: String = pa.split('"').next().unwrap_or("").to_string();
             let r2 = pa.get(pname.len() + 1..).unwrap_or("");
-            let is_string = r2.contains("string=\"true\"");
-            let r2v = match r2.find('>') {
-                Some(p) => &r2[p + 1..],
-                None => break,
-            };
-            let value = r2v.split('\n').next().unwrap_or("").trim_end_matches('\r');
-            params.push((pname.clone(), value.to_string(), is_string));
-            let consumed = "parameter name=\"".len()
-                + pname.len()
-                + 1
-                + (r2.len() - r2v.len())
-                + r2v.split('\n').next().unwrap_or("").len();
-            region = &region[consumed.min(region.len())..];
+            let Some(tag_end) = r2.find('>') else { break };
+            let is_string = r2[..tag_end].contains("string=\"true\"");
+            let body = &r2[tag_end + 1..];
+            // The value may be a whole file, so it ends at the next tag, not at the line.
+            let end = value_end(body);
+            let closed = body[end..].starts_with("</");
+            let value = if closed { &body[..end] } else { body[..end].trim_end() };
+            params.push((pname, value.to_string(), is_string));
+            region = &body[end..];
         }
         if !name.is_empty() {
             calls.push((name, params_to_input(&params)));
         }
         rest = region;
     }
-    clean.push_str(rest);
+    if rest.len() < s.len() {
+        let rest = wrapper_tag().replace_all(rest, "");
+        if !clean.is_empty() && !rest.trim().is_empty() {
+            clean.push('\n');
+        }
+        clean.push_str(rest.trim_start());
+    } else {
+        clean.push_str(rest);
+    }
     strip_noise(&clean)
 }
 
@@ -286,51 +321,75 @@ fn from_envelope(v: &Value) -> Option<(String, Value)> {
     Some((name, input))
 }
 
-/// JSON parse with Python-style single-quote repair and control-char escaping.
+/// JSON parse with repairs: Python quotes and constants, raw control
+/// characters, Windows paths with single backslashes, a comma before a bracket.
 fn lenient_json(s: &str) -> Option<Value> {
     let t = s.trim();
     if let Ok(v) = serde_json::from_str::<Value>(t) {
         return Some(v);
     }
     let mut repaired = String::with_capacity(t.len() + 16);
-    let mut in_str = false;
-    let mut quote = '"';
-    let mut prev = ' ';
+    let mut quote: Option<char> = None;
     let chars: Vec<char> = t.chars().collect();
     let mut i = 0usize;
     while i < chars.len() {
         let c = chars[i];
-        if in_str {
-            if c == quote && prev != '\\' {
-                in_str = false;
-                repaired.push('"');
-            } else if c == '"' && quote == '\'' {
-                repaired.push_str("\\\"");
-            } else if c == '\n' {
-                repaired.push_str("\\n");
-            } else if c == '\r' {
-                repaired.push_str("\\r");
-            } else if c == '\t' {
-                repaired.push_str("\\t");
-            } else if c == '\\' {
-                let next = chars.get(i + 1).copied().unwrap_or(' ');
-                if matches!(next, '"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't' | 'u') {
-                    repaired.push('\\');
-                } else {
-                    repaired.push_str("\\\\");
-                }
-            } else {
-                repaired.push(c);
-            }
-        } else if c == '\'' || c == '"' {
-            in_str = true;
-            quote = c;
-            repaired.push('"');
-        } else {
-            repaired.push(c);
-        }
-        prev = c;
         i += 1;
+        let Some(q) = quote else {
+            match c {
+                '\'' | '"' => {
+                    quote = Some(c);
+                    repaired.push('"');
+                }
+                '}' | ']' => {
+                    let kept = repaired.trim_end();
+                    if let Some(kept) = kept.strip_suffix(',') {
+                        repaired.truncate(kept.len());
+                    }
+                    repaired.push(c);
+                }
+                'T' | 'F' | 'N' => {
+                    let word: String = chars[i - 1..].iter().take_while(|c| c.is_ascii_alphabetic()).collect();
+                    match word.as_str() {
+                        "True" => repaired.push_str("true"),
+                        "False" => repaired.push_str("false"),
+                        "None" => repaired.push_str("null"),
+                        other => repaired.push_str(other),
+                    }
+                    i += word.len() - 1;
+                }
+                _ => repaired.push(c),
+            }
+            continue;
+        };
+        match c {
+            _ if c == q => {
+                quote = None;
+                repaired.push('"');
+            }
+            '"' => repaired.push_str("\\\""),
+            '\n' => repaired.push_str("\\n"),
+            '\r' => repaired.push_str("\\r"),
+            '\t' => repaired.push_str("\\t"),
+            '\\' => {
+                let next = chars.get(i).copied().unwrap_or(' ');
+                let is_unicode = next == 'u' && chars.len() >= i + 5 && chars[i + 1..i + 5].iter().all(char::is_ascii_hexdigit);
+                match next {
+                    '\'' => {
+                        repaired.push('\'');
+                        i += 1;
+                    }
+                    '"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't' => {
+                        repaired.push('\\');
+                        repaired.push(next);
+                        i += 1;
+                    }
+                    _ if is_unicode => repaired.push('\\'),
+                    _ => repaired.push_str("\\\\"),
+                }
+            }
+            _ => repaired.push(c),
+        }
     }
     serde_json::from_str::<Value>(&repaired).ok()
 }
@@ -362,10 +421,14 @@ fn find_obj_field(s: &str, key: &str) -> Option<Value> {
             let mut depth = 0usize;
             let mut in_str = false;
             let mut quote = '"';
-            let mut prev = ' ';
+            let mut escaped = false;
             for (i, c) in after.char_indices() {
                 if in_str {
-                    if c == quote && prev != '\\' {
+                    if escaped {
+                        escaped = false;
+                    } else if c == '\\' {
+                        escaped = true;
+                    } else if c == quote {
                         in_str = false;
                     }
                 } else if c == '"' || c == '\'' {
@@ -382,7 +445,6 @@ fn find_obj_field(s: &str, key: &str) -> Option<Value> {
                         break;
                     }
                 }
-                prev = c;
             }
         }
     }
@@ -398,7 +460,7 @@ pub fn extract_tool_calls(msg: &mut Message) {
             Block::Text { text } => {
                 let (clean, calls) = parse_tool_markup(&text);
                 collected.extend(calls);
-                if !clean.is_empty() {
+                if !clean.trim().is_empty() {
                     new_blocks.push(Block::Text { text: clean });
                 }
             }
@@ -418,30 +480,44 @@ pub struct LiveFilter {
     buf: String,
 }
 
+/// The part of a held text that the user may see.
+fn visible(held: &str) -> Option<String> {
+    let (clean, calls) = parse_tool_markup(held);
+    if clean.trim().is_empty() {
+        return None;
+    }
+    // A cut inside a sentence keeps the space before the next word.
+    let tail = if calls.is_empty() { "" } else { &held[held.trim_end().len()..] };
+    Some(clean + tail)
+}
+
+/// Whether the held text is a finished piece of markup.
+fn held_is_complete(held: &str) -> bool {
+    if held.contains("end▁of") {
+        return true;
+    }
+    if held.contains("invoke name=") {
+        // A parameter may be a file of many lines: only the closing wrapper is an end.
+        static END: OnceLock<Regex> = OnceLock::new();
+        let end = END.get_or_init(|| Regex::new(r"</[^<>\n]*calls\s*>").expect("valid pattern"));
+        return end.is_match(held);
+    }
+    // The opening `<tool_call>` is not an end.
+    if held.contains("</tool>") || held.replace("<tool_call>", "").contains("tool_call>") {
+        return true;
+    }
+    // Pipes and `DSML` with no call after them for two lines: ordinary text.
+    tool_tag(held).is_none() && held.trim_start().matches('\n').count() >= 2
+}
+
 impl LiveFilter {
     pub fn feed(&mut self, delta: &str) -> Vec<String> {
         self.buf.push_str(delta);
         let mut out = Vec::new();
         loop {
             if !self.holding {
-                let mut at: Option<usize> = None;
-                for found in [tool_tag(&self.buf), self.buf.find("<｜")] {
-                    if let Some(p) = found {
-                        at = Some(match at {
-                            Some(a) if a < p => a,
-                            _ => p,
-                        });
-                    }
-                }
-                // «DSML» فقط نشانه است وقتی پشتش لوله باشد (نویز | | | DSML) — نه در متن عادی
-                if let Some(p) = self.buf.find("DSML") {
-                    if self.buf[..p].contains('|') || self.buf[..p].contains('｜') {
-                        at = Some(match at {
-                            Some(a) if a < p => a,
-                            _ => p,
-                        });
-                    }
-                }
+                // «DSML» فقط وقتی نشانه است که پشتش لوله باشد — نه در متن عادی
+                let at = [tool_tag(&self.buf), self.buf.find("<｜"), dsml_start(&self.buf)].into_iter().flatten().min();
                 match at {
                     Some(0) => {
                         self.holding = true;
@@ -466,21 +542,12 @@ impl LiveFilter {
                     }
                 }
             } else {
-                // The opening `<tool_call>` is not an end.
-                let mut done = ["</tool>", "end▁of", "calls>"].iter().any(|end| self.buf.contains(*end))
-                    || self.buf.replace("<tool_call>", "").contains("tool_call>");
-                if self.buf.matches('\n').count() >= 2 && self.buf.contains("invoke") {
-                    done = true;
-                }
+                let done = held_is_complete(&self.buf);
                 if done {
                     // The next call may have begun in the same piece; keep holding it.
                     let next = open_tail(&self.buf).filter(|at| *at > 0);
                     let rest = self.buf.split_off(next.unwrap_or(self.buf.len()));
-                    let (clean, _calls) = parse_tool_markup(&self.buf);
-                    let clean = clean.trim().to_string();
-                    if !clean.is_empty() {
-                        out.push(clean);
-                    }
+                    out.extend(visible(&self.buf));
                     self.buf = rest;
                     self.holding = false; // the next round looks at the rest
                 } else {
@@ -497,11 +564,7 @@ impl LiveFilter {
             return out;
         }
         if self.holding {
-            let (clean, _calls) = parse_tool_markup(&self.buf);
-            let clean = clean.trim().to_string();
-            if !clean.is_empty() {
-                out.push(clean);
-            }
+            out.extend(visible(&self.buf));
         } else {
             out.push(self.buf.clone());
         }
@@ -589,6 +652,60 @@ mod tests {
         assert_eq!(calls[0].0, "calc");
         assert_eq!(calls[0].1["expression"], "2+2");
         assert_eq!(calls[0].1["count"], 5);
+    }
+
+    const FILE_CALL: &str = "می‌نویسم.\n<｜DSML｜tool_calls>\n<｜DSML｜invoke name=\"write_file\">\n<｜DSML｜parameter name=\"mode\" string=\"false\">7</｜DSML｜parameter>\n<｜DSML｜parameter name=\"content\" string=\"true\">line one\n\n  line | three\n</｜DSML｜parameter>\n<｜DSML｜parameter name=\"path\" string=\"true\">a.txt</｜DSML｜parameter>\n</｜DSML｜invoke>\n</｜DSML｜tool_calls>\nنوشته شد.";
+
+    #[test]
+    fn dsml_value_keeps_every_line() {
+        let (clean, calls) = parse_tool_markup(FILE_CALL);
+        assert_eq!(calls.len(), 1, "calls: {calls:?}");
+        assert_eq!(calls[0].1, json!({"mode": 7, "content": "line one\n\n  line | three\n", "path": "a.txt"}));
+        assert_eq!(clean, "می‌نویسم.\nنوشته شد.");
+    }
+
+    #[test]
+    fn dsml_file_content_never_shows_while_streaming() {
+        let letters: Vec<char> = FILE_CALL.chars().collect();
+        for size in 1..=letters.len() {
+            let mut filter = LiveFilter::default();
+            let mut shown = String::new();
+            for piece in letters.chunks(size) {
+                shown.extend(filter.feed(&piece.iter().collect::<String>()));
+            }
+            shown.extend(filter.finish());
+            for hidden in ["DSML", "line", "a.txt", "invoke"] {
+                assert!(!shown.contains(hidden), "size {size}: {shown:?}");
+            }
+            assert!(shown.contains("می‌نویسم.") && shown.contains("نوشته شد."), "size {size}: {shown:?}");
+        }
+    }
+
+    #[test]
+    fn xml_invoke_without_pipes_leaves_no_debris() {
+        let t = "باشد.\n<function_calls>\n<invoke name=\"bash\">\n<parameter name=\"command\">ls -la\npwd</parameter>\n</invoke>\n</function_calls>";
+        let (clean, calls) = parse_tool_markup(t);
+        assert_eq!(calls, vec![("bash".to_string(), json!({"command": "ls -la\npwd"}))]);
+        assert_eq!(clean, "باشد.");
+    }
+
+    #[test]
+    fn text_without_markup_keeps_its_spaces() {
+        let (clean, _) = parse_tool_markup("ادامهٔ جمله ");
+        assert_eq!(clean, "ادامهٔ جمله ");
+    }
+
+    #[test]
+    fn python_style_bodies_are_repaired() {
+        let cases = [
+            (r"{'path': 'C:\\', 'all': True, 'x': None,}", json!({"path": "C:\\", "all": true, "x": null})),
+            (r"{'text': 'it\'s'}", json!({"text": "it's"})),
+            (r"{'path': 'C:\users\Ali'}", json!({"path": "C:\\users\\Ali"})),
+            (r#"{'text': 'say "hi"', 'n': [1, 2,]}"#, json!({"text": "say \"hi\"", "n": [1, 2]})),
+        ];
+        for (body, want) in cases {
+            assert_eq!(lenient_json(body), Some(want), "{body}");
+        }
     }
 
     #[test]

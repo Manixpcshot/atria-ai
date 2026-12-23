@@ -285,8 +285,11 @@ function paintBenchPlan() {
 const CHANGE_MARK = { new: ['+', 'تازه'], changed: ['•', 'تغییر کرده'], deleted: ['−', 'حذف شده'], conflict: ['!', 'تداخل'] };
 function diffLinesEl(text) {
   const box = h('pre.diff-lines', { attrs: { dir: 'ltr' } });
-  // The four header lines of git only repeat the file name.
-  const lines = text.trimEnd().split('\n').filter((x) => !/^(diff --git|index |--- |\+\+\+ |new file mode|deleted file mode|similarity |rename )/.test(x));
+  const all = text.trimEnd().split('\n');
+  // git's header lines only repeat the file name. They end at the first hunk;
+  // after it «--- x» is a removed line that starts with two dashes (SQL, Lua).
+  const from = all.findIndex((x) => x.startsWith('@@'));
+  const lines = from >= 0 ? all.slice(from) : all.filter((x) => !/^(diff --git|index |--- |\+\+\+ |similarity |rename )/.test(x));
   for (const line of lines.slice(0, DIFF_MAX_LINES)) box.appendChild(mk('div', line[0] === '+' ? 'dl-add' : line[0] === '-' ? 'dl-del' : line[0] === '@' ? 'dl-head' : 'dl-ctx', line));
   if (lines.length > DIFF_MAX_LINES) box.appendChild(h('div.dl-head', { text: `… ${faNum(lines.length - DIFF_MAX_LINES)} خط دیگر`, attrs: { dir: 'rtl' } }));
   return box;
@@ -378,6 +381,9 @@ function filesPane() {
 function procsPane() {
   if (!bench.procs.length) return h('div.empty-note', { text: 'فرایندی در پس‌زمینه نیست. وقتی آتریا سرور توسعه یا watcher راه بیندازد، خروجی و دکمهٔ توقفش این‌جاست.' });
   const box = h('div.bench-list');
+  // Someone reading further up stays there when new output arrives.
+  const old = els.benchPane.querySelector('.proc-out');
+  const reading = old && old.dataset.id === bench.proc && old.scrollHeight - old.scrollTop - old.clientHeight > 40 ? old.scrollTop : -1;
   for (const p of [...bench.procs].reverse()) {
     const open = bench.proc === p.id;
     const state = p.running ? 'در حال اجرا · ' + agoText(p.started_at * 1000) : p.exit === null ? 'متوقف شد' : 'تمام شد، کد خروجی ' + ltr(p.exit);
@@ -395,9 +401,9 @@ function procsPane() {
         refreshBench();
       } }) : null));
     if (open) {
-      const out = h('pre.proc-out', { text: cleanTerminal(bench.output).trimEnd() || 'هنوز چیزی چاپ نکرده است.', attrs: { dir: 'ltr' } });
+      const out = h('pre.proc-out', { text: cleanTerminal(bench.output).trimEnd() || 'هنوز چیزی چاپ نکرده است.', data: { id: p.id }, attrs: { dir: 'ltr' } });
       box.appendChild(out);
-      setTimeout(() => { out.scrollTop = out.scrollHeight; }, 0);
+      setTimeout(() => { out.scrollTop = reading >= 0 ? reading : out.scrollHeight; }, 0);
     }
   }
   return box;

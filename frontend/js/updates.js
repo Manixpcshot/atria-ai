@@ -50,6 +50,7 @@ async function installUpdate() {
     catch (e) { updateStatusText('صفحه باز نشد: ' + errText(e)); }
     return;
   }
+  if (st.run) return updateStatusText('پاسخی هنوز نوشته می‌شود. بگذار تمام شود یا متوقفش کن، بعد به‌روزرسانی کن.');
   updateInstalling = true;
   const buttons = [els.updatePromptYes, els.updatePromptNo, els.updateModalX, els.btnInstallUpdate, els.btnCheckUpdate];
   buttons.forEach((b) => { b.disabled = true; });

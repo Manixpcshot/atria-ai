@@ -195,7 +195,7 @@ function openProjects() {
   else if (!activeProject()) setCurrentProject(st.projects[0] ? st.projects[0].id : '');
   els.projectRepoStatus.hidden = true;
   renderProjectManager();
-  openModal(els.projectsModal);
+  openModal(els.projectsModal, { onClose: syncChips }); // the folder of the open chat may have changed
 }
 function attachCurrentChatToProject() {
   const project = activeProject();
@@ -239,7 +239,8 @@ function bindProjects() {
     const project = activeProject(), chat = currentChat();
     if (!project || !chat) return;
     if (projectForChat(chat) !== project) return toast('این چت به این پروژه وصل نیست؛ اول وصلش کن.', 'warn');
-    toast(checkpointProject(project, chat) ? 'نقطهٔ ذخیره ثبت شد.' : 'این چت هنوز پیامی ندارد.', 'ok');
+    if (checkpointProject(project, chat)) toast('نقطهٔ ذخیره ثبت شد.', 'ok');
+    else toast('این چت هنوز پیامی ندارد.', 'warn');
   };
   // Typing edits the project that was open when the field got its text.
   const field = (input, key, after) => {

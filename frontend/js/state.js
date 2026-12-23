@@ -56,6 +56,7 @@ const st = {
 const dirtyChats = new Set();
 const goneChats = new Set();
 let flushTimer = 0;
+let flushing = Promise.resolve();
 let diskDirs = null;
 
 function uid(prefix) { return prefix + Date.now() + Math.random().toString(36).slice(2, 7); }
@@ -126,15 +127,23 @@ function saveChats(changedId) {
   const chat = changedId ? chatById(changedId) : null;
   if (chat) { chat.savedAt = Date.now(); dirtyChats.add(changedId); }
   // The browser copy is only a fallback for the disk; it may hit its quota.
-  try { localStorage.setItem(LS_CHATS, JSON.stringify(st.chats)); } catch {}
+  try { localStorage.setItem(LS_CHATS, JSON.stringify(st.chats)); }
+  // An old copy that stays behind would bring deleted chats back at the next launch.
+  catch { localStorage.removeItem(LS_CHATS); }
   scheduleFlush();
 }
 function scheduleFlush() {
   clearTimeout(flushTimer);
   flushTimer = setTimeout(flushChats, 250);
 }
-async function flushChats() {
+// One write at a time, so an older copy never lands after a newer one.
+function flushChats() {
+  clearTimeout(flushTimer);
   flushTimer = 0;
+  flushing = flushing.then(writeChats);
+  return flushing;
+}
+async function writeChats() {
   if (!window.__atria || !window.__atria.chats_sync) return;
   const files = [];
   for (const c of st.chats) if (dirtyChats.has(c.id)) files.push({ id: c.id, data: JSON.stringify(c), at: c.savedAt });

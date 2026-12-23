@@ -10,7 +10,7 @@
 //! agent mode on Atria keeps using the Messages API (`/v1/messages`) where
 //! tool use is fully supported. Other providers emit `tool_calls` normally.
 
-use crate::client::{extract_error, is_output_limit_stop_reason, new_call_id, post_adapting, ClientConfig, CoreError, StreamEvent, Turn};
+use crate::client::{body_error, is_output_limit_stop_reason, new_call_id, post_adapting, ClientConfig, CoreError, StreamEvent, Turn};
 use crate::sse::SseDecoder;
 use crate::types::{Block, Message, Role, Usage};
 use serde_json::{json, Value};
@@ -110,7 +110,7 @@ impl OpenAiClient {
     ) -> Result<Turn, CoreError> {
         use futures::StreamExt;
 
-        let mut stream = resp.bytes_stream();
+        let mut stream = SseDecoder::body(resp);
         let mut dec = SseDecoder::new();
         let mut thinking = String::new();
         let mut text = String::new();
@@ -127,11 +127,8 @@ impl OpenAiClient {
 
             for ev in dec.feed(&chunk) {
                 let v = &ev.data;
-                if v["error"].is_object() {
-                    return Err(CoreError::Api {
-                        status: 400,
-                        message: extract_error(&v["error"].to_string()),
-                    });
+                if let Some(error) = body_error(v) {
+                    return Err(error);
                 }
                 // The token counts come in a last chunk of their own, which has
                 // an empty `choices` list.
@@ -152,14 +149,12 @@ impl OpenAiClient {
                 }
 
                 if let Some(delta) = choice.get("delta") {
-                    // Reasoning models (DeepSeek-style) stream `reasoning_content`.
-                    for key in ["reasoning_content", "reasoning"] {
-                        if let Some(t) = delta[key].as_str() {
-                            if !t.is_empty() {
-                                thinking.push_str(t);
-                                on_event(StreamEvent::Thinking(t.to_string()));
-                            }
-                        }
+                    // Reasoning models stream `reasoning_content` or `reasoning`;
+                    // some gateways send the same words under both names.
+                    let thought = ["reasoning_content", "reasoning"].into_iter().find_map(|key| delta[key].as_str().filter(|t| !t.is_empty()));
+                    if let Some(t) = thought {
+                        thinking.push_str(t);
+                        on_event(StreamEvent::Thinking(t.to_string()));
                     }
                     if let Some(t) = delta["content"].as_str() {
                         if !t.is_empty() {
@@ -205,14 +200,7 @@ impl OpenAiClient {
             blocks.push(Block::Text { text });
         }
         for CallAcc { id, name, args, .. } in calls {
-            let input = if args.trim().is_empty() {
-                if is_output_limit_stop_reason(&stop_reason) {
-                    return Err(tool_arguments_error(true));
-                }
-                json!({})
-            } else {
-                parse_tool_arguments(&args, &stop_reason)?
-            };
+            let input = parse_tool_arguments(&args, &stop_reason)?;
             blocks.push(Block::ToolUse { id, name, input });
         }
 
@@ -291,6 +279,10 @@ fn tool_arguments_error(output_limited: bool) -> CoreError {
 
 fn parse_tool_arguments(args: &str, stop_reason: &str) -> Result<Value, CoreError> {
     let output_limited = is_output_limit_stop_reason(stop_reason);
+    // A tool without parameters: servers send nothing, `""` or `null`.
+    if !output_limited && matches!(args.trim(), "" | "null") {
+        return Ok(json!({}));
+    }
     let input = serde_json::from_str::<Value>(args).map_err(|_| tool_arguments_error(output_limited))?;
     if !input.is_object() {
         return Err(tool_arguments_error(output_limited));
@@ -299,6 +291,9 @@ fn parse_tool_arguments(args: &str, stop_reason: &str) -> Result<Value, CoreErro
 }
 
 fn turn_from_value(v: &Value) -> Result<Turn, CoreError> {
+    if let Some(error) = body_error(v) {
+        return Err(error);
+    }
     let msg = v.pointer("/choices/0/message").cloned().unwrap_or(Value::Null);
     let finish_reason = v.pointer("/choices/0/finish_reason")
         .and_then(Value::as_str)
@@ -330,7 +325,7 @@ fn turn_from_value(v: &Value) -> Result<Turn, CoreError> {
             let input = match args_value {
                 Some(Value::Object(object)) => Value::Object(object.clone()),
                 Some(Value::String(args)) => parse_tool_arguments(args, &stop_reason)?,
-                None if !output_limited => json!({}),
+                None | Some(Value::Null) if !output_limited => json!({}),
                 _ => return Err(tool_arguments_error(output_limited)),
             };
             if !input.is_object() {

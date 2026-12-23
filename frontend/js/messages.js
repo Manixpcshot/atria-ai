@@ -339,6 +339,7 @@ function renderHistory(scroll = 'force') {
   const chat = currentChat();
   const top = els.messages.scrollTop;
   const stick = nearBottom();
+  closeSearch(); // its hits belong to the nodes that go away now
   els.messages.innerHTML = '';
   const live = st.run && chat && st.run.chatId === chat.id ? st.run.view : null;
   const filled = !!(chat && (chat.messages.length || live));

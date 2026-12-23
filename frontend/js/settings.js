@@ -69,10 +69,14 @@ function bindText(input, key, after) {
     if (after) after();
   };
 }
-function bindSettings() {
-  document.querySelectorAll('.stab').forEach((b) => b.addEventListener('click', () => stabGo(b.dataset.tab)));
+// The model card changes the same value.
+function paintTemp() {
   els.tempVal.value = st.settings.temp;
   els.tempOut.textContent = Number(st.settings.temp).toFixed(1);
+}
+function bindSettings() {
+  document.querySelectorAll('.stab').forEach((b) => b.addEventListener('click', () => stabGo(b.dataset.tab)));
+  paintTemp();
   els.tempVal.oninput = () => {
     st.settings.temp = Number(els.tempVal.value);
     els.tempOut.textContent = st.settings.temp.toFixed(1);
@@ -86,10 +90,10 @@ function bindSettings() {
   bindSwitch(els.webToolsVal, 'web_tools');
   bindSwitch(els.githubToolsVal, 'github_tools');
   bindSwitch(els.computerToolsVal, 'computer_tools');
-  bindSwitch(els.terminalToolsVal, 'terminal_tools');
+  bindSwitch(els.terminalToolsVal, 'terminal_tools', syncChips); // Codex says so when it is off
   bindNumber(els.maxTokVal, 'max_tokens', 256, 65536);
   bindNumber(els.ctxLimitVal, 'context_tokens', 4096, 200000);
-  bindText(els.wsVal, 'workspace');
+  bindText(els.wsVal, 'workspace', syncChips);
   bindText(els.dlRootVal, 'downloads_root', refreshDlRootInfo);
   refreshDlRootInfo();
 

@@ -155,7 +155,7 @@ function renderModelMenu() {
     const near = TONES.reduce((a, b) => (Math.abs(b[0] - temp) < Math.abs(a[0] - temp) ? b : a));
     [...tones.children].forEach((b, i) => { b.classList.toggle('on', TONES[i] === near); b.setAttribute('aria-pressed', String(TONES[i] === near)); });
   };
-  for (const [temp, label, use] of TONES) tones.appendChild(h('button', { text: label, title: `${use} · دما ${temp}`, onclick: () => { st.settings.temp = temp; saveSettings(); paintTones(); } }));
+  for (const [temp, label, use] of TONES) tones.appendChild(h('button', { text: label, title: `${use} · دما ${temp}`, onclick: () => { st.settings.temp = temp; saveSettings(); paintTones(); paintTemp(); } }));
   paintTones();
   menu.appendChild(h('div.mp-foot', null, tones, h('span.bar-gap'), think));
 

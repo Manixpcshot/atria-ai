@@ -39,12 +39,12 @@ function showScheduleChat() {
   if (st.currentId === SCHED_CHAT_ID) renderHistory('keep');
 }
 function ackSchedule(ranAt) {
-  if (ranAt) window.__atria.invoke('schedule_ack', { ranAt }).catch((e) => console.warn('schedule_ack', e));
+  // Not on the disk yet: the engine keeps it and offers it again at the next launch.
+  if (ranAt && !dirtyChats.has(SCHED_CHAT_ID)) window.__atria.invoke('schedule_ack', { ranAt }).catch((e) => console.warn('schedule_ack', e));
 }
 function onScheduleResult(r) {
   if (!r || !r.job_id) return;
   const added = addScheduleResult(r);
-  // Written at once: an acknowledged result must already be on the disk.
   flushChats().then(() => ackSchedule(r.ran_at));
   if (!added) return;
   showScheduleChat();

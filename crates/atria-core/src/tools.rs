@@ -2388,7 +2388,7 @@ fn document_text(ext: &str, bytes: &[u8]) -> Result<String, String> {
     match ext {
         "docx" => crate::archive::docx_text(bytes),
         "xlsx" => crate::archive::xlsx_text(bytes),
-        _ => crate::archive::pdf_text(bytes),
+        _ => crate::pdf::text(bytes),
     }
 }
 

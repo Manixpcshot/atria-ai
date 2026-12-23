@@ -234,7 +234,10 @@ pub(crate) fn proxy_for_url(url: &str) -> Option<reqwest::Proxy> {
     if !(u.starts_with("http://") || u.starts_with("https://") || u.starts_with("socks5://")) {
         return None;
     }
-    reqwest::Proxy::all(u).ok()
+    // Servers on this computer or the home network (Ollama, LM Studio) are
+    // never behind the proxy.
+    let local = reqwest::NoProxy::from_string("localhost,127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,.local");
+    reqwest::Proxy::all(u).ok().map(|proxy| proxy.no_proxy(local))
 }
 
 pub(crate) fn current_proxy() -> Option<reqwest::Proxy> {
@@ -330,7 +333,7 @@ impl AtriaClient {
     ) -> Result<Turn, CoreError> {
         use futures::StreamExt;
 
-        let mut stream = resp.bytes_stream();
+        let mut stream = SseDecoder::body(resp);
         let mut dec = SseDecoder::new();
         let mut blocks: Vec<Acc> = Vec::new();
         let mut stop_reason = String::from("end_turn");
@@ -383,6 +386,7 @@ impl AtriaClient {
                         match d["type"].as_str().unwrap_or("") {
                             "thinking_delta" => {
                                 let t = d["thinking"].as_str().unwrap_or("");
+                                open_block(&mut blocks, idx, || Acc::Thinking { text: String::new(), signature: None });
                                 if let Some(Acc::Thinking { text, .. }) = blocks.get_mut(idx) {
                                     text.push_str(t);
                                 }
@@ -397,6 +401,7 @@ impl AtriaClient {
                             }
                             "text_delta" => {
                                 let t = d["text"].as_str().unwrap_or("");
+                                open_block(&mut blocks, idx, || Acc::Text(String::new()));
                                 if let Some(Acc::Text(text)) = blocks.get_mut(idx) {
                                     text.push_str(t);
                                 }
@@ -433,19 +438,13 @@ impl AtriaClient {
                         if let Some(n) = ev.data.pointer("/usage/output_tokens").and_then(Value::as_u64) {
                             usage.output_tokens = n as u32;
                         }
+                        // Gateways that count at the end send zero in `message_start`.
+                        if let Some(n) = ev.data.pointer("/usage/input_tokens").and_then(Value::as_u64).filter(|n| *n > 0) {
+                            usage.input_tokens = n as u32;
+                        }
                     }
                     "message_stop" => saw_message_stop = true,
-                    "error" => {
-                        return Err(CoreError::Api {
-                            status: 400,
-                            message: ev
-                                .data
-                                .pointer("/error/message")
-                                .and_then(Value::as_str)
-                                .unwrap_or("stream error")
-                                .to_string(),
-                        });
-                    }
+                    "error" => return Err(body_error(&ev.data).unwrap_or(CoreError::Api { status: 502, message: "stream error".into() })),
                     _ => {} // message_stop, ping, ...
                 }
             }
@@ -492,6 +491,15 @@ enum Acc {
     Skip,
 }
 
+/// Some gateways send the text of a block without opening the block first. It
+/// was on screen but missing from the finished answer.
+fn open_block(blocks: &mut Vec<Acc>, index: usize, new: impl FnOnce() -> Acc) {
+    if (blocks.len()..blocks.len() + 8).contains(&index) {
+        blocks.resize_with(index, || Acc::Skip);
+        blocks.push(new());
+    }
+}
+
 fn acc_to_blocks(accs: Vec<Acc>) -> Vec<Block> {
     accs.into_iter()
         .filter_map(|a| match a {
@@ -535,6 +543,9 @@ fn to_anthropic_messages(messages: &[Message]) -> Vec<Value> {
 }
 
 fn turn_from_value(v: &Value) -> Result<Turn, CoreError> {
+    if let Some(error) = body_error(v) {
+        return Err(error);
+    }
     let stop_reason = v["stop_reason"].as_str().filter(|reason| !reason.trim().is_empty()).ok_or_else(|| {
         CoreError::Api {
             status: 502,
@@ -593,6 +604,31 @@ pub(crate) fn extract_error(text: &str) -> String {
         }
     }
     text.chars().take(400).collect()
+}
+
+/// The error inside a body that came with status 200, or inside a stream. Its
+/// kind becomes the matching status, so a busy server is tried again.
+pub(crate) fn body_error(v: &Value) -> Option<CoreError> {
+    let error = v.get("error").filter(|e| match e {
+        Value::Null | Value::Bool(false) => false,
+        Value::String(text) => !text.is_empty(),
+        _ => true,
+    })?;
+    let kind = error["type"].as_str().or_else(|| error["code"].as_str()).unwrap_or("");
+    let code = error["code"].as_u64().or_else(|| error["code"].as_str()?.parse().ok()).filter(|n| (400..600).contains(n));
+    let status = match code {
+        Some(code) => code as u16,
+        None if kind.contains("overloaded") => 529,
+        None if kind.contains("rate_limit") => 429,
+        None if kind.contains("timeout") => 504,
+        None if matches!(kind, "api_error" | "server_error" | "internal_error" | "internal_server_error") => 500,
+        None => 400,
+    };
+    let message = match error {
+        Value::String(text) => text.clone(),
+        other => extract_error(&other.to_string()),
+    };
+    Some(CoreError::Api { status, message })
 }
 
 /// Posts a chat request. When the server refuses one optional setting (newer

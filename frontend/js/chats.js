@@ -20,7 +20,8 @@ function chatPreview(c) {
   return last.error || last.failed ? 'پاسخ ناتمام ماند' : last.stopped ? 'متوقف شد' : 'پیوست';
 }
 function renderConvList() {
-  if (!els.convList) return;
+  // A name being typed is left alone; the list is drawn again when it is done.
+  if (!els.convList || els.convList.querySelector('.conv-rename')) return;
   els.convList.innerHTML = '';
   if (!st.chats.length) { els.convList.appendChild(h('div.empty-note', { text: 'هنوز گفتگویی نیست.' })); return; }
   const sorted = [...st.chats].sort((a, b) => chatTime(b) - chatTime(a));
@@ -68,6 +69,7 @@ function startRename(c, titleEl) {
     done = true;
     const value = String(input.value || '').trim();
     if (apply && value && value !== c.title) { c.title = value; saveChats(c.id); }
+    input.remove();
     renderConvList();
   };
   input.onkeydown = (e) => {

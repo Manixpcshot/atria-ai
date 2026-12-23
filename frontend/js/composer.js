@@ -56,7 +56,7 @@ const MAX_FILES = 8;
 const MAX_TEXT_FILE_BYTES = 200 * 1024;
 const MAX_BIN_FILE_BYTES = 10 * 1024 * 1024;
 const IMG_MEDIA = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
-const TEXT_EXT = /\.(txt|md|markdown|rs|js|cjs|mjs|ts|jsx|tsx|py|rb|go|java|kt|c|cc|cpp|h|hpp|cs|php|pl|lua|sh|bash|bat|ps1|sql|json|json5|ya?ml|toml|ini|cfg|conf|xml|html?|css|scss|csv|tsv|log|env|gitignore|dockerfile|makefile|svelte|vue|tex|r)$/i;
+const TEXT_EXT = /(?:^|\.)(txt|md|markdown|rs|js|cjs|mjs|ts|jsx|tsx|py|rb|go|java|kt|c|cc|cpp|h|hpp|cs|php|pl|lua|sh|bash|bat|ps1|sql|json|json5|ya?ml|toml|ini|cfg|conf|xml|html?|css|scss|csv|tsv|log|env|gitignore|dockerfile|makefile|svelte|vue|tex|r|svg|swift|dart|scala|ipynb|lock|patch|diff|srt|vtt|rst|gradle|properties|proto|graphql)$/i;
 function isTextFile(name, type) { return /^text\//.test(type || '') || TEXT_EXT.test(name || ''); }
 function imageMedia(name) { return IMG_MEDIA[(/\.([a-z]+)$/i.exec(name || '') || ['', ''])[1].toLowerCase()] || ''; }
 

@@ -107,7 +107,7 @@ function commandResult(name, output) {
 // Terminal text as it looks at the end: without colour codes, and with only the
 // last state of a line that was redrawn (progress bars).
 function cleanTerminal(text) {
-  return String(text || '').replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, '').replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
+  return String(text || '').replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, '').replace(/\u001b(?:\[[0-?]*[ -/]*[@-~]|[()][A-Z0-9]|[=>78cDEHM])/g, '')
     .replace(/\r\n/g, '\n').split('\n').map((line) => (line.includes('\r') ? line.split('\r').filter(Boolean).pop() || '' : line)).join('\n');
 }
 const REJECTED = '[ATRIA_REJECTED]';

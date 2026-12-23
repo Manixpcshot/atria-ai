@@ -32,6 +32,15 @@ impl SseDecoder {
         self.done
     }
 
+    /// Response body ready for [`SseDecoder::feed`]. A blank line is added at the
+    /// end: some servers close the connection without one, and their last event
+    /// (often the finish reason) would be lost.
+    pub fn body(resp: reqwest::Response) -> impl futures::Stream<Item = reqwest::Result<Vec<u8>>> + Unpin {
+        use futures::StreamExt;
+        let end = futures::stream::iter([Ok(b"\n\n".to_vec())]);
+        resp.bytes_stream().map(|chunk| chunk.map(|bytes| bytes.to_vec())).chain(end)
+    }
+
     /// Feed a chunk of the response body; returns all events completed by it.
     pub fn feed(&mut self, chunk: &[u8]) -> Vec<SseEvent> {
         self.buf.extend_from_slice(chunk);

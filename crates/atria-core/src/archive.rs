@@ -1,379 +1,318 @@
-//! Minimal ZIP reading (stored + deflate) over flate2's raw inflater,
-//! plus plain-text extraction from Office Open XML (docx/xlsx) and a naive
-//! PDF text scan. No system tools, no network.
+//! Plain text of Office Open XML files (docx, xlsx). No system tools, no network.
 
-use flate2::read::DeflateDecoder;
-use std::io::Read as _;
+use regex::Regex;
+use std::collections::HashMap;
+use std::io::{Cursor, Read as _};
+use std::sync::OnceLock;
 
-pub struct ZipEntry {
-    pub name: String,
-    pub data: Vec<u8>,
+/// One part may not unpack to more than this, so a crafted file cannot fill the memory.
+const MAX_PART: u64 = 64 * 1024 * 1024;
+const MAX_TEXT: usize = 400_000;
+
+struct Office<'a> {
+    zip: zip::ZipArchive<Cursor<&'a [u8]>>,
 }
 
-/// Parse a ZIP file's central directory and inflate every entry.
-pub fn zip_entries(bytes: &[u8]) -> Result<Vec<ZipEntry>, String> {
-    // Locate the End Of Central Directory record (scan backwards; comment may follow).
-    let min = 22usize;
-    if bytes.len() < min + 4 {
-        return Err("فایل zip معتبر نیست (خیلی کوچک است)".into());
+impl<'a> Office<'a> {
+    fn open(bytes: &'a [u8]) -> Result<Self, String> {
+        let zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("فایل خراب است یا قالب آن docx/xlsx نیست: {e}"))?;
+        Ok(Office { zip })
     }
-    let limit = bytes.len().saturating_sub(min).saturating_sub(65536);
-    let mut eocd = None;
-    for i in (limit..bytes.len() - min + 1).rev() {
-        if &bytes[i..i + 4] == b"PK\x05\x06" {
-            eocd = Some(i);
-            break;
-        }
+
+    fn part(&mut self, name: &str) -> Option<String> {
+        let mut data = Vec::new();
+        self.zip.by_name(name).ok()?.take(MAX_PART).read_to_end(&mut data).ok()?;
+        Some(String::from_utf8_lossy(&data).into_owned())
     }
-    let eocd = eocd.ok_or("EOCD یافت نشد (فایل zip معتبر نیست)")?;
-    let count = u16::from_le_bytes([bytes[eocd + 10], bytes[eocd + 11]]) as usize;
-    let cd_off = u32::from_le_bytes([bytes[eocd + 16], bytes[eocd + 17], bytes[eocd + 18], bytes[eocd + 19]]) as usize;
-    let mut pos = cd_off;
-    let mut out = Vec::new();
-    for _ in 0..count {
-        if pos + 46 > bytes.len() || &bytes[pos..pos + 4] != b"PK\x01\x02" {
-            return Err("مدرک کاتالوگ zip نامعتبر است".into());
+}
+
+enum Xml<'a> {
+    /// Tag name, attributes, `/>`.
+    Open(&'a str, &'a str, bool),
+    Close(&'a str),
+    Text(String),
+}
+
+/// Tags and texts in order. Comments, declarations and prefixes such as `w:` are left out.
+fn xml(text: &str) -> impl Iterator<Item = Xml<'_>> {
+    let mut rest = text;
+    std::iter::from_fn(move || loop {
+        if rest.is_empty() {
+            return None;
         }
-        let method = u16::from_le_bytes([bytes[pos + 10], bytes[pos + 11]]);
-        let comp_size = u32::from_le_bytes([bytes[pos + 20], bytes[pos + 21], bytes[pos + 22], bytes[pos + 23]]) as usize;
-        let name_len = u16::from_le_bytes([bytes[pos + 28], bytes[pos + 29]]) as usize;
-        let extra_len = u16::from_le_bytes([bytes[pos + 30], bytes[pos + 31]]) as usize;
-        let comment_len = u16::from_le_bytes([bytes[pos + 32], bytes[pos + 33]]) as usize;
-        let local_off = u32::from_le_bytes([bytes[pos + 42], bytes[pos + 43], bytes[pos + 44], bytes[pos + 45]]) as usize;
-        let name = String::from_utf8_lossy(&bytes[pos + 46..pos + 46 + name_len]).to_string();
-        pos += 46 + name_len + extra_len + comment_len;
-        if name.ends_with('/') {
-            continue; // directory
-        }
-        // Local header repeats name/extra lengths.
-        if local_off + 30 > bytes.len() || &bytes[local_off..local_off + 4] != b"PK\x03\x04" {
+        let Some(inside) = rest.strip_prefix('<') else {
+            let end = rest.find('<').unwrap_or(rest.len());
+            let (piece, tail) = rest.split_at(end);
+            rest = tail;
+            return Some(Xml::Text(unescape_xml(piece)));
+        };
+        let closer = if inside.starts_with("!--") { "-->" } else { ">" };
+        let end = inside.find(closer)?;
+        let tag = &inside[..end];
+        rest = &inside[end + closer.len()..];
+        if tag.starts_with(['!', '?']) {
             continue;
         }
-        let l_name_len = u16::from_le_bytes([bytes[local_off + 26], bytes[local_off + 27]]) as usize;
-        let l_extra_len = u16::from_le_bytes([bytes[local_off + 28], bytes[local_off + 29]]) as usize;
-        let data_start = local_off + 30 + l_name_len + l_extra_len;
-        if data_start + comp_size > bytes.len() {
-            return Err("فشرده‌سازی zip ناقص است".into());
+        let local = |name: &'_ str| name.rfind(':').map_or(0, |p| p + 1);
+        if let Some(name) = tag.strip_prefix('/') {
+            let name = name.trim_end();
+            return Some(Xml::Close(&name[local(name)..]));
         }
-        let raw = &bytes[data_start..data_start + comp_size];
-        let data = match method {
-            0 => raw.to_vec(),
-            8 => {
-                let mut dec = DeflateDecoder::new(raw);
-                let mut out = Vec::new();
-                dec.read_to_end(&mut out).map_err(|e| format!("انفراش deflate شکست خورد: {e}"))?;
-                out
-            },
-            other => return Err(format!("روش فشرده‌سازی {other} پشتیبانی نمی‌شود")),
-        };
-        if data.len() > 64 * 1024 * 1024 {
-            return Err("ورودی zip بیش‌ازحد بزرگ است".into());
-        }
-        out.push(ZipEntry { name, data });
-    }
-    Ok(out)
+        let (tag, empty) = tag.strip_suffix('/').map_or((tag, false), |t| (t, true));
+        let name = tag.split(char::is_whitespace).next().unwrap_or("");
+        return Some(Xml::Open(&name[local(name)..], &tag[name.len()..], empty));
+    })
 }
 
-fn entry<'a>(entries: &'a [ZipEntry], name: &str) -> Option<&'a [u8]> {
-    entries.iter().find(|e| e.name == name).map(|e| e.data.as_slice())
-}
-
-fn xml_tags(data: &[u8], tag: &str) -> Vec<String> {
-    let text = String::from_utf8_lossy(data).to_string();
-    let open = format!("<{tag}");
-    let close = format!("</{tag}>");
-    let mut out = Vec::new();
-    let mut rest = text.as_str();
-    while let Some(i) = rest.find(&open) {
-        let after_open = &rest[i + open.len()..];
-        let content_start = match after_open.find('>') {
-            Some(j) => j + 1,
-            None => break,
-        };
-        let content_slice = &after_open[content_start..];
-        let after_content = match content_slice.find(&close) {
-            Some(j) => &content_slice[..j],
-            None => break,
-        };
-        let cleaned = unescape_xml(after_content);
-        if !cleaned.trim().is_empty() {
-            out.push(cleaned);
+fn attr(attrs: &str, name: &str) -> Option<String> {
+    let mut rest = attrs;
+    while let Some(at) = rest.find(name) {
+        let alone = rest[..at].ends_with([' ', '\n', '\r', '\t', ':']);
+        let after = &rest[at + name.len()..];
+        if let Some(value) = after.trim_start().strip_prefix('=').filter(|_| alone) {
+            let value = value.trim_start();
+            let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+            return value[1..].split(quote).next().map(unescape_xml);
         }
-        rest = &rest[i + open.len() + content_start + after_content.len() + close.len()..];
-    }
-    out
-}
-
-fn unescape_xml(s: &str) -> String {
-    s.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
-}
-
-/// docx: visible paragraph text from word/document.xml.
-pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
-    let entries = zip_entries(bytes)?;
-    let doc = entry(&entries, "word/document.xml")
-        .ok_or("word/document.xml در فایل پیدا نشد (docx معتبر نیست)")?;
-    let mut parts: Vec<String> = Vec::new();
-    let text = String::from_utf8_lossy(doc).to_string();
-    for para in text.split("</w:p>") {
-        let mut line = String::new();
-        for t in xml_tags(para.as_bytes(), "w:t") {
-            line.push_str(&t);
-        }
-        if !line.trim().is_empty() {
-            parts.push(line.trim().to_string());
-        }
-    }
-    if parts.is_empty() {
-        return Err("متنی در این docx پیدا نشد (احتمالاً تصویر/اسکن است)".into());
-    }
-    Ok(parts.join("\n"))
-}
-
-/// xlsx: shared strings + inline sheet cell values (best effort, capped).
-pub fn xlsx_text(bytes: &[u8]) -> Result<String, String> {
-    let entries = zip_entries(bytes)?;
-    let mut parts: Vec<String> = Vec::new();
-    if let Some(shared) = entry(&entries, "xl/sharedStrings.xml") {
-        parts.extend(xml_tags(shared, "t").into_iter().take(4000));
-    }
-    for e in &entries {
-        if e.name.starts_with("xl/worksheets/sheet") && e.name.ends_with(".xml") {
-            let vals = xml_tags(&e.data, "v");
-            if !vals.is_empty() {
-                parts.extend(vals.into_iter().take(4000));
-            }
-        }
-    }
-    if parts.is_empty() {
-        return Err("متنی در این xlsx پیدا نشد".into());
-    }
-    Ok(parts.join("\n"))
-}
-
-fn find_token(bytes: &[u8], from: usize, tok: &[u8]) -> Option<usize> {
-    let n = bytes.len();
-    if from >= n {
-        return None;
-    }
-    let mut i = from;
-    while i + tok.len() <= n {
-        if &bytes[i..i + tok.len()] == tok {
-            let prev_ok = i == 0 || (!bytes[i - 1].is_ascii_alphanumeric() && bytes[i - 1] != b'/' && bytes[i - 1] != b'%' && bytes[i - 1] != b'<');
-            let next = i + tok.len();
-            let next_ok = next >= n || !bytes[next].is_ascii_alphanumeric();
-            if prev_ok && next_ok {
-                return Some(i);
-            }
-        }
-        i += 1;
+        rest = after;
     }
     None
 }
 
-/// Naive PDF text scan: literal strings used by text-showing operators
-/// (Tj / TJ / ' / ") inside BT...ET blocks. Works for simple, uncompressed
-/// text PDFs; compressed content streams are not decoded (the tool says so).
-pub fn pdf_text(bytes: &[u8]) -> Result<String, String> {
-    let len = bytes.len();
-    let mut out = String::new();
-    let mut i = 0usize;
-    'outer: while i + 2 <= len && out.len() <= 200_000 {
-        let Some(bt) = find_token(bytes, i, b"BT") else { break };
-        let et = find_token(bytes, bt + 2, b"ET");
-        let block_end = et.unwrap_or(len);
-        let block = &bytes[bt + 2..block_end];
-        let mut j = 0usize;
-        while j + 1 < block.len() && out.len() <= 200_000 {
-            if block[j] == b'(' {
-                j += 1;
-                let mut s = String::new();
-                let mut parens = 1i32;
-                while j < block.len() {
-                    let c = block[j];
-                    if c == b'\\' && j + 1 < block.len() {
-                        let n = block[j + 1];
-                        match n {
-                            b'n' => s.push('\n'),
-                            b'r' => s.push('\r'),
-                            b'(' => s.push('('),
-                            b')' => s.push(')'),
-                            b'\\' => s.push('\\'),
-                            b't' => s.push('\t'),
-                            b'b' => s.push('\u{8}'),
-                            b'f' => s.push('\u{c}'),
-                            _ => {
-                                if (b'0'..=b'7').contains(&n) {
-                                    let mut k = j + 1;
-                                    let mut oct = String::new();
-                                    while k < block.len() && k <= j + 3 && (b'0'..=b'7').contains(&block[k]) {
-                                        oct.push(block[k] as char);
-                                        k += 1;
-                                    }
-                                    if let Ok(v) = u32::from_str_radix(&oct, 8) {
-                                        if (0..=0x7F).contains(&v) {
-                                            s.push(v as u8 as char);
-                                        }
-                                    }
-                                    j = k;
-                                    continue;
-                                }
-                                s.push(n as char);
-                            }
-                        }
-                        j += 2;
-                        continue;
-                    }
-                    if c == b'(' {
-                        parens += 1;
-                        s.push('(');
-                    } else if c == b')' {
-                        parens -= 1;
-                        if parens == 0 {
-                            j += 1;
-                            break;
-                        }
-                        s.push(')');
-                    } else {
-                        s.push(c as char);
-                    }
-                    j += 1;
-                }
-                let mut k = j;
-                while k < block.len() && block[k].is_ascii_whitespace() {
-                    k += 1;
-                }
-                let is_tj = (k + 2 <= block.len() && (&block[k..k + 2] == b"Tj" || &block[k..k + 2] == b"TJ"))
-                    || (k < block.len() && (block[k] == b'\'' || block[k] == b'"'));
-                if is_tj && !s.trim().is_empty() {
-                    if !out.is_empty() {
-                        out.push(' ');
-                    }
-                    out.push_str(&s);
-                }
-                continue;
+fn unescape_xml(s: &str) -> String {
+    if !s.contains('&') {
+        return s.to_string();
+    }
+    static ENTITY: OnceLock<Regex> = OnceLock::new();
+    ENTITY
+        .get_or_init(|| Regex::new(r"&(#x[0-9A-Fa-f]+|#[0-9]+|lt|gt|quot|apos|amp);").expect("valid pattern"))
+        .replace_all(s, |found: &regex::Captures| match &found[1] {
+            "lt" => "<".to_string(),
+            "gt" => ">".to_string(),
+            "quot" => "\"".to_string(),
+            "apos" => "'".to_string(),
+            "amp" => "&".to_string(),
+            number => {
+                let code = match number.strip_prefix("#x") {
+                    Some(hex) => u32::from_str_radix(hex, 16).ok(),
+                    None => number[1..].parse().ok(),
+                };
+                code.and_then(char::from_u32).map(String::from).unwrap_or_default()
             }
-            j += 1;
+        })
+        .into_owned()
+}
+
+/// docx: the text of `word/document.xml`; table rows become `a | b | c`.
+pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
+    let doc = Office::open(bytes)?.part("word/document.xml").ok_or("word/document.xml در فایل پیدا نشد (docx معتبر نیست)")?;
+    let mut out = String::new();
+    let mut in_text = false;
+    let mut cells = 0usize;
+    // Word stores a second copy of text boxes for old versions.
+    let mut skipped = 0usize;
+    for item in xml(&doc) {
+        match item {
+            Xml::Open("Fallback", _, false) => skipped += 1,
+            Xml::Close("Fallback") => skipped = skipped.saturating_sub(1),
+            _ if skipped > 0 => {}
+            Xml::Open("t", _, empty) => in_text = !empty,
+            Xml::Close("t") => in_text = false,
+            Xml::Text(text) if in_text => out.push_str(&text),
+            Xml::Open("tab", _, _) if out.ends_with(|c| c != '\n') => out.push('\t'),
+            Xml::Open("br" | "cr", _, _) => out.push('\n'),
+            Xml::Open("tc", _, false) => cells += 1,
+            Xml::Close("p") if cells > 0 => out.push(' '),
+            Xml::Close("p") => out.push('\n'),
+            Xml::Close("tc") => {
+                cells = cells.saturating_sub(1);
+                out.truncate(out.trim_end().len());
+                out.push_str(" | ");
+            }
+            Xml::Close("tr") => {
+                out.truncate(out.trim_end_matches([' ', '|']).len());
+                out.push(if cells > 0 { ' ' } else { '\n' });
+            }
+            _ => {}
         }
-        i = block_end.max(bt + 3);
-        if i >= len {
-            break 'outer;
+        if out.len() > MAX_TEXT {
+            break;
         }
     }
-    if out.trim().is_empty() {
-        return Err("متنی قابل‌بازخوانی در این PDF پیدا نشد (جریان فشرده یا اسکن است؛ از دیدن تصویر با مدلِ ویژن‌دار استفاده کن)".into());
+    let lines: Vec<&str> = out.lines().map(str::trim_end).filter(|line| !line.trim().is_empty()).collect();
+    if lines.is_empty() {
+        return Err("متنی در این docx پیدا نشد (احتمالاً تصویر/اسکن است)".into());
     }
-    Ok(out.chars().take(200_000).collect())
+    Ok(lines.join("\n"))
+}
+
+/// Column number of a cell address: `B7` -> 1.
+fn column(address: &str) -> Option<usize> {
+    let letters = address.bytes().take_while(u8::is_ascii_uppercase).take(3);
+    letters.fold(None, |n, c| Some(n.map_or(0, |n: usize| (n + 1) * 26) + usize::from(c - b'A')))
+}
+
+/// Every string of `xl/sharedStrings.xml`; cells refer to them by number.
+fn shared_strings(xml_text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let (mut in_text, mut phonetic) = (false, false);
+    for item in xml(xml_text) {
+        match item {
+            Xml::Open("si", _, empty) => {
+                current.clear();
+                if empty {
+                    out.push(String::new());
+                }
+            }
+            Xml::Close("si") => out.push(std::mem::take(&mut current)),
+            Xml::Open("rPh", _, false) => phonetic = true,
+            Xml::Close("rPh") => phonetic = false,
+            Xml::Open("t", _, empty) => in_text = !empty && !phonetic,
+            Xml::Close("t") => in_text = false,
+            Xml::Text(text) if in_text => current.push_str(&text),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Rows of one sheet, cells separated by a tab and kept in their column.
+fn sheet_rows(sheet: &str, shared: &[String], out: &mut String) {
+    let mut row: Vec<String> = Vec::new();
+    let mut kind = String::new();
+    let mut value = String::new();
+    let (mut at, mut in_value) = (0usize, false);
+    for item in xml(sheet) {
+        match item {
+            Xml::Open("row", _, _) => row.clear(),
+            Xml::Open("c", attrs, empty) => {
+                at = attr(attrs, "r").and_then(|r| column(&r)).unwrap_or(row.len()).min(16_384);
+                kind = attr(attrs, "t").unwrap_or_default();
+                value.clear();
+                if empty {
+                    kind.clear();
+                }
+            }
+            Xml::Open("v" | "t", _, empty) => in_value = !empty,
+            Xml::Close("v" | "t") => in_value = false,
+            Xml::Text(text) if in_value => value.push_str(&text),
+            Xml::Close("c") => {
+                let text = match kind.as_str() {
+                    "s" => value.trim().parse::<usize>().ok().and_then(|n| shared.get(n)).cloned().unwrap_or_default(),
+                    "b" => if value.trim() == "1" { "TRUE" } else { "FALSE" }.to_string(),
+                    _ => value.clone(),
+                };
+                if !text.is_empty() {
+                    if row.len() <= at {
+                        row.resize(at + 1, String::new());
+                    }
+                    row[at] = text.replace(['\n', '\r', '\t'], " ");
+                }
+            }
+            Xml::Close("row") if !row.is_empty() => {
+                out.push_str(&row.join("\t"));
+                out.push('\n');
+                if out.len() > MAX_TEXT {
+                    return;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// xlsx: every sheet under its name, one line per row.
+pub fn xlsx_text(bytes: &[u8]) -> Result<String, String> {
+    let mut office = Office::open(bytes)?;
+    let shared = office.part("xl/sharedStrings.xml").map(|text| shared_strings(&text)).unwrap_or_default();
+    let mut targets: HashMap<String, String> = HashMap::new();
+    for item in xml(&office.part("xl/_rels/workbook.xml.rels").unwrap_or_default()) {
+        if let Xml::Open("Relationship", attrs, _) = item {
+            if let (Some(id), Some(target)) = (attr(attrs, "Id"), attr(attrs, "Target")) {
+                targets.insert(id, target);
+            }
+        }
+    }
+    let mut sheets: Vec<(String, String)> = Vec::new();
+    for item in xml(&office.part("xl/workbook.xml").unwrap_or_default()) {
+        if let Xml::Open("sheet", attrs, _) = item {
+            let target = attr(attrs, "id").and_then(|id| targets.get(&id));
+            if let (Some(name), Some(target)) = (attr(attrs, "name"), target) {
+                let path = target.strip_prefix('/').map_or_else(|| format!("xl/{target}"), str::to_string);
+                sheets.push((name, path));
+            }
+        }
+    }
+    if sheets.is_empty() {
+        let mut names: Vec<String> = office.zip.file_names().filter(|n| n.starts_with("xl/worksheets/sheet")).map(str::to_string).collect();
+        names.sort();
+        sheets = names.into_iter().map(|path| (path.clone(), path)).collect();
+    }
+    let mut out = String::new();
+    for (name, path) in sheets {
+        let Some(sheet) = office.part(&path) else { continue };
+        let mut rows = String::new();
+        sheet_rows(&sheet, &shared, &mut rows);
+        if !rows.is_empty() {
+            out.push_str(&format!("## {name}\n{rows}\n"));
+        }
+        if out.len() > MAX_TEXT {
+            break;
+        }
+    }
+    if out.is_empty() {
+        return Err("متنی در این xlsx پیدا نشد".into());
+    }
+    Ok(out.trim_end().to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write as _;
 
-    fn crc32(data: &[u8]) -> u32 {
-        let mut table = [0u32; 256];
-        for i in 0..256u32 {
-            let mut c = i;
-            for _ in 0..8 {
-                c = if c & 1 != 0 { 0xEDB88320 ^ (c >> 1) } else { c >> 1 };
-            }
-            table[i as usize] = c;
+    fn office(parts: &[(&str, &str)]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (i, (name, data)) in parts.iter().enumerate() {
+            // Stored and compressed parts both occur in real files.
+            let method = if i % 2 == 0 { zip::CompressionMethod::Deflated } else { zip::CompressionMethod::Stored };
+            zip.start_file(*name, zip::write::SimpleFileOptions::default().compression_method(method)).unwrap();
+            zip.write_all(data.as_bytes()).unwrap();
         }
-        let mut c = 0xFFFFFFFFu32;
-        for &b in data {
-            c = table[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8);
+        zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn docx_keeps_spaces_and_tables_and_shows_no_markup() {
+        let xml = r#"<?xml version="1.0"?><w:document><w:body><w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="1"/></w:tabs></w:pPr><w:r><w:t>سلام</w:t></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><w:t>دنیا &amp; &#1587;</w:t></w:r><w:r><w:tab/><w:t>بعد</w:t><w:br/><w:t>خط دوم</w:t></w:r></w:p><w:tbl><w:tblPr/><w:tr><w:tc><w:p><w:r><w:t>نام</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>سن</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>علی</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>۳۰</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>پایان</w:t></w:r></w:p></w:body></w:document>"#;
+        let text = docx_text(&office(&[("word/document.xml", xml)])).unwrap();
+        assert_eq!(text, "سلام دنیا & س\tبعد\nخط دوم\nنام | سن\nعلی | ۳۰\nپایان");
+    }
+
+    #[test]
+    fn xlsx_shows_the_words_of_cells_not_their_numbers() {
+        let parts = [
+            ("xl/sharedStrings.xml", "<sst><si><t>نام</t></si><si><r><t>شهر </t></r><r><t>من</t></r></si></sst>"),
+            ("xl/workbook.xml", r#"<workbook><sheets><sheet name="فروش" sheetId="1" r:id="rId7"/></sheets></workbook>"#),
+            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId7" Type="x" Target="worksheets/sheet1.xml"/></Relationships>"#),
+            ("xl/worksheets/sheet1.xml", r#"<worksheet><cols><col min="1"/></cols><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c></row><row r="2"><c r="A2"><v>12.5</v></c><c r="B2" t="b"><v>1</v></c><c r="C2" t="inlineStr"><is><t>متن</t></is></c></row></sheetData></worksheet>"#),
+        ];
+        assert_eq!(xlsx_text(&office(&parts)).unwrap(), "## فروش\nنام\t\tشهر من\n12.5\tTRUE\tمتن");
+    }
+
+    #[test]
+    fn damaged_files_are_refused_without_a_panic() {
+        assert!(docx_text(b"PK\x05\x06").is_err());
+        assert!(docx_text(b"not a zip at all").is_err());
+        let whole = office(&[("word/document.xml", "<w:p><w:t>a</w:t></w:p>")]);
+        for cut in 0..whole.len() {
+            let _ = docx_text(&whole[..cut]);
         }
-        c ^ 0xFFFFFFFF
-    }
-
-    /// Hand-build a stored (uncompressed) zip with one entry.
-    fn stored_zip(name: &str, content: &[u8]) -> Vec<u8> {
-        let name_b = name.as_bytes();
-        let crc = crc32(content);
-        let sz = content.len() as u32;
-        let mut v = Vec::new();
-        let u16 = |x: u16| x.to_le_bytes();
-        let u32 = |x: u32| x.to_le_bytes();
-        // Local file header.
-        v.extend_from_slice(b"PK\x03\x04");
-        v.extend_from_slice(&u16(20)); // version needed
-        v.extend_from_slice(&u16(0)); // flags
-        v.extend_from_slice(&u16(0)); // method: stored
-        v.extend_from_slice(&u16(0)); // mod time
-        v.extend_from_slice(&u16(0x21)); // mod date (non-zero-ish)
-        v.extend_from_slice(&u32(crc));
-        v.extend_from_slice(&u32(sz));
-        v.extend_from_slice(&u32(sz));
-        v.extend_from_slice(&u16(name_b.len() as u16));
-        v.extend_from_slice(&u16(0)); // extra len
-        v.extend_from_slice(name_b);
-        v.extend_from_slice(content);
-        let cd_start = v.len() as u32;
-        // Central directory.
-        v.extend_from_slice(b"PK\x01\x02");
-        v.extend_from_slice(&u16(20)); // version made by
-        v.extend_from_slice(&u16(20)); // version needed
-        v.extend_from_slice(&u16(0)); // flags
-        v.extend_from_slice(&u16(0)); // method: stored
-        v.extend_from_slice(&u16(0)); // mod time
-        v.extend_from_slice(&u16(0x21)); // mod date
-        v.extend_from_slice(&u32(crc));
-        v.extend_from_slice(&u32(sz)); // compressed
-        v.extend_from_slice(&u32(sz)); // uncompressed
-        v.extend_from_slice(&u16(name_b.len() as u16));
-        v.extend_from_slice(&u16(0)); // extra len
-        v.extend_from_slice(&u16(0)); // comment len
-        v.extend_from_slice(&u16(0)); // disk number
-        v.extend_from_slice(&u16(0)); // internal attrs
-        v.extend_from_slice(&u32(0)); // external attrs
-        v.extend_from_slice(&u32(0)); // local header offset
-        v.extend_from_slice(name_b);
-        let cd_size = (v.len() - cd_start as usize) as u32;
-        // End of central directory.
-        v.extend_from_slice(b"PK\x05\x06");
-        v.extend_from_slice(&u16(0)); // disk number
-        v.extend_from_slice(&u16(0)); // disk with cd
-        v.extend_from_slice(&u16(1)); // entries on disk
-        v.extend_from_slice(&u16(1)); // total entries
-        v.extend_from_slice(&u32(cd_size));
-        v.extend_from_slice(&u32(cd_start));
-        v.extend_from_slice(&u16(0)); // comment len
-        v
     }
 
     #[test]
-    fn zip_roundtrip_stored() {
-        let z = stored_zip("word/document.xml", b"<hello/>");
-        let entries = zip_entries(&z).unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].name, "word/document.xml");
-        assert_eq!(entries[0].data, b"<hello/>");
-    }
-
-    #[test]
-    fn docx_text_extract() {
-        let xml = "<?xml version=\"1.0\"?><w:document><w:body><w:p><w:r><w:t>سلام</w:t></w:r><w:r><w:t>دنیا</w:t></w:r></w:p><w:p><w:r><w:t>خط دوم</w:t></w:r></w:p></w:body></w:document>".as_bytes();
-        let z = stored_zip("word/document.xml", xml);
-        let t = docx_text(&z).unwrap();
-        assert!(t.contains("سلامدنیا"));
-        assert!(t.contains("خط دوم"));
-    }
-
-    #[test]
-    fn pdf_text_scan() {
-        let pdf = b"%PDF-1.4\n1 0 obj\n<< /Length 60 >>\nstream\nBT\n/F1 12 Tf\n(Hello) Tj\n(Wor(l)d) Tj\nET\nendstream\nendobj\ntrailer\n%%EOF";
-        let t = pdf_text(pdf).unwrap();
-        assert!(t.contains("Hello"));
-        assert!(t.contains("Wor(l)d"));
-    }
-
-    #[test]
-    fn bad_zip_rejected() {
-        assert!(zip_entries(b"PK\x05\x06").is_err());
-        assert!(zip_entries(b"not a zip at all").is_err());
+    fn columns() {
+        assert_eq!(["A1", "Z3", "AA9", "7"].map(column), [Some(0), Some(25), Some(26), None]);
     }
 }

@@ -299,6 +299,9 @@ pub fn split_tool_calls(text: &str) -> (String, Vec<(String, Value)>) {
     crate::toolfmt::parse_tool_markup(text)
 }
 
+/// Characters of one tool result in the prompt.
+const MAX_RESULT: usize = 16_000;
+
 /// Flatten history into DeepSeek's `role: text` prompt shape.
 pub fn flatten_prompt(cfg: &ClientConfig, messages: &[Message], tools: &[Value]) -> String {
     let mut out = String::new();
@@ -336,7 +339,10 @@ pub fn flatten_prompt(cfg: &ClientConfig, messages: &[Message], tools: &[Value])
                 Block::ToolResult { content, is_error, .. } => {
                     let c = content.clone().unwrap_or_default();
                     let tag = if is_error.unwrap_or(false) { "خطا" } else { "نتیجهٔ ابزار" };
-                    parts.push(format!("[{tag}: {}]", c.chars().take(6000).collect::<String>()));
+                    // The model must know that it did not see everything.
+                    let shown: String = c.chars().take(MAX_RESULT).collect();
+                    let cut = if shown.len() < c.len() { "\n… (بقیهٔ خروجی جا نشد؛ بخش بعدی را جداگانه بخوان)" } else { "" };
+                    parts.push(format!("[{tag}: {shown}{cut}]"));
                 }
                 Block::Thinking { .. } => {}
             }
@@ -357,73 +363,101 @@ enum Chunk {
     Text(String),
 }
 
+/// What a fragment of the site's answer holds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Part {
+    Think,
+    Answer,
+    /// Search steps and tips: not part of the answer.
+    Hidden,
+}
+
+/// The site sends its answer as patches on a JSON document. A patch without a
+/// path continues the path before it.
 #[derive(Debug, Default)]
 struct DsFeed {
     active_path: String,
     seeded: bool,
+    parts: Vec<Part>,
 }
 
 impl DsFeed {
-    fn push_fragment(&self, frag: &Value, out: &mut Vec<Chunk>, seed: bool) {
-        let c = frag.get("content").and_then(Value::as_str).unwrap_or("");
-        if c.is_empty() {
+    fn add_fragment(&mut self, fragment: &Value, out: &mut Vec<Chunk>) {
+        let part = match fragment["type"].as_str() {
+            Some("THINK") => Part::Think,
+            Some("RESPONSE" | "TEMPLATE_RESPONSE") | None => Part::Answer,
+            _ => Part::Hidden,
+        };
+        self.parts.push(part);
+        Self::show(part, fragment["content"].as_str().unwrap_or(""), out);
+    }
+
+    fn show(part: Part, text: &str, out: &mut Vec<Chunk>) {
+        if text.is_empty() {
             return;
         }
-        match frag.get("type").and_then(Value::as_str) {
-            Some("THINK") => out.push(Chunk::Think(c.to_string())),
-            Some("RESPONSE") | Some("TEMPLATE_RESPONSE") | None => {
-                if seed {
-                    if !self.seeded {
-                        out.push(Chunk::Text(c.to_string()));
+        match part {
+            Part::Think => out.push(Chunk::Think(text.to_string())),
+            Part::Answer => out.push(Chunk::Text(text.to_string())),
+            Part::Hidden => {}
+        }
+    }
+
+    /// What text at `path` belongs to; `None` when the path holds no text.
+    fn part_at(&self, path: &str) -> Option<Part> {
+        if !path.ends_with("content") {
+            return None;
+        }
+        if path.contains("thinking") {
+            return Some(Part::Think);
+        }
+        let Some((_, rest)) = path.split_once("fragments/") else { return Some(Part::Answer) };
+        let number: i64 = rest.split('/').next()?.parse().ok()?;
+        let at = if number < 0 { self.parts.len() as i64 + number } else { number };
+        // An unknown place: the patch came before its fragment.
+        Some(usize::try_from(at).ok().and_then(|at| self.parts.get(at)).copied().unwrap_or(Part::Answer))
+    }
+
+    fn patch(&mut self, base: &str, item: &Value, out: &mut Vec<Chunk>) {
+        let value = &item["v"];
+        if value.get("response").is_some() {
+            // A second snapshot repeats what is already on screen.
+            if !std::mem::replace(&mut self.seeded, true) {
+                for fragment in value.pointer("/response/fragments").and_then(Value::as_array).into_iter().flatten() {
+                    self.add_fragment(fragment, out);
+                }
+            }
+            return;
+        }
+        match (base, item["p"].as_str().unwrap_or("")) {
+            ("", "") => {}
+            ("", path) => self.active_path = path.to_string(),
+            (base, "") => self.active_path = base.to_string(),
+            (base, path) => self.active_path = if path.starts_with(base) { path.to_string() } else { format!("{base}/{path}") },
+        }
+        let path = self.active_path.clone();
+        let mode = item["o"].as_str().unwrap_or("");
+        match value {
+            Value::Array(items) if mode == "BATCH" => {
+                for child in items {
+                    self.patch(&path, child, out);
+                }
+            }
+            Value::Array(items) => {
+                for child in items {
+                    if child.get("p").is_some() {
+                        self.patch("", child, out);
+                    } else if child.get("content").is_some() || path.ends_with("fragments") {
+                        self.add_fragment(child, out);
                     }
-                } else {
-                    out.push(Chunk::Text(c.to_string()));
                 }
             }
-            _ => {} // TOOL_SEARCH / TOOL_OPEN / TIP metadata — not visible text
-        }
-    }
-
-    fn apply_item(&mut self, item: &Value, out: &mut Vec<Chunk>) -> Result<(), CoreError> {
-        let v = item.get("v");
-        let p_owned = item.get("p").and_then(Value::as_str).unwrap_or("").to_string();
-        let o = item.get("o").and_then(Value::as_str).unwrap_or("");
-        let p: &str = if p_owned.is_empty() { &self.active_path } else { &p_owned };
-
-        if let Some(vv) = v {
-            if vv.get("response").is_some() {
-                self.capture_snapshot(vv, out);
-                return Ok(());
-            }
-        }
-        if let Some(s) = v.and_then(Value::as_str) {
-            if !s.is_empty() {
-                if p.contains("thinking") {
-                    out.push(Chunk::Think(s.to_string()));
-                } else if p.ends_with("content") {
-                    out.push(Chunk::Text(s.to_string()));
-                } else if p.ends_with("message_id") {
-                    // captured implicitly — ids unused (fresh session per turn)
+            Value::String(text) if mode != "SET" => {
+                if let Some(part) = self.part_at(&path) {
+                    Self::show(part, text, out);
                 }
             }
-            return Ok(());
-        }
-        if !p_owned.is_empty() {
-            self.active_path = p_owned;
-        }
-        let _ = o;
-        Ok(())
-    }
-
-    fn capture_snapshot(&mut self, snap: &Value, out: &mut Vec<Chunk>) {
-        let resp = &snap["response"];
-        let frags = resp
-            .get("fragments")
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-        for frag in frags {
-            self.push_fragment(frag, out, true);
+            _ => {}
         }
     }
 
@@ -438,85 +472,30 @@ impl DsFeed {
             };
             return Err(CoreError::Api { status: 429, message: msg });
         }
-        let v = obj.get("v");
-        let p = obj.get("p").and_then(Value::as_str).unwrap_or("");
-        let o = obj.get("o").and_then(Value::as_str).unwrap_or("");
-
-        // BATCH patch collection
-        if o == "BATCH" {
-            if let Some(Value::Array(items)) = v {
-                for item in items {
-                    let mut it = item.clone();
-                    if it.get("p").is_none() && !p.is_empty() {
-                        if let Some(obj) = it.as_object_mut() {
-                            obj.insert("p".into(), Value::String(p.to_string()));
-                        }
-                    }
-                    self.apply_item(&it, out)?;
-                }
-                return Ok(());
-            }
-        }
-        // pathless array: fragment batch or patch batch
-        if p.is_empty() {
-            if let Some(Value::Array(items)) = v {
-                for item in items {
-                    if item.get("type").is_some() && item.get("content").is_some() {
-                        self.push_fragment(item, out, false);
-                    } else if item.get("p").is_some() {
-                        self.apply_item(item, out)?;
-                    }
-                }
-                return Ok(());
-            }
-        }
-        // initial snapshot envelope
-        if let Some(vv) = v {
-            if vv.get("response").is_some() {
-                self.capture_snapshot(vv, out);
-                self.seeded = true;
-                return Ok(());
-            }
-        }
-        if !p.is_empty() {
-            self.active_path = p.to_string();
-            if o == "APPEND" {
-                if let Some(s) = v.and_then(Value::as_str) {
-                    if !s.is_empty() {
-                        if p.contains("thinking") {
-                            out.push(Chunk::Think(s.to_string()));
-                        } else if p.ends_with("content") {
-                            out.push(Chunk::Text(s.to_string()));
-                        }
-                    }
-                }
-                if let Some(Value::Array(items)) = v {
-                    if p.ends_with("fragments") {
-                        for frag in items {
-                            self.push_fragment(frag, out, false);
-                        }
-                    }
-                }
-            }
-            return Ok(());
-        }
-        // bare token on the active path
-        if let Some(s) = v.and_then(Value::as_str) {
-            if !s.is_empty() && !self.active_path.is_empty() {
-                if self.active_path.contains("thinking") {
-                    out.push(Chunk::Think(s.to_string()));
-                } else if self.active_path.ends_with("content")
-                    && self.active_path.starts_with("response/fragments")
-                {
-                    out.push(Chunk::Text(s.to_string()));
-                }
-            }
-        }
+        self.patch("", obj, out);
         Ok(())
     }
 }
 
 /* ================= HTTP client ================= */
+
+/// The site's own error codes, which arrive with status 200.
+fn site_error(v: &Value, place: &str) -> Option<CoreError> {
+    let code = v["code"].as_i64();
+    let inner = v.pointer("/data/biz_code").and_then(Value::as_i64).unwrap_or(0);
+    if code == Some(0) && inner == 0 {
+        return None;
+    }
+    if matches!(code, Some(40001..=40003)) {
+        return Some(CoreError::Api {
+            status: 401,
+            message: format!("یوزر توکن نامعتبر یا منقضی شده — دوباره از chat.deepseek.com بگیر [{place}]"),
+        });
+    }
+    let text = |at: &str| v.pointer(at).and_then(Value::as_str).filter(|m| !m.is_empty());
+    let message = text("/data/biz_msg").or_else(|| text("/msg")).unwrap_or("خطای ناشناخته");
+    Some(CoreError::Api { status: 400, message: format!("دیپ‌سیک: {message} [{place}]") })
+}
 
 /// HTTP client for the chat.deepseek.com web API.
 pub struct DsWebClient {
@@ -596,14 +575,10 @@ impl DsWebClient {
         }
         let v: Value = serde_json::from_str(&text)
             .map_err(|_| CoreError::Api { status, message: format!("پاسخ نامعتبر [{url_hint}]") })?;
-        if v.get("code").and_then(Value::as_i64) != Some(0) {
-            let msg = v.get("msg").and_then(Value::as_str).unwrap_or("خطای ناشناخته");
-            return Err(CoreError::Api {
-                status,
-                message: format!("دیپ‌سیک: {msg} [{url_hint}]"),
-            });
+        match site_error(&v, url_hint) {
+            Some(error) => Err(error),
+            None => Ok(v),
         }
-        Ok(v)
     }
 
     /// Create a fresh chat session on the site.
@@ -646,7 +621,7 @@ impl DsWebClient {
 
         // 1..4) session (reused when provided) + PoW + completion — one
         // fresh-session retry if a reused session is rejected.
-        let mut last_prompt_len = 0usize;
+        let mut prompt_len;
         let mut sid = Value::String(cfg.web_session.trim().to_string());
         let mut allow_retry = !cfg.web_session.trim().is_empty();
         let resp = loop {
@@ -686,7 +661,7 @@ impl DsWebClient {
 
             // prompt + body
             let prompt = flatten_prompt(cfg, messages, tools);
-            last_prompt_len = prompt.len();
+            prompt_len = prompt.chars().count();
             let model_type = match cfg.model.trim().to_ascii_lowercase().as_str() {
                 "deepseek-expert" | "expert" | "deepseek-v4-pro" | "pro" => "expert",
                 "deepseek-vision" | "vision" => "vision",
@@ -713,7 +688,9 @@ impl DsWebClient {
             );
             let url = format!("{API}{COMPLETION_PATH}");
             let resp = self.http.post(&url).headers(stream_headers).json(&body).send().await?;
-            if resp.status().is_success() {
+            // Refusals come as plain JSON, often with status 200.
+            let is_json = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|t| t.contains("application/json"));
+            if resp.status().is_success() && !is_json {
                 break resp;
             }
             let status = resp.status().as_u16();
@@ -723,13 +700,16 @@ impl DsWebClient {
                 sid = Value::Null;
                 continue;
             }
+            if let Some(error) = serde_json::from_str(&text).ok().and_then(|v| site_error(&v, &url)) {
+                return Err(error);
+            }
             return Err(CoreError::Api {
                 status,
                 message: format!("{} [{url}]", extract_error(&text)),
             });
         };
         use futures::StreamExt;
-        let mut stream = resp.bytes_stream();
+        let mut stream = SseDecoder::body(resp);
         let mut dec = SseDecoder::new();
         let mut feed = DsFeed::default();
         let mut text = String::new();
@@ -801,7 +781,7 @@ impl DsWebClient {
         // 5) split tool calls out of the visible text
         let (clean, calls) = split_tool_calls(&text);
         let mut blocks: Vec<Block> = Vec::new();
-        if !clean.is_empty() {
+        if !clean.trim().is_empty() {
             blocks.push(Block::Text { text: clean });
         }
         let has_tools = !calls.is_empty();
@@ -820,8 +800,8 @@ impl DsWebClient {
         }
 
         let usage = Usage {
-            input_tokens: (last_prompt_len / 4) as u32,
-            output_tokens: ((text.len() + thinking.len()) / 4) as u32,
+            input_tokens: (prompt_len / 4) as u32,
+            output_tokens: ((text.chars().count() + thinking.chars().count()) / 4) as u32,
         };
         let _ = thinking; // surfaced live; not echoed back (text protocol)
         Ok(Turn {
@@ -940,6 +920,77 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out, vec![Chunk::Text("ادامه".into())]);
+    }
+
+    fn shown(frames: &[Value]) -> (String, String) {
+        let (mut feed, mut out) = (DsFeed::default(), Vec::new());
+        for frame in frames {
+            feed.feed_frame(frame, &mut out).unwrap();
+        }
+        let (mut thoughts, mut answer) = (String::new(), String::new());
+        for chunk in out {
+            match chunk {
+                Chunk::Think(t) => thoughts.push_str(&t),
+                Chunk::Text(t) => answer.push_str(&t),
+            }
+        }
+        (thoughts, answer)
+    }
+
+    #[test]
+    fn thoughts_never_leak_into_the_answer() {
+        let frames = [
+            json!({"v":{"response":{"fragments":[{"id":1,"type":"THINK","content":"اول"}]}}}),
+            json!({"p":"response/fragments/-1/content","o":"APPEND","v":" دوم"}),
+            json!({"v":" سوم"}),
+            json!({"p":"response/fragments/-1/elapsed_secs","o":"SET","v":1.5}),
+            json!({"p":"response/fragments","o":"APPEND","v":[{"id":2,"type":"RESPONSE","content":"سلام"}]}),
+            json!({"p":"response/fragments/-1/content","v":" دنیا"}),
+            json!({"v":"!"}),
+            json!({"p":"response","o":"BATCH","v":[{"p":"accumulated_token_usage","v":12},{"p":"quasi_status","v":"FINISHED"}]}),
+        ];
+        assert_eq!(shown(&frames), ("اول دوم سوم".into(), "سلام دنیا!".into()));
+    }
+
+    #[test]
+    fn fragments_inside_a_batch_are_shown() {
+        let frames = [
+            json!({"v":{"response":{"fragments":[]}}}),
+            json!({"p":"response","o":"BATCH","v":[
+                {"p":"fragments","o":"APPEND","v":[{"id":1,"type":"TOOL_SEARCH","content":"q"},{"id":2,"type":"RESPONSE","content":"نخست"}]},
+                {"p":"has_pending_fragment","v":true}]}),
+            json!({"p":"response/fragments/0/content","o":"APPEND","v":"پنهان"}),
+            json!({"p":"response/fragments/1/content","o":"APPEND","v":" بعد"}),
+        ];
+        assert_eq!(shown(&frames), (String::new(), "نخست بعد".into()));
+    }
+
+    #[test]
+    fn the_older_shape_still_works() {
+        let frames = [
+            json!({"p":"response/thinking_content","o":"APPEND","v":"فکر"}),
+            json!({"v":" بیشتر"}),
+            json!({"p":"response/content","o":"APPEND","v":"جواب"}),
+            json!({"v":" کامل"}),
+        ];
+        assert_eq!(shown(&frames), ("فکر بیشتر".into(), "جواب کامل".into()));
+    }
+
+    #[test]
+    fn a_dead_token_is_named_as_such() {
+        let dead = json!({"code":40003,"msg":"Authorization Failed (invalid token)","data":null});
+        assert!(matches!(site_error(&dead, "x"), Some(CoreError::Api { status: 401, .. })));
+        assert!(site_error(&json!({"code":0,"data":{"biz_code":0,"biz_data":{}}}), "x").is_none());
+        let busy = site_error(&json!({"code":0,"data":{"biz_code":5,"biz_msg":"busy"}}), "x").unwrap();
+        assert!(busy.to_string().contains("busy"));
+    }
+
+    #[test]
+    fn a_cut_tool_result_says_so() {
+        let result = |n: usize| Message { role: Role::User, content: vec![Block::ToolResult { tool_use_id: "a".into(), content: Some("x".repeat(n)), is_error: None }] };
+        let cfg = ClientConfig::default();
+        assert!(flatten_prompt(&cfg, &[result(MAX_RESULT + 1)], &[]).contains("جا نشد"));
+        assert!(!flatten_prompt(&cfg, &[result(MAX_RESULT)], &[]).contains("جا نشد"));
     }
 
     #[test]

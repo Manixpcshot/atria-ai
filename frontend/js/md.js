@@ -324,7 +324,7 @@
       s.textContent = text;
       parent.appendChild(s);
     };
-    if (PLAIN.has(lang)) { add('', src); return ''; }
+    if (PLAIN.has(lang) || src.length > 4000) { add('', src); return ''; } // a minified file is one endless line
     if (lang === 'diff' || lang === 'patch') {
       add(/^(\+\+\+|---|diff |index |@@)/.test(src) ? 'c-com' : src[0] === '+' ? 'c-add' : src[0] === '-' ? 'c-del' : '', src);
       return '';
