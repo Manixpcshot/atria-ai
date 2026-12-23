@@ -69,20 +69,24 @@ macro_rules! tx {
 
 /// Persist the language choice into the CLI config file (best effort).
 fn save_fa(cfg_path: &Path, b: bool) {
-    let mut v: serde_json::Value = std::fs::read_to_string(cfg_path)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or(serde_json::json!({
+    let mut v: serde_json::Value = match std::fs::read_to_string(cfg_path) {
+        // A file with a slip in it keeps the user's settings; leave it alone.
+        Ok(text) => match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
+            Ok(v) => v,
+            Err(_) => return,
+        },
+        Err(_) => serde_json::json!({
             "base_url": "https://api.openai.com/v1",
             "model": "gpt-4o-mini",
             "kind": "openai"
-        }));
+        }),
+    };
     if let Some(obj) = v.as_object_mut() {
         obj.insert("fa".into(), serde_json::json!(b));
     }
     let text = serde_json::to_string_pretty(&v).unwrap_or_default();
     let _ = std::fs::create_dir_all(cfg_path.parent().unwrap_or_else(|| Path::new(".")));
-    let _ = std::fs::write(cfg_path, text);
+    let _ = atria_core::store::write_atomic(cfg_path, text.as_bytes());
 }
 
 /* ---------------- argument parsing ---------------- */
@@ -99,6 +103,8 @@ struct Args {
     version: bool,
     help: bool,
     fa: Option<bool>,
+    /// A misspelled option must not be sent to the model as a question.
+    unknown: Option<String>,
 }
 
 fn parse_args(args: &[String]) -> Args {
@@ -114,10 +120,17 @@ fn parse_args(args: &[String]) -> Args {
         version: false,
         help: false,
         fa: None,
+        unknown: None,
     };
     let mut i = 0;
+    let mut only_text = false;
     while i < args.len() {
         match args[i].as_str() {
+            "--" if !only_text => only_text = true,
+            flag if !only_text && !KNOWN_FLAGS.contains(&flag) && flag.starts_with("--") && !flag.contains(char::is_whitespace) => {
+                out.unknown.get_or_insert_with(|| flag.to_string());
+            }
+            text if only_text => add_text(&mut out.prompt, text),
             "--tools" => out.tools = Some(true),
             "--no-tools" => out.tools = Some(false),
             "--init" => out.init = true,
@@ -145,17 +158,26 @@ fn parse_args(args: &[String]) -> Args {
                     out.model = Some(args[i].clone());
                 }
             }
-            other => match out.prompt.as_mut() {
-                None => out.prompt = Some(other.to_string()),
-                Some(p) => {
-                    p.push(' ');
-                    p.push_str(other);
-                }
-            },
+            other => add_text(&mut out.prompt, other),
         }
         i += 1;
     }
     out
+}
+
+const KNOWN_FLAGS: &[&str] = &[
+    "--tools", "--no-tools", "--init", "--help", "--version", "--update", "--full", "--dangerous", "--everything",
+    "--fa", "--en", "--provider", "--prov", "--config", "--model",
+];
+
+fn add_text(prompt: &mut Option<String>, text: &str) {
+    match prompt {
+        None => *prompt = Some(text.to_string()),
+        Some(p) => {
+            p.push(' ');
+            p.push_str(text);
+        }
+    }
 }
 
 /* ---------------- slash commands ---------------- */
@@ -336,7 +358,8 @@ fn default_cfg_path() -> PathBuf {
 
 fn load_config(path: &Path) -> Result<CliConfig, String> {
     let raw = std::fs::read_to_string(path).map_err(|e| format!("cannot read config {path:?}: {e}"))?;
-    let cfg: CliConfig = serde_json::from_str(&raw).map_err(|e| format!("invalid config file: {e}"))?;
+    // Some Windows editors put a mark at the start of the file.
+    let cfg: CliConfig = serde_json::from_str(raw.trim_start_matches('\u{feff}')).map_err(|e| format!("invalid config file: {e}"))?;
     if cfg.base_url.trim().is_empty() || cfg.model.trim().is_empty() {
         return Err("config needs non-empty \"base_url\" and \"model\"".into());
     }
@@ -344,6 +367,10 @@ fn load_config(path: &Path) -> Result<CliConfig, String> {
 }
 
 fn write_starter(path: &Path) {
+    if path.exists() {
+        eprintln!("{} {}", tx!("this config file already exists and was left as it is:", "این فایل تنظیمات از قبل هست و دست نخورد:"), path.display());
+        return;
+    }
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -351,7 +378,7 @@ fn write_starter(path: &Path) {
         "base_url": "https://api.openai.com/v1",
         "model": "gpt-4o-mini",
         "kind": "openai",
-    "fa": false
+        "fa": false
     });
     if let Err(e) = std::fs::write(path, serde_json::to_string_pretty(&starter).unwrap()) {
         eprintln!("{} {e}", tx!("failed to write config file:", "نوشتن فایل تنظیمات ناموفق بود:"));
@@ -377,6 +404,7 @@ every action is logged for the user."
     } else {
         base.to_string()
             + " Use the built-in tools (web search, workspace files) when they help. \
+A file change is shown to the user, who accepts or rejects it after your answer. \
 Shell execution and computer control are available in the desktop app and in `atria-cli --full`, not here."
     }
 }
@@ -404,7 +432,7 @@ impl Session {
             api_key: self.api_key.clone(),
             base_url: self.base_url.clone(),
             model: self.model.clone(),
-            max_tokens: 4096,
+            max_tokens: 8192,
             temperature: 0.4,
             system: system_prompt(self.full),
             stream: true,
@@ -503,6 +531,9 @@ fn tool_detail(name: &str, input: &Value) -> String {
 /// English one-line summary of a tool result (the core speaks Persian in its
 /// wrapper lines; the CLI UI stays English).
 fn tool_end_summary(name: &str, output: &str) -> String {
+    if output.contains("[ATRIA_PENDING_") {
+        return tx!("prepared — you decide after the answer", "آماده شد — بعد از پاسخ تصمیم با توست").to_string();
+    }
     if name == "run_command" || name == "run_code" {
         if let Some((_, after_code)) = output.split_once("کد خروجی: ") {
             let exit: String = after_code
@@ -521,6 +552,81 @@ fn tool_end_summary(name: &str, output: &str) -> String {
     first_line(output)
 }
 
+/// Set while an answer is being written: then Ctrl+C stops only the answer.
+static TURN_RUNS: AtomicBool = AtomicBool::new(false);
+struct TurnEnds;
+impl Drop for TurnEnds {
+    fn drop(&mut self) {
+        TURN_RUNS.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Something the model prepared outside FULL mode; it happens only when the
+/// user agrees.
+#[derive(Debug, PartialEq, Eq)]
+enum Staged {
+    Edit { id: String, path: String, diff: String },
+    Url { id: String, url: String },
+}
+
+impl Staged {
+    fn of(output: &str, path: &str) -> Option<Self> {
+        let after = |mark: &str| output.split_once(mark).and_then(|(_, rest)| rest.split_once(']'));
+        if let Some((id, rest)) = after("[ATRIA_PENDING_EDIT:") {
+            let diff = rest.trim_start().lines().filter(|l| !l.starts_with("[ATRIA_")).collect::<Vec<_>>().join("\n");
+            return Some(Self::Edit { id: id.to_string(), path: path.to_string(), diff });
+        }
+        let (id, rest) = after("[ATRIA_PENDING_URL:")?;
+        let url = rest.split_whitespace().find(|w| w.starts_with("http"))?;
+        Some(Self::Url { id: id.to_string(), url: url.to_string() })
+    }
+
+    /// Show it, ask, and do it. The result tells the model what happened.
+    fn settle(self, ask: &mut dyn FnMut(&str) -> bool) -> String {
+        let data = home().join(".atria");
+        let (what, yes) = match &self {
+            Self::Edit { path, diff, .. } => {
+                eprintln!("\n  {}", c(path, "1"));
+                for line in diff.lines().take(200) {
+                    let color = match line.as_bytes().first() {
+                        Some(b'+') => "32",
+                        Some(b'-') => "31",
+                        _ => "90",
+                    };
+                    eprintln!("  {}", c(line, color));
+                }
+                let hidden = diff.lines().count().saturating_sub(200);
+                if hidden > 0 {
+                    eprintln!("  … {hidden} {}", tx!("more lines", "خط دیگر"));
+                }
+                (format!("write {path}"), ask(tx!("apply this change?", "این تغییر اعمال شود؟")))
+            }
+            Self::Url { url, .. } => (url.clone(), ask(&format!("{} {url}", tx!("open in the browser?", "در مرورگر باز شود؟")))),
+        };
+        if !yes {
+            let _ = match &self {
+                Self::Edit { id, .. } => atria_core::tools::reject_pending_edit(id, &data),
+                Self::Url { id, .. } => atria_core::web::reject_pending_url(id, &data),
+            };
+            return format!("- rejected by the user, not done: {what}");
+        }
+        let done = match &self {
+            Self::Edit { id, .. } => atria_core::tools::apply_pending_edit(id, &data),
+            Self::Url { id, .. } => atria_core::web::open_pending_url(id, &data),
+        };
+        match done {
+            Ok(_) => {
+                eprintln!("  {} {}", c("✓", "32"), tx!("done", "انجام شد"));
+                format!("- approved by the user and done: {what}")
+            }
+            Err(e) => {
+                eprintln!("  {} {e}", c("✗", "31"));
+                format!("- approved, but it failed: {what}: {e}")
+            }
+        }
+    }
+}
+
 /// Run one agent turn. Streams text to stdout, tool activity to stderr, and
 /// shows a "thinking" bar until the first output arrives.
 /// On Ctrl+C during generation the turn is cancelled and the user message
@@ -529,10 +635,15 @@ fn run_turn(
     rt: &tokio::runtime::Runtime,
     s: &Session,
     history: &mut Vec<atria_core::Message>,
+    staged: &mut Vec<Staged>,
 ) -> Result<bool, String> {
+    TURN_RUNS.store(true, Ordering::SeqCst);
+    let _done = TurnEnds;
     let stop = Arc::new(AtomicBool::new(false));
     let mem_path = home().join(".atria").join("memory.json");
     let client = s.client();
+    // Without the desktop app nothing else creates it, and the file tools need it.
+    let _ = std::fs::create_dir_all(&client.workspace);
     let messages = history.clone();
     let started = std::time::Instant::now();
     let result = rt.block_on(async {
@@ -544,7 +655,8 @@ fn run_turn(
         });
         // Thinking bar: a magenta "✻ thinking… N.Ns" line that refreshes while
         // the model is silent and clears itself on the first real output.
-        let first_output = Arc::new(AtomicBool::new(false));
+        // One lock for both, so that the bar never lands on the answer.
+        let first_output = Arc::new(std::sync::Mutex::new(false));
         let spinner = {
             let first = Arc::clone(&first_output);
             let colors = colors_on();
@@ -555,9 +667,8 @@ fn run_turn(
                 let mut iv = tokio::time::interval(std::time::Duration::from_millis(250));
                 loop {
                     iv.tick().await;
-                    if first.load(Ordering::Relaxed) {
-                        eprint!("\r\x1b[2K");
-                        let _ = std::io::stderr().flush();
+                    let begun = first.lock().unwrap_or_else(|e| e.into_inner());
+                    if *begun {
                         break;
                     }
                     let secs = started.elapsed().as_secs_f64();
@@ -576,13 +687,20 @@ fn run_turn(
         // eol tracks whether the stream is currently at a line boundary so
         // tool lines never overwrite half-printed model text.
         let eol = Arc::new(AtomicBool::new(true));
+        let mut working_on = String::new();
         let res = atria_core::run_agent(&client, messages, &mut mem, Arc::clone(&stop), |ev| {
-            // bookkeeping events don't touch the thinking-bar state
-            if matches!(ev, atria_core::AgentEvent::Round(_) | atria_core::AgentEvent::Retry { .. } | atria_core::AgentEvent::ToolOutput { .. }) {
+            // Only what is printed ends the thinking bar: while the model
+            // thinks silently, the bar shows that something happens.
+            let printed = match &ev {
+                atria_core::AgentEvent::ToolStart { .. } | atria_core::AgentEvent::ToolEnd { .. } => true,
+                atria_core::AgentEvent::Stream(atria_core::StreamEvent::Text(delta)) => !delta.is_empty(),
+                atria_core::AgentEvent::Retry { .. } => true,
+                _ => false,
+            };
+            if !printed {
                 return;
             }
-            let first = !first_output.swap(true, Ordering::SeqCst);
-            if first && std::io::stderr().is_terminal() {
+            if !std::mem::replace(&mut *first_output.lock().unwrap_or_else(|e| e.into_inner()), true) && std::io::stderr().is_terminal() {
                 eprint!("\r\x1b[2K"); // clear the thinking bar line
             }
             match ev {
@@ -591,7 +709,8 @@ fn run_turn(
                         eprint!("\n");
                     }
                     eol.store(true, Ordering::Relaxed);
-                    let detail = truncate_chars(&tool_detail(&name, &input), 160);
+                    working_on = tool_detail(&name, &input);
+                    let detail = truncate_chars(&working_on, 160);
                     if name == "run_command" {
                         eprintln!("  {} $ {detail}", c("⚙", "90"));
                     } else {
@@ -599,7 +718,14 @@ fn run_turn(
                     }
                     let _ = std::io::stderr().flush();
                 }
+                atria_core::AgentEvent::Retry { attempt, message } => {
+                    if !eol.swap(true, Ordering::Relaxed) {
+                        eprintln!();
+                    }
+                    eprintln!("  {} {} {attempt}: {}", c("↻", "33"), tx!("trying again,", "تلاش دوباره،"), truncate_chars(&first_line(&message), 160));
+                }
                 atria_core::AgentEvent::ToolEnd { name, ok, output, .. } => {
+                    staged.extend(Staged::of(&output, &working_on));
                     if !eol.load(Ordering::Relaxed) {
                         eprint!("\n");
                     }
@@ -619,6 +745,11 @@ fn run_turn(
         .await;
         stop_task.abort();
         spinner.abort();
+        let mut begun = first_output.lock().unwrap_or_else(|e| e.into_inner());
+        if !std::mem::replace(&mut *begun, true) && std::io::stderr().is_terminal() {
+            eprint!("\r\x1b[2K"); // an error came first; it gets the line for itself
+        }
+        drop(begun);
         res
     });
     let elapsed = started.elapsed().as_secs_f64();
@@ -782,6 +913,39 @@ fn update_available(rt: &tokio::runtime::Runtime) -> Result<Option<(String, Stri
     }
 }
 
+/// Where the old program goes; Windows cannot delete it while it runs.
+fn old_program(cur: &Path) -> PathBuf {
+    cur.with_extension("old")
+}
+
+/// Put the new program in the place of the running one. A running program may
+/// be renamed, also on Windows; every failure leaves the old one in place.
+fn replace_program(cur: &Path, bytes: &[u8]) -> Result<(), String> {
+    let fresh = cur.with_extension("new");
+    let ready = std::fs::write(&fresh, bytes).and_then(|()| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&fresh, std::fs::Permissions::from_mode(0o755))?;
+        }
+        Ok(())
+    });
+    let old = old_program(cur);
+    let _ = std::fs::remove_file(&old);
+    let moved = ready.and_then(|()| std::fs::rename(cur, &old)).and_then(|()| {
+        std::fs::rename(&fresh, cur).inspect_err(|_| {
+            let _ = std::fs::rename(&old, cur);
+        })
+    });
+    if let Err(e) = moved {
+        let _ = std::fs::remove_file(&fresh);
+        return Err(e.to_string());
+    }
+    #[cfg(not(windows))]
+    let _ = std::fs::remove_file(&old);
+    Ok(())
+}
+
 fn run_update(rt: &tokio::runtime::Runtime) -> ! {
     // The saved checksums may belong to the release before this one, and the
     // download would then look tampered with.
@@ -817,7 +981,7 @@ fn run_update(rt: &tokio::runtime::Runtime) -> ! {
     );
     eprintln!("{} {}", tx!("downloading", "در حال دانلود"), c(&exe_url, "90"));
     let bytes = rt
-        .block_on(atria_core::http_get_bytes(&exe_url, 120))
+        .block_on(atria_core::http_get_bytes(&exe_url, 900))
         .map_err(|e| e.to_string())
         .unwrap_or_else(|e| {
             eprintln!("{} {e}", c("✗", "31"));
@@ -834,52 +998,12 @@ fn run_update(rt: &tokio::runtime::Runtime) -> ! {
             fail(1);
         }
     };
-    let tmp = cur.with_extension("exe.new");
-    if let Err(e) = std::fs::write(&tmp, &bytes) {
-        eprintln!("{} {}", c("✗", "31"), tx!(format!("cannot write {}: {e}", tmp.display()), format!("نوشتن فایل موقت نشد: {e}")));
-        fail(1);
-    }
-    #[cfg(windows)]
-    {
-        // The running exe cannot be replaced in place: a small detached .bat
-        // waits a moment, then deletes and moves.
-        let bat = std::env::temp_dir().join("atria-cli-update.bat");
-        let body = format!(
-            "@echo off\r\nping 127.0.0.1 -n 3 >nul\r\ndel /f /q \"{}\"\r\nmove /y \"{}\" \"{}\"\r\n",
-            cur.display(),
-            tmp.display(),
-            cur.display()
-        );
-        if let Err(e) = std::fs::write(&bat, body) {
-            eprintln!("{} {}", c("✗", "31"), tx!(format!("cannot write updater script: {e}"), format!("نوشتن اسکریپت به‌روزرسانی نشد: {e}")));
+    match replace_program(&cur, &bytes) {
+        Ok(()) => eprintln!("{} {}", c("✓", "32"), tx!("updated. Run atria-cli again.", "به‌روزرسانی شد. atria-cli را دوباره اجرا کن.")),
+        Err(e) => {
+            eprintln!("{} {}", c("✗", "31"), tx!(format!("cannot replace {}: {e}", cur.display()), format!("جایگزینی {} ممکن نشد: {e}", cur.display())));
             fail(1);
         }
-        use std::os::windows::process::CommandExt;
-        use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
-        if std::process::Command::new("cmd")
-            .args(["/C", bat.to_str().unwrap_or("")] )
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .is_err()
-        {
-            eprintln!("{} {}", c("✗", "31"), tx!(format!("could not start the replacement step — move {} over {} manually.", tmp.display(), cur.display()), format!("مرحلهٔ جایگزینی آغاز نشد — دستی {t} را جایگزین {c} کن.", t=tmp.display(), c=cur.display())));
-            fail(1);
-        }
-        eprintln!("{} {}", c("✓", "32"), tx!("update verified and downloaded — atria-cli.exe is being replaced (a few seconds). Run atria-cli again.", "به‌روزرسانی تأیید و دانلود شد — atria-cli.exe در حال جایگزینی است (چند ثانیه). دوباره اجرا کن."));
-    }
-    #[cfg(not(windows))]
-    {
-        if let Err(e) = std::fs::rename(&tmp, &cur) {
-            eprintln!("{} {}", c("✗", "31"), tx!(format!("cannot replace the binary: {e}"), format!("جایگزینی فایل ممکن نشد: {e}")));
-            fail(1);
-        }
-        // fs::write created the temp file 0644 — restore the exec bit.
-        use std::os::unix::fs::PermissionsExt;
-        if let Err(e) = std::fs::set_permissions(&cur, std::fs::Permissions::from_mode(0o755)) {
-            eprintln!("{} {}", c("✗", "31"), tx!(format!("cannot set the executable bit: {e}"), format!("تغییر حق اجرای فایل ممکن نشد: {e}")));
-            fail(1);
-        }
-        eprintln!("{} {}", c("✓", "32"), tx!("updated.", "به‌روزرسانی شد."));
     }
     std::process::exit(0);
 }
@@ -1085,6 +1209,18 @@ fn main() {
     if let Some(b) = args.fa {
         set_fa(b);
     }
+    if let Some(flag) = &args.unknown {
+        eprintln!("{} {flag} — atria-cli --help", tx!("unknown option:", "گزینهٔ ناشناخته:"));
+        std::process::exit(2);
+    }
+    if let Ok(cur) = std::env::current_exe() {
+        let _ = std::fs::remove_file(old_program(&cur)); // left by an update on Windows
+    }
+    // The proxy set in the desktop app; without it many providers cannot be
+    // reached from some networks.
+    if let Some(proxy) = atria_core::proxy::load_file(&home().join(".atria").join("hf-proxy.json")) {
+        atria_core::proxy::set(Some(proxy));
+    }
     if args.version {
         println!("atria-cli v{} (built {})", env!("CARGO_PKG_VERSION"), env!("BUILD_TIME"));
         return;
@@ -1116,6 +1252,11 @@ fn main() {
             prompt = String::new();
         } else {
             prompt = buf;
+        }
+    } else if piped {
+        // `type notes.txt | atria-cli "summarize"`
+        if let Some(text) = piped_text(std::io::stdin()) {
+            prompt = format!("{}\n\n{}", prompt.trim(), text.trim_end());
         }
     }
     let interactive = prompt.trim().is_empty();
@@ -1211,12 +1352,87 @@ fn main() {
             text: prompt.trim().to_string(),
         }],
     }];
-    match run_turn(&rt, &session, &mut history) {
+    let mut staged = Vec::new();
+    match run_turn(&rt, &session, &mut history, &mut staged) {
         Ok(_) => {}
         Err(e) => {
             eprintln!("{} {}", c(&tx!("error:", "خطا:"), "31;1"), e);
             fail(1);
         }
+    }
+    let someone_there = !piped && std::io::stderr().is_terminal();
+    for item in staged {
+        item.settle(&mut |question| {
+            if !someone_there {
+                eprintln!("  {}", tx!("not applied: there is nobody to ask here. Use --full or an interactive session.",
+                    "اعمال نشد: اینجا کسی برای پرسیدن نیست. از ‎--full یا جلسهٔ تعاملی استفاده کن."));
+                return false;
+            }
+            print_question(question);
+            let mut answer = String::new();
+            std::io::stdin().read_line(&mut answer).is_ok() && is_yes(&answer)
+        });
+    }
+}
+
+fn print_question(question: &str) {
+    eprint!("{} {} ", c("?", "33;1"), rtl(&format!("{question} {}", tx!("[y/N]", "[y/N]"))));
+    let _ = std::io::stderr().flush();
+}
+
+fn is_yes(answer: &str) -> bool {
+    matches!(answer.trim().to_lowercase().as_str(), "y" | "yes" | "بله" | "آره")
+}
+
+/// What another program sends beside the question. A pipe on which nothing
+/// arrives (as under some schedulers) does not hold the question back.
+fn piped_text(mut from: impl Read + Send + 'static) -> Option<String> {
+    let (first, arrived) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let mut all = Vec::new();
+        let mut one = [0u8; 1];
+        let begun = matches!(from.read(&mut one), Ok(1));
+        let _ = first.send(());
+        if begun {
+            all.push(one[0]);
+            let _ = from.read_to_end(&mut all);
+        }
+        all
+    });
+    arrived.recv_timeout(std::time::Duration::from_secs(1)).ok()?;
+    let text = String::from_utf8_lossy(&reader.join().ok()?).into_owned();
+    (!text.trim().is_empty()).then_some(text)
+}
+
+/// The lines of the terminal. A pasted text arrives as many lines at once and
+/// is one message, not one message per line.
+struct Lines(std::sync::mpsc::Receiver<std::io::Result<String>>);
+
+impl Lines {
+    fn new(from: impl std::io::BufRead + Send + 'static) -> Self {
+        let (send, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in from.lines() {
+                let failed = line.is_err();
+                if send.send(line).is_err() || failed {
+                    break;
+                }
+            }
+        });
+        Self(lines)
+    }
+
+    /// `None` at the end of the input (Ctrl+D).
+    fn next(&self) -> Option<std::io::Result<String>> {
+        let mut text = match self.0.recv().ok()? {
+            Ok(line) => line,
+            Err(e) => return Some(Err(e)),
+        };
+        while let Ok(Ok(more)) = self.0.recv_timeout(std::time::Duration::from_millis(40)) {
+            text.push('\n');
+            text.push_str(&more);
+        }
+        Some(Ok(text))
     }
 }
 
@@ -1260,21 +1476,35 @@ fn run_repl(
         );
     }
 
+    // Once an answer was stopped with Ctrl+C, the system no longer ends the
+    // program by itself; at the prompt it still should.
+    rt.spawn(async {
+        while tokio::signal::ctrl_c().await.is_ok() {
+            if !TURN_RUNS.load(Ordering::SeqCst) {
+                atria_core::code::stop_all_processes();
+                println!("\n{}", tx!("bye", "خدا حافظ"));
+                std::process::exit(0);
+            }
+        }
+    });
+
+    let lines = Lines::new(std::io::BufReader::new(std::io::stdin()));
+    // What became of the changes prepared in the last answer.
+    let mut decisions = String::new();
     loop {
         eprint!("{} ", c("❯", "35;1"));
         let _ = std::io::stderr().flush();
-        let mut line = String::new();
-        match std::io::stdin().read_line(&mut line) {
-            Ok(0) => {
+        let line = match lines.next() {
+            None => {
                 println!();
                 break; // Ctrl+D / EOF
             }
-            Ok(_) => {}
-            Err(e) => {
+            Some(Ok(line)) => line,
+            Some(Err(e)) => {
                 eprintln!("{} {e}", tx!("input error:", "خطای ورودی:"));
                 break;
             }
-        }
+        };
         let line = line.trim().to_string();
         if line.is_empty() {
             continue;
@@ -1284,6 +1514,7 @@ fn run_repl(
             Cmd::Help => print_help(),
             Cmd::Clear => {
                 history.clear();
+                decisions.clear();
                 eprintln!("{}", tx!("conversation cleared (long-term memory is kept)",
                     "گفتگو پاک شد (حافظهٔ بلندمدت حفظ است)"));
             }
@@ -1327,7 +1558,12 @@ fn run_repl(
                     Some((nm, kind, url)) => {
                         session.kind = kind.to_string();
                         let target = custom_url.unwrap_or(url);
+                        let moved = target != session.base_url && !session.api_key.is_empty() && !is_local_server(target);
                         session.base_url = target.to_string();
+                        if moved {
+                            eprintln!("{}", tx!("the API key is still the one from before; if this provider needs another, set it with /key <value>",
+                                "کلید API هنوز همان قبلی است؛ اگر این ارائه‌دهنده کلید دیگری می‌خواهد، با /key <value> واردش کن"));
+                        }
                         eprintln!(
                             "{} {nm}  ({})  {}",
                             tx!("provider set to:", "ارائه‌دهنده تنظیم شد:"),
@@ -1398,17 +1634,27 @@ fn run_repl(
                     format!("دستور ناشناخته: /{name} — /help را ببین"))
             ),
             Cmd::Plain => {
-                let turn_line = line.clone();
+                let turn_line = if decisions.is_empty() { line.clone() } else {
+                    format!("[ACTION REVIEW — outcome of what you prepared in your previous answer]\n{}\n\n{line}", std::mem::take(&mut decisions).trim_end())
+                };
+                let mut staged = Vec::new();
                 history.push(atria_core::Message {
                     role: atria_core::Role::User,
                     content: vec![atria_core::Block::Text { text: turn_line }],
                 });
-                match run_turn(&rt, &session, &mut history) {
+                match run_turn(&rt, &session, &mut history, &mut staged) {
                     Ok(_) => {}
                     Err(e) => {
                         eprintln!("{} {}", c(&tx!("error:", "خطا:"), "31;1"), e);
                         history.pop(); // drop the failed user turn so it can be retried
                     }
+                }
+                for item in staged {
+                    decisions += &item.settle(&mut |question| {
+                        print_question(question);
+                        matches!(lines.next(), Some(Ok(answer)) if is_yes(&answer))
+                    });
+                    decisions.push('\n');
                 }
             }
         }
@@ -1474,6 +1720,63 @@ mod tests {
         let a = parse_args(&s(&["--init"]));
         assert!(a.init);
         assert_eq!(a.prompt, None);
+    }
+
+    #[test]
+    fn a_misspelled_option_is_not_a_question() {
+        assert_eq!(parse_args(&s(&["--modle", "x"])).unknown.as_deref(), Some("--modle"));
+        let a = parse_args(&s(&["what does --modle do?"]));
+        assert_eq!((a.unknown, a.prompt.as_deref()), (None, Some("what does --modle do?")));
+        let a = parse_args(&s(&["--full", "--", "--modle", "is", "text"]));
+        assert_eq!((a.full, a.unknown, a.prompt.as_deref()), (true, None, Some("--modle is text")));
+        for flag in KNOWN_FLAGS {
+            assert_eq!(parse_args(&s(&[flag, "v"])).unknown, None, "{flag}");
+        }
+    }
+
+    #[test]
+    fn a_pasted_text_is_one_message() {
+        let lines = Lines::new(std::io::Cursor::new("fn a() {\n    b();\n}\n"));
+        assert_eq!(lines.next().unwrap().unwrap(), "fn a() {\n    b();\n}");
+        assert!(lines.next().is_none());
+    }
+
+    #[test]
+    fn piped_text_joins_the_question() {
+        assert_eq!(piped_text(std::io::Cursor::new("متن\nدوم\n")).as_deref(), Some("متن\nدوم\n"));
+        assert_eq!(piped_text(std::io::Cursor::new("")), None);
+        struct Silent;
+        impl Read for Silent {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                Ok(0)
+            }
+        }
+        assert_eq!(piped_text(Silent), None);
+    }
+
+    #[test]
+    fn prepared_changes_are_recognised() {
+        let out = "This edit is staged only.\n[ATRIA_PENDING_EDIT:e1]\n[ATRIA_DIFF_STAT:1-0]\n--- current\n+++ proposed\n+hi";
+        assert_eq!(Staged::of(out, "a.txt"), Some(Staged::Edit { id: "e1".into(), path: "a.txt".into(), diff: "--- current\n+++ proposed\n+hi".into() }));
+        let out = "[ATRIA_PENDING_URL:url-1]\nپیوند فقط پیش‌نمایش شده است. نشانی: https://a.b/c\nبرای بازکردن تأیید کن.";
+        assert_eq!(Staged::of(out, ""), Some(Staged::Url { id: "url-1".into(), url: "https://a.b/c".into() }));
+        assert_eq!(Staged::of("ok", ""), None);
+        assert!(is_yes(" Y\n") && is_yes("بله") && !is_yes("") && !is_yes("no"));
+    }
+
+    #[test]
+    fn an_update_replaces_the_program_or_leaves_it() {
+        let dir = std::env::temp_dir().join(format!("atria-cli-update-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cur = dir.join("atria-cli.exe");
+        std::fs::write(&cur, "old").unwrap();
+        replace_program(&cur, b"new").unwrap();
+        assert_eq!(std::fs::read_to_string(&cur).unwrap(), "new");
+        assert!(!dir.join("atria-cli.new").exists());
+        assert!(replace_program(&dir.join("missing"), b"x").is_err());
+        assert!(!dir.join("missing.new").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1568,6 +1871,7 @@ mod tests {
         assert_eq!(tool_end_summary("run_command", out), "exit 0 · hello-from-mock");
         let out2 = "دستور اجرا شد. کد خروجی: 1\nپوشهٔ اجرا: /x\nخروجی:\n";
         assert_eq!(tool_end_summary("run_command", out2), "exit 1");
+        assert!(tool_end_summary("write_file", "staged\n[ATRIA_PENDING_EDIT:e1]\n+x").starts_with("prepared"));
         // non-terminal or unparseable output falls back to the raw first line
         assert_eq!(tool_end_summary("web_search", "6 results"), "6 results");
         assert_eq!(tool_end_summary("run_command", "boom"), "boom");
