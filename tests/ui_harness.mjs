@@ -315,6 +315,8 @@ function router(cmd, args = {}) {
     // v0.28.0: network settings (proxy for the auto-updater)
     case 'net_set_proxy': v28ProxyUrl = (args.url || '').trim(); return Promise.resolve({ ok: true, url: v28ProxyUrl });
     case 'net_proxy_get': return Promise.resolve({ url: v28ProxyUrl });
+    // v0.29.0: conversation export (Rust opens the save dialog, writes the file)
+    case 'conv_export': v29ExportCalls.push(args); return Promise.resolve('/home/u/Downloads/' + ((args && args.suggestedName) || 'goftegou.md'));
     case 'net_test_conn':
       if (!args.baseUrl || !args.baseUrl.trim()) return Promise.resolve({ ok: false, message: 'اول آدرس سرور را در تب «اتصال‌ها» مشخص کنید.' });
       return Promise.resolve({ ok: true, message: 'وصل شد ✓ — شبکه به سرور شما پاسخ می‌دهد (87 ms)' });
@@ -325,6 +327,8 @@ function router(cmd, args = {}) {
 }
 // v0.28.0 mock state (proxy for the auto-updater)
 let v28ProxyUrl = '';
+// v0.29.0 mock state (conversation exports)
+let v29ExportCalls = [];
 const mdStub = {
   renderAll(el, text) { el._mdText = text; el.innerHTML = '<p></p>'; },
   createLiveStream(sec) {
@@ -370,7 +374,7 @@ const code = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app.js'), '
   ' setActiveConn, resetAttemptStream, USAGE_TOT, createProject, openProjects, addProjectTask,' +
   ' resumeProjectInNewChat, projectContextText, checkpointProject, toggleModelFavorite, modelCapabilities, saveConns,' +
   ' fileEditActions, commandActions, githubActionActions, openUrlActions, hasPendingApproval, toolCardEl, checkForUpdate, installUpdate, setCurrentProject, activeProject, setChatProject, openProjectMenu, closeProjectMenu, renderProjectChip, addUploadFiles, renderAttachTray, clearAttach, mcpServers, mcpRender, mcpAddServer, mcpTestServer, mcpRemoveServer, scrollBottom, forceScrollBottom, nearBottom, toolDesc, toolCardEl, migratePersona, PERSONA, PERSONA_LEGACY' +
-  ' , v18Snips, v18SaveSnips, v18ApplySnip, v18SnipMenu, v18CloseSnipMenu, v18ExpandSnippet, v18SnippetName, v18OpenSearch, v18CloseSearch, v18RunSearch, v18GotoSearch, v18SearchHits, v18ClearSearchMarks, v18SchedChat, v18OnScheduleResult, v18RenderDiff, v18ParseEnv, v18ExtractMemory, v18Speak, v18RenderPresets, v18RenderMcpHub, v18RepoCheck, V18_PRESETS, V18_MCP_HUB, v18ListenDragDrop, v18RunFinished, renderHistory };';
+  ' , v18Snips, v18SaveSnips, v18ApplySnip, v18SnipMenu, v18CloseSnipMenu, v18ExpandSnippet, v18SnippetName, v18OpenSearch, v18CloseSearch, v18RunSearch, v18GotoSearch, v18SearchHits, v18ClearSearchMarks, v18SchedChat, v18OnScheduleResult, v18RenderDiff, v18ParseEnv, v18ExtractMemory, v18Speak, v18RenderPresets, v18RenderMcpHub, v18RepoCheck, V18_PRESETS, V18_MCP_HUB, v18ListenDragDrop, v18RunFinished, renderHistory, togglePinChat, startRename, convToMarkdown, exportFileName, exportChat };';
 vm.runInContext(code, sandbox, { filename: 'app.js' });
 const T = sandbox.__T;
 
@@ -1294,6 +1298,80 @@ console.log('\n=== 22) v0.21.0 — حالت کدکس (بخش برنامه‌نو
   ok('v0.28.0: پرامپت شخصی کاربر به دست نمی‌رسد', T.st.settings.system === v28Custom);
   localStorage.setItem('atria.persona.v2', '1');
   T.st.settings.system = T.PERSONA;
+
+  // ============ v0.29.0: conversation management (rename / pin / export) ============
+  {
+    T.st.chats = [
+      { id: 'cvA', title: 'گفتگوی الف', createdAt: Date.now(), messages: [{ role: 'user', text: 'سلام', plain: 'سلام', ts: Date.now() }, { role: 'ai', text: 'درود!', plain: 'درود!', ts: Date.now() }] },
+      { id: 'cvB', title: 'گفتگوی ب', createdAt: Date.now(), messages: [{ role: 'user', text: 'دوباره', plain: 'دوباره', ts: Date.now() }] },
+    ];
+    T.st.currentId = 'cvA';
+
+    // pin → sorted on top + persisted + 📌 marker
+    T.togglePinChat('cvB');
+    let v29Items = byId.convList.querySelectorAll('.conv');
+    ok('v0.29.0: گفتگوی سنجاق‌شده بالای لیست می‌آید', v29Items.length === 2 && v29Items[0].querySelector('.conv-title').textContent.includes('گفتگوی ب'));
+    ok('v0.29.0: نشان سنجاق در عنوان دیده می‌شود', v29Items[0].querySelector('.conv-title').textContent.includes('📌'));
+    ok('v0.29.0: سنجاق در localStorage ماندگار است', JSON.parse(localStorage.getItem('atria.chats.v1')).find((c) => c.id === 'cvB').pinned === true);
+    ok('v0.29.0: ردیف اقدامات (تغییر نام/سنجاق/خروجی/حذف) روی هر گفتگو هست', v29Items[0].querySelectorAll('.conv-act').length === 4 && v29Items[0].querySelector('.conv-act.on') !== null);
+
+    // rename: ✏️ → inline input → Enter saves
+    let v29ItemA = [...v29Items].find((el) => el.querySelector('.conv-title').textContent.includes('گفتگوی الف'));
+    let v29RenameBtn = [...v29ItemA.querySelectorAll('.conv-act')].find((b) => b.title === 'تغییر نام');
+    v29RenameBtn.click();
+    let v29Inp = v29ItemA.querySelector('.conv-rename');
+    ok('v0.29.0: تغییر نام با input درون‌خطی باز می‌شود', !!v29Inp && v29Inp.value === 'گفتگوی الف');
+    v29Inp.value = 'عنوان تازه‌تر';
+    v29Inp.dispatch('keydown', { key: 'Enter' });
+    ok('v0.29.0: Enter عنوان را ذخیره و ماندگار می‌کند', T.st.chats.find((c) => c.id === 'cvA').title === 'عنوان تازه‌تر' && JSON.parse(localStorage.getItem('atria.chats.v1')).find((c) => c.id === 'cvA').title === 'عنوان تازه‌تر');
+
+    // rename: Escape cancels
+    v29ItemA = [...byId.convList.querySelectorAll('.conv')].find((el) => el.querySelector('.conv-title').textContent.includes('عنوان تازه‌تر'));
+    v29RenameBtn = [...v29ItemA.querySelectorAll('.conv-act')].find((b) => b.title === 'تغییر نام');
+    v29RenameBtn.click();
+    v29Inp = v29ItemA.querySelector('.conv-rename');
+    v29Inp.value = 'این نباید بماند';
+    v29Inp.dispatch('keydown', { key: 'Escape' });
+    ok('v0.29.0: Escape تغییر نام را پس می‌گیرد', T.st.chats.find((c) => c.id === 'cvA').title === 'عنوان تازه‌تر');
+
+    // export: markdown composition (incl. agent flow)
+    const v29Chat = T.st.chats.find((c) => c.id === 'cvA');
+    v29Chat.messages.push({ role: 'ai', text: 'پاسخ با ابزار', plain: 'پاسخ با ابزار', ts: Date.now(), flow: [
+      { k: 't', title: '', text: 'بخش توضیحی' },
+      { k: 'p', title: 'جستجوی وب', name: 'web_search', ok: true, in: '', out: '' },
+      { k: 'p', title: 'فرمان ناموفق', name: 'bash', ok: false, in: '', out: '' },
+    ] });
+    const v29Md = T.convToMarkdown(v29Chat);
+    ok('v0.29.0: خروجی Markdown عنوان + پیام‌های کاربر و آتریا را دارد', v29Md.startsWith('# عنوان تازه‌تر') && v29Md.includes('**کاربر:**') && v29Md.includes('سلام') && v29Md.includes('**آتریا:**') && v29Md.includes('درود!'));
+    ok('v0.29.0: عملیات ایجنت (flow) با وضعیت در خروجی ثبت می‌شود', v29Md.includes('بخش توضیحی') && v29Md.includes('جستجوی وب — انجام شد ✓') && v29Md.includes('فرمان ناموفق — خطا ✗'));
+    const v29Name = T.exportFileName('عنوان تازه‌تر');
+    ok('v0.29.0: نام فایل خروجی امن است (تاریخ + .md، بدون کاراکتر ممنوعه)', /^.+-\d{4}-\d{2}-\d{2}\.md$/.test(v29Name) && !/[\\/:*?"<>|]/.test(v29Name));
+    ok('v0.29.0: عنوان خالی → نام جایگزین به فارسی‌نویسی امن', T.exportFileName('  ').endsWith('.md') && T.exportFileName('  ').length > 0);
+
+    // export: IPC flow + success toast
+    bridgeCalls.length = 0;
+    T.exportChat('cvA');
+    await sleep(30);
+    const v29Exp = bridgeCalls.find((c) => c[0] === 'conv_export');
+    ok('v0.29.0: خروجی با conv_export به بک‌اند می‌رود (markdown + suggestedName)', !!v29Exp && typeof v29Exp[1].markdown === 'string' && v29Exp[1].markdown.includes('**کاربر:**') && /\.md$/.test(v29Exp[1].suggestedName));
+    ok('v0.29.0: مسیر ذخیره‌شده در toast اعلام می‌شود', [...byId.toasts.querySelectorAll('.toast')].some((t) => String(t.className).includes('ok') && String(t.textContent).includes('خروجی گفتگو ذخیره شد')));
+    byId.toasts.querySelectorAll('.toast').forEach((t) => t.remove());
+
+    // export: empty chat → warn, no IPC
+    T.st.chats.push({ id: 'cvC', title: 'خالی', createdAt: Date.now(), messages: [] });
+    bridgeCalls.length = 0;
+    T.exportChat('cvC');
+    await sleep(10);
+    ok('v0.29.0: گفتگوی خالی export نمی‌شود (هیچ IPC‌ای نمی‌رود)', !bridgeCalls.some((c) => c[0] === 'conv_export'));
+    byId.toasts.querySelectorAll('.toast').forEach((t) => t.remove());
+    T.st.chats = T.st.chats.filter((c) => c.id !== 'cvC');
+
+    // unpin restores original order
+    T.togglePinChat('cvB');
+    v29Items = byId.convList.querySelectorAll('.conv');
+    ok('v0.29.0: برداشتن سنجاق، ترتیب قبلی را برمی‌گرداند', v29Items[0].querySelector('.conv-title').textContent.includes('عنوان تازه‌تر'));
+    T.st.currentId = 'cvA';
+  }
 
   // ============ v0.26.0: IPC contract — JS invoke arg names must match Rust ============
   // (bug class this guards: JS sent snake_case `job_id` while Tauri v2 requires

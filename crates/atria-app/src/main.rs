@@ -113,6 +113,7 @@ fn main() {
             commands::downloads_root_info,
             commands::chats_load,
             commands::chats_sync,
+            commands::conv_export,
             commands::reveal_dir,
             commands::reveal_path,
             commands::chat_send,

@@ -217,6 +217,39 @@ pub(crate) fn is_output_limit_stop_reason(reason: &str) -> bool {
     )
 }
 
+/// v0.29.0: the user-configured HTTP proxy (Settings → اتصال) as a reqwest
+/// proxy. `proxy::current()` is process-global — loaded from
+/// `~/.atria/hf-proxy.json` at app startup and updated live by
+/// `net_set_proxy` — and chat clients are built fresh per request, so the
+/// setting always applies without a restart. Unparseable URLs are ignored
+/// (a bad proxy must not break a working direct connection).
+pub(crate) fn proxy_for_url(url: &str) -> Option<reqwest::Proxy> {
+    // reqwest happily accepts any parseable URL (even ftp://), so gate the
+    // schemes ourselves — same rules as `proxy::validate`.
+    let u = url.trim();
+    if !(u.starts_with("http://") || u.starts_with("https://") || u.starts_with("socks5://")) {
+        return None;
+    }
+    reqwest::Proxy::all(u).ok()
+}
+
+pub(crate) fn current_proxy() -> Option<reqwest::Proxy> {
+    crate::proxy::current().and_then(|u| proxy_for_url(&u))
+}
+
+/// Shared reqwest client for all outbound chat traffic (Anthropic, OpenAI,
+/// DeepSeek-Web, model catalog, file fetches). Honors the user proxy.
+pub(crate) fn chat_client() -> reqwest::Client {
+    let b = reqwest::Client::builder()
+        .pool_idle_timeout(std::time::Duration::from_secs(30))
+        .connect_timeout(std::time::Duration::from_secs(12))
+        .read_timeout(std::time::Duration::from_secs(900));
+    match current_proxy() {
+        Some(p) => b.proxy(p).build().expect("build http client"),
+        None => b.build().expect("build http client"),
+    }
+}
+
 /// HTTP client for `POST /v1/messages`.
 pub struct AtriaClient {
     http: reqwest::Client,
@@ -230,13 +263,9 @@ impl Default for AtriaClient {
 
 impl AtriaClient {
     pub fn new() -> Self {
-        let http = reqwest::Client::builder()
-            .pool_idle_timeout(std::time::Duration::from_secs(30))
-            .connect_timeout(std::time::Duration::from_secs(12))
-            .read_timeout(std::time::Duration::from_secs(900))
-            .build()
-            .expect("build http client");
-        Self { http }
+        Self {
+            http: chat_client(),
+        }
     }
 
     /// Send `messages` to the model and return the full assistant turn.
@@ -604,9 +633,7 @@ pub async fn list_models(base: &str, key: &str) -> Result<Vec<String>, CoreError
     }
     let b = b.trim_end_matches('/').to_string();
     let url = if b.ends_with("/v1") { format!("{b}/models") } else { format!("{b}/v1/models") };
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(8))
-        .build()?;
+    let client = chat_client();
     let mut req = client.get(&url).timeout(std::time::Duration::from_secs(20));
     if !key.trim().is_empty() {
         req = req.header("Authorization", format!("Bearer {}", key.trim()));
@@ -642,11 +669,8 @@ pub async fn list_models(base: &str, key: &str) -> Result<Vec<String>, CoreError
 /// Plain HTTP GET that returns the body bytes (the CLI self-updater uses
 /// this to pull release assets; no provider auth involved).
 pub async fn http_get_bytes(url: &str, timeout_secs: u64) -> Result<Vec<u8>, CoreError> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(timeout_secs.min(15)))
-        .timeout(std::time::Duration::from_secs(timeout_secs.max(10)))
-        .build()?;
-    let resp = client.get(url).send().await?;
+    let client = chat_client();
+    let resp = client.get(url).timeout(std::time::Duration::from_secs(timeout_secs.max(10))).send().await?;
     let status = resp.status().as_u16();
     let bytes = resp.bytes().await?;
     if !(200..300).contains(&status) {
@@ -675,9 +699,38 @@ mod tests {
         for reason in ["max_tokens", "length", "max_output_tokens", "token_limit", " output_limit "] {
             assert!(is_output_limit_stop_reason(reason), "{reason}");
         }
-        for reason in ["end_turn", "stop", "tool_use", "content_filter"] {
-            assert!(!is_output_limit_stop_reason(reason), "{reason}");
-        }
+    for reason in ["end_turn", "stop", "tool_use", "content_filter"] {
+        assert!(!is_output_limit_stop_reason(reason), "{reason}");
+    }
+}
+
+    #[test]
+    fn proxy_for_url_accepts_supported_schemes() {
+        // pure function — no process-global proxy state touched here
+        assert!(proxy_for_url("http://127.0.0.1:7890").is_some());
+        assert!(proxy_for_url("https://proxy.example:8080").is_some());
+        assert!(proxy_for_url("socks5://127.0.0.1:1080").is_some());
+    }
+
+    #[test]
+    fn proxy_for_url_ignores_bad_schemes() {
+        assert!(proxy_for_url("ftp://x:1").is_none());
+        assert!(proxy_for_url("127.0.0.1:7890").is_none());
+        assert!(proxy_for_url("not a url").is_none());
+    }
+
+    #[test]
+    fn chat_client_builds_with_and_without_proxy() {
+        // Serializes against proxy.rs's global-state test.
+        let _g = crate::proxy::PROXY_TEST_LOCK.lock().unwrap();
+        let _a = chat_client();
+        crate::proxy::set(Some("http://127.0.0.1:7890".into()));
+        let _b = chat_client();
+        crate::proxy::set(Some("broken-proxy-url".into()));
+        let _c = chat_client(); // unparseable proxy → fall back to direct
+        crate::proxy::set(None);
+        let _d = chat_client();
+        assert!(current_proxy().is_none());
     }
 
     #[test]

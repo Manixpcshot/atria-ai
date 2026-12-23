@@ -514,13 +514,10 @@ impl Default for DsWebClient {
 
 impl DsWebClient {
     pub fn new() -> Self {
-        let http = reqwest::Client::builder()
-            .pool_idle_timeout(std::time::Duration::from_secs(30))
-            .connect_timeout(std::time::Duration::from_secs(12))
-            .read_timeout(std::time::Duration::from_secs(900))
-            .build()
-            .expect("build http client");
-        Self { http }
+        // v0.29.0: shared client — honors the user-configured proxy
+        Self {
+            http: crate::client::chat_client(),
+        }
     }
 
     fn base_headers(token: &str) -> reqwest::header::HeaderMap {

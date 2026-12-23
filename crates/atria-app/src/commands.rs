@@ -479,6 +479,38 @@ pub fn chats_sync(files: Vec<ChatFile>, remove: Vec<String>) -> Result<(), Strin
     Ok(())
 }
 
+/// v0.29.0: export one conversation as a Markdown file. Opens the system
+/// "Save" dialog; returns the saved path, or `None` when the user cancelled.
+/// The Markdown itself is composed by the UI (it owns the message model).
+#[tauri::command]
+pub fn conv_export(
+    app: AppHandle,
+    markdown: String,
+    suggested_name: String,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let name = if suggested_name.trim().is_empty() {
+        "goftegou.md".to_string()
+    } else {
+        suggested_name.trim().to_string()
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
+        .file()
+        .set_file_name(&name)
+        .save_file(move |path| {
+            let _ = tx.send(path);
+        });
+    let chosen = rx.recv().map_err(|e| format!("save dialog closed: {e}"))?;
+    let Some(fp) = chosen else {
+        return Ok(None);
+    };
+    let path = fp.into_path().map_err(|e| format!("cannot resolve export path: {e}"))?;
+    std::fs::write(&path, markdown.as_bytes())
+        .map_err(|e| format!("cannot write export file: {e}"))?;
+    Ok(Some(path.to_string_lossy().to_string()))
+}
+
 /// Open the `~/.atria` folder in the system file manager.
 #[tauri::command]
 pub fn reveal_dir() -> Result<(), String> {

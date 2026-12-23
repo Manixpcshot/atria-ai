@@ -11,6 +11,12 @@
 
 use std::sync::RwLock;
 
+/// Test-only: serializes every test that mutates the process-global proxy
+/// (this module's own tests + `client.rs`'s chat-client tests) so they can't
+/// race each other on the shared state.
+#[cfg(test)]
+pub(crate) static PROXY_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 static PROXY: RwLock<Option<String>> = RwLock::new(None);
 
 fn w() -> std::sync::RwLockWriteGuard<'static, Option<String>> {
@@ -91,7 +97,8 @@ mod tests {
 
     #[test]
     fn proxy_set_get_clear() {
-        // NOTE: process-global — keep this test independent of order.
+        // NOTE: process-global — serialize against the client.rs tests.
+        let _g = super::PROXY_TEST_LOCK.lock().unwrap();
         set(Some("  http://127.0.0.1:7890  ".into()));
         assert_eq!(current().as_deref(), Some("http://127.0.0.1:7890"));
         set(Some("   ".into()));

@@ -1595,27 +1595,118 @@ function renderConvList() {
     els.convList.appendChild(e);
     return;
   }
-  for (const c of st.chats) {
+  // v0.29.0: pinned conversations stay on top (stable order within each group)
+  const order = [...st.chats].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+  for (const c of order) {
     const item = document.createElement('div');
-    item.className = 'conv' + (c.id === st.currentId ? ' active' : '');
+    item.className = 'conv' + (c.id === st.currentId ? ' active' : '') + (c.pinned ? ' pinned' : '');
     const t = document.createElement('div');
     t.className = 'conv-title';
-    t.textContent = c.title;
+    t.textContent = (c.pinned ? '📌 ' : '') + c.title;
     const d = document.createElement('div');
     d.className = 'conv-sub';
     const lastMsg = c.messages[c.messages.length - 1];
     const prev = lastMsg ? String(lastMsg.plain || lastMsg.text || '').replace(/\s+/g, ' ').trim().slice(0, 64) : '';
     const dstr = new Date(c.createdAt).toLocaleDateString('fa-IR');
     d.textContent = prev ? prev + ' · ' + dstr : dstr;
-    const del = document.createElement('button');
-    del.className = 'conv-del';
-    del.title = 'حذف';
-    del.textContent = '✕';
-    del.onclick = (e) => { e.stopPropagation(); deleteChat(c.id); };
-    item.appendChild(t); item.appendChild(d); item.appendChild(del);
+    // v0.29.0: hover action row — rename / pin / export / delete
+    const acts = document.createElement('div');
+    acts.className = 'conv-acts';
+    const mkBtn = (cls, glyph, label, fn) => {
+      const b = document.createElement('button');
+      b.className = 'conv-act' + cls;
+      b.title = label;
+      b.textContent = glyph;
+      b.onclick = (e) => { e.stopPropagation(); fn(); };
+      acts.appendChild(b);
+      return b;
+    };
+    mkBtn('', '✏️', 'تغییر نام', () => startRename(c, t));
+    mkBtn(c.pinned ? ' on' : '', '📌', c.pinned ? 'برداشتن سنجاق' : 'سنجاق کردن', () => togglePinChat(c.id));
+    mkBtn('', '📄', 'خروجی Markdown', () => exportChat(c.id));
+    mkBtn(' del', '✕', 'حذف', () => deleteChat(c.id));
+    item.appendChild(t); item.appendChild(d); item.appendChild(acts);
     item.onclick = () => switchChat(c.id);
     els.convList.appendChild(item);
   }
+}
+
+/* v0.29.0: conversation management — rename / pin / export */
+
+function togglePinChat(id) {
+  const c = st.chats.find((x) => x.id === id);
+  if (!c) return;
+  c.pinned = !c.pinned;
+  saveChats();
+  renderConvList();
+}
+
+function startRename(c, titleEl) {
+  const inp = document.createElement('input');
+  inp.className = 'conv-rename';
+  inp.value = c.title || '';
+  inp.spellcheck = false;
+  titleEl.textContent = '';
+  titleEl.appendChild(inp);
+  inp.focus();
+  if (typeof inp.select === 'function') inp.select();
+  let done = false;
+  const commit = (apply) => {
+    if (done) return;
+    done = true;
+    const v = String(inp.value || '').trim();
+    if (apply && v) c.title = v;
+    saveChats();
+    renderConvList();
+  };
+  inp.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') commit(true);
+    else if (e.key === 'Escape') commit(false);
+  };
+  inp.onblur = () => commit(true);
+  inp.onclick = (e) => e.stopPropagation();
+}
+
+function convToMarkdown(c) {
+  const lines = ['# ' + (c.title || 'گفتگو'), '', '> خروجی از آتریا — ' + new Date(c.createdAt || Date.now()).toLocaleString('fa-IR'), ''];
+  for (const m of c.messages || []) {
+    const who = m.role === 'user' ? 'کاربر' : 'آتریا';
+    const txt = String(msgText(m) || '').trim();
+    if (txt) lines.push('**' + who + ':**', '', txt, '');
+    if (Array.isArray(m.flow)) {
+      for (const f of m.flow) {
+        if (f && f.k === 't') {
+          const ft = String(f.text || '').trim();
+          if (ft) lines.push(ft, '');
+        } else if (f && f.k === 'p') {
+          const status = f.ok === null || f.ok === undefined ? 'در حال اجرا' : (f.ok ? 'انجام شد ✓' : 'خطا ✗');
+          lines.push('> 🔧 ' + (f.title || f.name || 'ابزار') + ' — ' + status, '');
+        }
+      }
+    }
+  }
+  while (lines.length && lines[lines.length - 1] === '') lines.pop();
+  return lines.join('\n') + '\n';
+}
+
+function exportFileName(title) {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const slug = String(title || '').trim().replace(/[\\/:*?"<>|\u0000-\u001f\n\r\t]+/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  return (slug || 'goftegou') + '-' + stamp + '.md';
+}
+
+function exportChat(id) {
+  const c = st.chats.find((x) => x.id === id);
+  if (!c) return;
+  if (!c.messages || !c.messages.length) { toast('این گفتگو هنوز پیامی ندارد', 'warn'); return; }
+  const md = convToMarkdown(c);
+  invokeCmd('conv_export', { markdown: md, suggestedName: exportFileName(c.title) }).then((p) => {
+    // Rust returns the saved path string, or null when the dialog was cancelled
+    if (p) toast('خروجی گفتگو ذخیره شد: ' + p, 'ok');
+  });
 }
 
 function newChat(silent) {
