@@ -23,7 +23,8 @@ fn close_tag(text: &str) -> Option<(usize, usize)> {
     ["</tool>", "</tool_call>"].into_iter().filter_map(|tag| text.find(tag).map(|at| (at, tag.len()))).min()
 }
 
-/// Where the last tool tag starts, when that tag is not closed yet.
+/// Where the last tool tag starts, when that tag is not closed yet. The tag
+/// itself may have arrived only in part (`<too`).
 fn open_tail(text: &str) -> Option<usize> {
     let mut last = None;
     let mut from = 0;
@@ -32,6 +33,7 @@ fn open_tail(text: &str) -> Option<usize> {
         from += at + "<tool".len();
     }
     last.filter(|at| close_tag(&text[*at..]).is_none())
+        .or_else(|| (1..="<tool".len()).find(|n| text.ends_with(&"<tool"[..*n])).map(|n| text.len() - n))
 }
 
 /// Full cleanup: strip every tool-markup family, return (clean, [(name, input)]).
@@ -480,7 +482,7 @@ impl LiveFilter {
                         out.push(clean);
                     }
                     self.buf = rest;
-                    self.holding = next.is_some();
+                    self.holding = false; // the next round looks at the rest
                 } else {
                     break;
                 }
@@ -543,8 +545,8 @@ mod tests {
     #[test]
     fn tool_call_tags_never_show_while_streaming() {
         // Any piece size, because providers cut the text anywhere.
-        for size in [1, 3, 7, 40, 400] {
-            let letters: Vec<char> = TWO_CALLS.chars().collect();
+        let letters: Vec<char> = TWO_CALLS.chars().collect();
+        for size in 1..=letters.len() {
             let mut filter = LiveFilter::default();
             let mut shown = String::new();
             for piece in letters.chunks(size) {
