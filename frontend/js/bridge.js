@@ -18,6 +18,8 @@
     'file_apply_edit', 'file_reject_edit', 'file_restore_backup',
     'github_connect', 'github_status', 'github_disconnect', 'github_apply_action', 'github_reject_action',
     'open_pending_url', 'reject_pending_url', 'open_link', 'command_apply_command', 'command_reject_command',
+    'code_decide', 'project_overview', 'project_entries', 'project_file', 'project_diff', 'project_suggest',
+    'code_processes', 'code_process_output', 'code_process_stop',
     'update_check', 'update_install', 'reveal_dir', 'minimize_win', 'maximize_win', 'close_win']) {
     api[name] = (args) => invoke(name, args);
   }

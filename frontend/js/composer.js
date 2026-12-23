@@ -40,6 +40,7 @@ function send() {
   saveChats(chat.id);
   closeSearch();
   closeSnippetMenu();
+  closeMention();
   els.messages.appendChild(messageEl(message));
   els.input.value = '';
   clearAttach();
@@ -286,9 +287,11 @@ function deleteSnippet() {
 /* ---------------- modes ---------------- */
 
 function setCodex(on) {
-  if ((st.settings.codex === true) === on) return;
+  if (codexOn() === on) return;
   st.settings.codex = on;
   saveSettings();
+  const chat = currentChat();
+  if (chat) { chat.codex = on; saveChats(chat.id); }
   syncChips();
   els.input.focus();
 }
@@ -299,7 +302,7 @@ function toggleThinking() {
   syncChips();
 }
 function syncChips() {
-  const codex = st.settings.codex === true;
+  const codex = codexOn();
   const full = st.settings.full_access_mode === true;
   const press = (btn, on) => { if (!btn) return; btn.classList.toggle('on', on); btn.setAttribute(btn.getAttribute('role') === 'menuitemcheckbox' ? 'aria-checked' : 'aria-pressed', String(on)); };
   press(els.codexChatBtn, !codex);
@@ -307,26 +310,30 @@ function syncChips() {
   press(els.chipThink, !!st.settings.thinking);
   press(els.fullAccessIndicator, full);
   if (els.codexSwitch) els.codexSwitch.classList.toggle('codex-on', codex);
-  els.input.placeholder = codex ? 'چه کدی را بسازم، بررسی یا درست کنم؟' : 'پیامت را بنویس…';
+  els.input.placeholder = codex ? 'چه کدی را بسازم، بررسی یا درست کنم؟ با @ فایل را نام ببر' : 'پیامت را بنویس…';
+  if (!codex) closeMention();
   syncModeNote();
+  paintAccessPick();
+  paintHome();
+  syncBench();
 }
-// Whatever runs without asking is stated next to the composer for as long as
-// it is on.
+// What the user should know before sending: Full Access for as long as it is on,
+// and in Codex whatever is missing. The access itself has its own button.
 function syncModeNote() {
   if (!els.modeNote) return;
-  const codex = st.settings.codex === true;
+  const codex = codexOn();
   const full = st.settings.full_access_mode === true;
-  setHidden(els.modeNote, !codex && !full);
-  if (!codex && !full) return;
-  const folder = (projectForChat(currentChat()) || {}).folder;
+  const folder = projectFolder();
+  const terminal = st.settings.terminal_tools !== false;
+  const shown = full || (codex && (!folder || !terminal));
+  setHidden(els.modeNote, !shown);
+  if (!shown) return;
   els.modeNote.dataset.tone = full ? 'warn' : '';
   els.modeNoteText.textContent = full
     ? 'Full Access روشن است: همهٔ ابزارها بدون پرسش کار می‌کنند.'
-    : (st.settings.terminal_tools ? 'کدکس دستورها را بدون پرسش اجرا می‌کند' : 'ترمینال در تنظیمات خاموش است و کدکس دستوری اجرا نمی‌کند')
-      + (folder ? '؛ پوشهٔ کار: ' + ltr(folder) : '؛ پوشهٔ کار ورک‌اسپیس است. برای کار روی پروژهٔ خودت یک پروژه با پوشه انتخاب کن.');
-  els.modeNoteBtn.textContent = full ? 'خاموش کن' : folder ? '' : 'انتخاب پروژه';
-  setHidden(els.modeNoteBtn, !full && !!folder);
-  els.modeNoteBtn.onclick = (e) => { e.stopPropagation(); if (full) setFullAccessMode(false); else openProjectMenu(); };
+    : !folder ? 'پوشه‌ای انتخاب نشده است؛ کدکس در ورک‌اسپیس آتریا کار می‌کند.' : 'ترمینال در تنظیمات خاموش است؛ کدکس دستوری اجرا نمی‌کند.';
+  els.modeNoteBtn.textContent = full ? 'خاموش کن' : !folder ? 'انتخاب پوشه' : 'روشن کردن';
+  els.modeNoteBtn.onclick = (e) => { e.stopPropagation(); if (full) setFullAccessMode(false); else if (!folder) openProjectMenu(); else openSettings('access'); };
 }
 
 /* ---------------- ⋯ menu ---------------- */
@@ -378,13 +385,14 @@ function toggleDictation() {
 /* ---------------- wiring ---------------- */
 
 function bindComposer() {
-  els.input.addEventListener('input', () => { autosize(); paintSnippetMenu(); });
+  els.input.addEventListener('input', () => { autosize(); paintSnippetMenu(); updateMention(); });
+  els.input.addEventListener('click', updateMention);
   els.input.addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229) return; // an input method is still writing a word
-    if (snippetKey(e)) return;
+    if (snippetKey(e) || mentionKey(e)) return;
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
   });
-  els.input.addEventListener('blur', () => setTimeout(closeSnippetMenu, 150));
+  els.input.addEventListener('blur', () => setTimeout(() => { closeSnippetMenu(); closeMention(); }, 150));
   els.input.addEventListener('paste', (e) => {
     const files = e.clipboardData ? Array.from(e.clipboardData.files || []) : [];
     if (files.length) { e.preventDefault(); addUploadFiles(files); }

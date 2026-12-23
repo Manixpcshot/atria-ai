@@ -40,7 +40,7 @@ function convItemEl(c) {
   item.appendChild(h('button.conv-main', { onclick: () => switchChat(c.id), title: fullDateText(chatTime(c)) },
     title,
     h('span.conv-sub', null,
-      running ? h('span.conv-run', { text: 'در حال پاسخ…' }) : h('span', { text: chatPreview(c), attrs: { dir: 'auto' } }),
+      running ? h('span.conv-run', { text: st.run.waiting ? 'منتظر اجازهٔ تو' : 'در حال پاسخ…' }) : h('span', { text: chatPreview(c), attrs: { dir: 'auto' } }),
       project ? h('span.conv-proj', { text: project.name, attrs: { dir: 'auto' } }) : null)));
   item.appendChild(h('div.conv-acts', null,
     act('edit', 'تغییر نام', () => startRename(c, title)),
@@ -85,7 +85,7 @@ function startRename(c, titleEl) {
 function newChat(silent) {
   // One empty chat is enough; reuse it instead of stacking new ones.
   let chat = st.chats.find((c) => !c.messages.length && !c.pinned && c.title === DEFAULT_TITLE && !(st.run && st.run.chatId === c.id));
-  if (chat) { chat.createdAt = Date.now(); delete chat.projectId; }
+  if (chat) { chat.createdAt = Date.now(); delete chat.projectId; delete chat.codex; }
   else {
     chat = { id: uid('c'), title: DEFAULT_TITLE, createdAt: Date.now(), messages: [] };
     st.chats.unshift(chat);
@@ -100,7 +100,7 @@ function openChat(id) {
   renderConvList();
   renderHistory();
   renderProjectChip();
-  syncModeNote();
+  syncChips();
 }
 function switchChat(id) {
   if (!chatById(id)) return;
@@ -140,14 +140,16 @@ function convToMarkdown(c) {
     if (!text && !files.length && !(m.flow || []).length && !m.error && !m.failed) continue;
     lines.push('## ' + (m.role === 'user' ? 'کاربر' : 'آتریا'), '');
     if (files.length) lines.push('پیوست: ' + files.map((x) => '`' + x + '`').join('، '), '');
+    const ordered = (m.flow || []).some((f) => f.k === 'x');
     for (const f of m.flow || []) {
-      if (f.k === 't' && String(f.text || '').trim()) lines.push('> فکر: ' + f.text.trim().replace(/\n+/g, '\n> '), '');
+      if (f.k === 'x') lines.push(f.text.trim(), '');
+      else if (f.k === 't' && String(f.text || '').trim()) lines.push('> فکر: ' + f.text.trim().replace(/\n+/g, '\n> '), '');
       else if (f.k === 'p') {
         const state = f.state ? (REVIEWS[reviewKind(f.name)] || {})[f.state] : f.ok === true ? 'انجام شد' : f.ok === false ? 'خطا' : 'ناتمام';
         lines.push('> ابزار: ' + (f.title || f.name || 'ابزار') + (f.desc ? ' `' + f.desc.replace(/[`\n]+/g, ' ') + '`' : '') + ' (' + (state || '') + ')', '');
       }
     }
-    if (text) lines.push(text, '');
+    if (text && !ordered) lines.push(text, '');
     if (m.error || m.failed) lines.push('> پاسخ ناتمام ماند: ' + (m.error || m.failed).replace(/\n+/g, ' '), '');
     else if (m.stopped) lines.push('> پاسخ متوقف شد.', '');
   }

@@ -455,5 +455,8 @@
     return { push, done() {}, isEmpty: () => !text.trim() };
   }
 
-  window.md = { parse, inline, renderAll, createLiveStream, direction };
+  // One block of code on its own, for the file viewer.
+  const code = (text, lang) => codeBlock({ lang, lines: text.split('\n') }, false).node;
+
+  window.md = { parse, inline, renderAll, createLiveStream, direction, code };
 })();

@@ -55,6 +55,7 @@ function setChatProject(pid) {
   saveChats(chat.id);
   renderProjectChip();
   renderConvList();
+  syncChips();
   toast(p ? 'پروژهٔ این چت: ' + iso(p.name) : 'این چت دیگر به پروژه‌ای وصل نیست.', 'ok');
 }
 function renderProjectMenu() {
@@ -71,7 +72,8 @@ function renderProjectMenu() {
   m.appendChild(option('', 'بدون پروژه'));
   for (const p of st.projects) m.appendChild(option(p.id, p.name, p.folder));
   if (!st.projects.length) m.appendChild(h('div.pm-empty', { text: 'هنوز پروژه‌ای نساخته‌ای.' }));
-  m.appendChild(h('button.pm-manage', { onclick: () => { closeProjectMenu(); openProjects(); } }, iconEl('folder'), 'مدیریت پروژه‌ها'));
+  m.appendChild(h('button.pm-manage', { onclick: () => { closeProjectMenu(); pickFolderForChat(); } }, iconEl('plus'), 'انتخاب پوشه از سیستم'));
+  m.appendChild(h('button.pm-manage', { onclick: () => { closeProjectMenu(); openProjects(); } }, iconEl('gear'), 'مدیریت پروژه‌ها'));
 }
 function openProjectMenu() {
   if (!els.projectMenu || !els.projectChip) return;

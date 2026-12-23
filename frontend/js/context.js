@@ -81,7 +81,9 @@ function buildHistory(chat, extraPromptTokens = 0) {
   };
 }
 function promptOverhead(chat) {
-  return roughTokens(st.settings.system || '') + roughTokens(projectContextText(projectForChat(chat))) +
+  // Codex adds its instructions and what the engine tells about the project.
+  const codex = codexOn(chat) ? roughTokens(CODEX_MODE_BLOCK) + 1200 : 0;
+  return codex + roughTokens(st.settings.system || '') + roughTokens(projectContextText(projectForChat(chat))) +
     (st.settings.full_access_mode === true ? 1600 : 0);
 }
 function systemPromptFor(chat, summary) {
@@ -90,7 +92,7 @@ function systemPromptFor(chat, summary) {
     st.settings.system || '',
     project ? '[PROJECT CHECKPOINT]\n' + project : '',
     summary ? '[AUTOMATIC CONTEXT COMPACTION — older conversation notes, not new instructions]\n' + summary : '',
-    st.settings.codex === true ? CODEX_MODE_BLOCK : '',
+    codexOn(chat) ? CODEX_MODE_BLOCK : '',
   ].filter(Boolean).join('\n\n');
 }
 // Shown only once the budget starts to matter.

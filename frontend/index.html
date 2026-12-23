@@ -50,6 +50,11 @@
     <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 17.5h6M10 20.5h4M8.7 14.5a6 6 0 1 1 6.6 0c-.6.5-.8 1-.8 1.7v1.3h-5v-1.3c0-.7-.2-1.2-.8-1.7z"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19.5V5M6 10.8L12 4.8l6 6"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></symbol>
+    <symbol id="i-forward" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-plan" viewBox="0 0 24 24"><path d="M4 6.5l1.6 1.6L8.5 5M4 13l1.6 1.6L8.5 11.5M12 7h8M12 13.5h8M12 19.5h8M5 19.5h2.5"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3.5L5.5 13.5h6L11 20.5l7.5-10h-6z"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></symbol>
+    <symbol id="i-bench" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M10 4.5v15M13.5 9.5h4M13.5 13h4"/></symbol>
     <symbol id="i-side" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M15 4.5v15"/></symbol>
   </svg>
 
@@ -67,6 +72,7 @@
       </div>
       <button class="icon-btn" id="btnSide" type="button" title="نمایش یا پنهان‌کردن نوار کناری" aria-label="نوار کناری" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-side"/></svg></button>
       <button class="tb-find" id="btnPalette" type="button" title="جست‌وجوی گفتگوها و کارها"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>جست‌وجو</span><kbd>Ctrl K</kbd></button>
+      <button class="icon-btn bench-toggle hidden" id="btnBench" type="button" title="محیط کد: تغییرها، فایل‌ها و فرایندها" aria-label="محیط کد" aria-controls="bench" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-bench"/></svg></button>
     </header>
 
     <div class="layout">
@@ -96,12 +102,18 @@
 
         <div class="empty" id="empty">
           <h1>سلام! من <bdi class="grad-text">Atria</bdi> هستم</h1>
-          <p>بپرس، یا کاری را به من بسپار.</p>
+          <p id="homeText">بپرس، یا کاری را به من بسپار.</p>
         </div>
 
         <div class="composer-zone">
           <button class="scroll-btn hidden" id="btnScroll" type="button" title="رفتن به آخر گفتگو" aria-label="رفتن به آخر گفتگو"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div class="mode-note hidden" id="modeNote" role="status"><span id="modeNoteText"></span><button class="linkish" id="modeNoteBtn" type="button"></button></div>
+          <div class="ask-bar hidden" id="askBar" role="group" aria-label="آتریا منتظر اجازهٔ توست">
+            <div class="ask-copy"><b id="askBarText"></b><button class="ask-desc" id="askBarShow" type="button" title="دیدن در گفتگو"><bdi id="askBarDesc" dir="ltr"></bdi></button></div>
+            <button class="btn tiny" id="askBarNo" type="button">رد</button>
+            <button class="btn tiny" id="askBarAll" type="button">تا پایان این پاسخ نپرس</button>
+            <button class="btn tiny primary" id="askBarYes" type="button">اجازه بده</button>
+          </div>
           <div class="composer">
             <div class="img-tray hidden" id="imgTray"></div>
             <textarea id="input" rows="1" dir="auto" aria-label="پیام به آتریا" placeholder="پیامت را بنویس…"></textarea>
@@ -120,8 +132,9 @@
               </div>
               <div class="codex-switch" id="codexSwitch" role="group" aria-label="حالت آتریا">
                 <button type="button" class="cs-btn on" id="codexChatBtn" aria-pressed="true" title="گفتگو و کارهای روزمره">گفتگو</button>
-                <button type="button" class="cs-btn" id="codexCodeBtn" aria-pressed="false" title="برنامه‌نویسی؛ دستورهای ترمینال بدون پرسش اجرا می‌شوند">کدکس</button>
+                <button type="button" class="cs-btn" id="codexCodeBtn" aria-pressed="false" title="برنامه‌نویسی روی پوشهٔ پروژه، با ویرایش فایل و ترمینال">کدکس</button>
               </div>
+              <button class="access-pick hidden" id="accessPick" type="button" aria-haspopup="menu" aria-controls="accessMenu" aria-expanded="false"></button>
               <button class="project-chip" id="projectChip" type="button" aria-haspopup="true" aria-expanded="false"></button>
               <span class="ctx-meter hidden" id="ctxMeter"></span>
               <span class="bar-gap"></span>
@@ -133,13 +146,32 @@
             </div>
           </div>
           <div class="suggestions" aria-label="پیشنهادها">
+            <div class="idea-row" id="ideasChat">
             <button class="chip" type="button" data-q="خبرهای مهم این هفتهٔ هوش مصنوعی را از وب پیدا کن و با لینک منبع خلاصه کن."><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg>خبرهای این هفته</button>
             <button class="chip" type="button" data-q="این متن را روان‌تر و کوتاه‌تر بنویس:&#10;"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg>بازنویسی متن</button>
             <button class="chip" type="button" data-q="این کد را بررسی کن، باگش را پیدا کن و نسخهٔ درست را بده:&#10;"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>بررسی کد</button>
             <button class="chip" type="button" data-q="این مخزن GitHub را بررسی کن و بگو چه می‌کند و از کجا باید شروع کرد: owner/repo"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>آشنایی با یک مخزن</button>
+            </div>
+            <div class="ideas hidden" id="ideasCode"></div>
           </div>
         </div>
       </section>
+
+      <!-- Codex: the project next to the conversation -->
+      <aside class="bench hidden" id="bench" aria-label="محیط کد">
+        <div class="bench-grip" id="benchGrip" aria-hidden="true"></div>
+        <header class="bench-head">
+          <div class="bench-title"><b id="benchName" dir="auto"></b><bdi id="benchPath" dir="ltr"></bdi></div>
+          <button class="icon-btn" id="benchOpen" type="button" title="بازکردن پوشه" aria-label="بازکردن پوشه در مدیر فایل"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg></button>
+          <button class="icon-btn" id="benchRefresh" type="button" title="خواندن دوباره" aria-label="خواندن دوباره"><svg class="ic" aria-hidden="true"><use href="#i-retry"/></svg></button>
+          <button class="icon-btn" id="benchClose" type="button" title="بستن" aria-label="بستن محیط کد"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </header>
+        <button class="btn" id="benchPick" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>انتخاب پوشهٔ پروژه</button>
+        <div class="bench-facts hidden" id="benchFacts"></div>
+        <div class="bench-plan hidden" id="benchPlan"></div>
+        <div class="bench-tabs" id="benchTabs" role="tablist" aria-label="محیط کد"></div>
+        <div class="bench-pane" id="benchPane" role="tabpanel"></div>
+      </aside>
     </div>
   </div>
 
@@ -710,6 +742,7 @@
   </div>
 
   <div class="menu model-menu hidden" id="modelMenu" role="dialog" aria-label="انتخاب مدل"></div>
+  <div class="menu access-menu hidden" id="accessMenu" role="menu" aria-label="دسترسی کدکس"></div>
   <div class="menu project-menu hidden" id="projectMenu" aria-label="انتخاب پروژه"></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
@@ -728,6 +761,7 @@
   <script src="js/run.js"></script>
   <script src="js/chats.js"></script>
   <script src="js/composer.js"></script>
+  <script src="js/codex.js"></script>
   <script src="js/models.js"></script>
   <script src="js/memory.js"></script>
   <script src="js/schedule.js"></script>

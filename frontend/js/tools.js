@@ -15,6 +15,13 @@ const TOOL_META = {
   run_command: ['اجرای دستور', 'terminal'],
   run_code: ['اجرای کد', 'terminal'],
   bash: ['اجرای دستور', 'terminal'],
+  start_process: ['اجرا در پس‌زمینه', 'terminal'],
+  process_output: ['خروجی فرایند', 'terminal'],
+  stop_process: ['توقف فرایند', 'stop'],
+  search_files: ['جست‌وجو در کد', 'search'],
+  find_files: ['پیدا کردن فایل', 'folder'],
+  git_changes: ['تغییرهای git', 'branch'],
+  update_plan: ['نقشهٔ کار', 'plan'],
   system_info: ['اطلاعات سیستم', 'system'],
   open_windows_settings: ['بازکردن تنظیمات ویندوز', 'system'],
   web_search: ['جست‌وجوی وب', 'search'],
@@ -38,6 +45,7 @@ function toolIcon(name) { return isMcpTool(name) ? 'conn' : (TOOL_META[name] || 
 function toolDesc(name, input) {
   const v = (k) => (input && input[k] !== undefined && input[k] !== null ? String(input[k]) : '');
   switch (name) {
+    case 'start_process':
     case 'run_command': return v('command');
     case 'run_code': return (v('lang') ? v('lang') + ': ' : '') + clip(v('code').trim().split('\n')[0], 120);
     case 'multi_search': return Array.isArray(input && input.queries) ? input.queries.join(' + ') : '';
@@ -46,14 +54,20 @@ function toolDesc(name, input) {
     case 'open_web_page':
     case 'open_url': return v('url');
     case 'download_web_file': return v('url') || v('path');
+    case 'search_files': return v('query') + (v('glob') || v('path') ? ' · ' + [v('path'), v('glob')].filter(Boolean).join('/') : '');
+    case 'find_files': return v('pattern') || v('path') || 'همهٔ پروژه';
+    case 'git_changes': return v('path');
+    case 'process_output':
+    case 'stop_process': return v('id');
+    case 'update_plan': return planSummary(planSteps(input));
+    case 'read_file': return v('path') + (v('offset') ? ' · از خط ' + faNum(v('offset')) : '');
     case 'extract_text':
-    case 'read_file':
     case 'write_file':
     case 'edit_file': return v('path');
     case 'list_files': return v('path') || 'ورک‌اسپیس';
     case 'calculator': return v('expression');
     case 'remember': return v('title') || v('text') || v('content');
-    case 'open_windows_settings': return v('page');
+    case 'open_windows_settings': return v('area');
     case 'current_time':
     case 'system_info': return '';
     default: {
@@ -68,7 +82,7 @@ function fmtInput(input, name) {
   let s;
   try { s = JSON.stringify(input ?? {}, null, 2); } catch { s = String(input); }
   // A GitHub change is approved from this text, so it must be complete.
-  const limit = name === 'github_propose_change' ? 36000 : 4000;
+  const limit = name === 'github_propose_change' ? 36000 : name === 'update_plan' ? 14000 : 4000;
   return s.length > limit ? s.slice(0, limit) + '\n… (' + faNum(s.length) + ' نویسه؛ پیش‌نمایش ناقص است)' : s;
 }
 // Long output is cut before it is saved, but never its markers: the one that
@@ -81,23 +95,86 @@ function clipOutput(name, output) {
   return text.slice(0, limit) + '\n…' + (lost.length ? '\n' + lost.join('\n') : '');
 }
 
+/* ---------------- what a finished call says ---------------- */
+
+const COMMAND_TOOLS = ['run_command', 'run_code', 'bash'];
+// The engine's report of a command: its exit code, folder and output.
+function commandResult(name, output) {
+  if (!COMMAND_TOOLS.includes(name)) return null;
+  const m = /کد خروجی: (-?\d+)(?:\nپوشهٔ اجرا: ([^\n]*))?\nخروجی:\n?([\s\S]*)$/.exec(String(output || ''));
+  return m ? { exit: Number(m[1]), cwd: m[2] || '', text: m[3] } : null;
+}
+// Terminal text as it looks at the end: without colour codes, and with only the
+// last state of a line that was redrawn (progress bars).
+function cleanTerminal(text) {
+  return String(text || '').replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, '').replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/\r\n/g, '\n').split('\n').map((line) => (line.includes('\r') ? line.split('\r').filter(Boolean).pop() || '' : line)).join('\n');
+}
+const REJECTED = '[ATRIA_REJECTED]';
+function wasRejected(item) { return item.state === 'rejected' || String(item.out || '').startsWith(REJECTED); }
+function stepFailed(item) {
+  if (item.k !== 'p' || wasRejected(item)) return false;
+  const run = commandResult(item.name, item.out);
+  return item.ok === false || !!(run && run.exit);
+}
+// Lines added and removed by an edit: { added, removed }, or null.
+function diffStat(output) {
+  const raw = String(output || '');
+  const m = /\[ATRIA_DIFF_STAT:(\d+)-(\d+)\]/.exec(raw);
+  if (m) return { added: Number(m[1]), removed: Number(m[2]) };
+  const at = raw.indexOf(DIFF_HEAD);
+  if (at < 0) return null;
+  const lines = raw.slice(at + DIFF_HEAD.length).split('\n');
+  return { added: lines.filter((x) => x[0] === '+').length, removed: lines.filter((x) => x[0] === '-').length };
+}
+function statEl(stat) {
+  return h('span.diff-stat', { attrs: { dir: 'ltr' } },
+    stat && stat.added ? h('b.st-add', { text: '+' + stat.added }) : null,
+    stat && stat.removed ? h('b.st-del', { text: '−' + stat.removed }) : null);
+}
+
+/* ---------------- the plan ---------------- */
+
+function planSteps(input) {
+  return (Array.isArray(input && input.steps) ? input.steps : []).filter((x) => x && x.title)
+    .map((x) => ({ title: String(x.title), status: ['active', 'done'].includes(x.status) ? x.status : 'pending' }));
+}
+function planSummary(steps) {
+  if (!steps.length) return '';
+  const now = steps.find((x) => x.status === 'active');
+  return `${faNum(steps.filter((x) => x.status === 'done').length)} از ${faNum(steps.length)}` + (now ? ' · ' + now.title : '');
+}
+const PLAN_STATE = { done: 'انجام شد', active: 'در حال انجام', pending: 'مانده' };
+function planEl(steps) {
+  return h('ol.plan', null, steps.map((x) => h('li.plan-step', { cls: x.status, title: PLAN_STATE[x.status] },
+    h('i.plan-dot', null, x.status === 'done' ? iconEl('check') : null), h('span', { text: x.title, attrs: { dir: 'auto' } }))));
+}
+
+function planCardEl(steps) {
+  return h('div.plan-card', null, h('div.plan-head', null, iconEl('plan'), h('b', { text: toolLabel('update_plan') }),
+    h('span', { text: `${faNum(steps.filter((x) => x.status === 'done').length)} از ${faNum(steps.length)}` })), planEl(steps));
+}
+
 /* ---------------- the card ---------------- */
 
-function toolCardEl(label, name, input, pending) {
-  const card = h('div.tool-card', { cls: pending ? 'pending' : '' },
-    h('button.tool-head', { onclick: () => card.classList.toggle('open') },
-      iconEl(toolIcon(name), 'tool-ic'),
-      h('span.tool-label', { text: label || toolLabel(name) }),
+// A line that says what was done. It opens to the command, the diff or the
+// output. `item` is the same object that is saved with the answer.
+function toolCardEl(item, pending) {
+  const card = h('div.tool-card', { cls: pending ? 'pending' : '', data: { tool: item.name || '' } },
+    h('button.tool-head', { onclick: () => { card.classList.toggle('open'); card._touched = true; } },
+      iconEl(toolIcon(item.name), 'tool-ic'),
+      h('span.tool-label', { text: item.title || toolLabel(item.name) }),
       h('span.tool-desc', { attrs: { dir: 'auto' } }),
+      h('span.tool-stat'),
       h('span.tool-state'),
       iconEl('chev', 'chev')),
     h('div.tool-io', null,
-      h('span.tool-chip', { text: name || '', attrs: { dir: 'ltr' } }),
       h('pre.tool-in.hidden', { attrs: { dir: 'ltr' } }),
       h('pre.tool-out.hidden', { attrs: { dir: 'auto' } })));
-  card._name = name || '';
+  card._item = item;
+  card._t0 = Date.now();
   setToolState(card, pending ? 'در حال آماده‌سازی…' : 'در حال اجرا…');
-  if (input !== null && input !== undefined) setToolInput(card, fmtInput(input, name), toolDesc(name, input));
+  if (item.in) paintToolInput(card);
   return card;
 }
 function setToolState(card, text, tone) {
@@ -105,13 +182,34 @@ function setToolState(card, text, tone) {
   node.textContent = text;
   node.dataset.tone = tone || '';
 }
-function setToolInput(card, text, desc) {
+// The input the way a person reads it; null shows the raw arguments.
+function inputText(name, input) {
+  switch (name) {
+    case 'run_command':
+    case 'bash':
+    case 'start_process': return '$ ' + String(input.command || '') + (input.cwd ? '\n# ' + input.cwd : '');
+    case 'run_code': return String(input.code || '');
+    case 'write_file': return typeof input.content === 'string' ? input.content : null;
+    // For these the line above already says everything.
+    case 'read_file': case 'list_files': case 'extract_text': case 'search_files': case 'find_files': case 'git_changes':
+    case 'web_search': case 'multi_search': case 'open_web_page': case 'open_url': case 'recall': case 'calculator':
+    case 'process_output': case 'stop_process': case 'update_plan': return '';
+    default: return null;
+  }
+}
+function paintToolInput(card) {
+  const item = card._item;
+  let input = null;
+  try { input = JSON.parse(item.in); } catch { /* cut or missing */ }
+  const own = input && typeof input === 'object' ? inputText(item.name, input) : null;
+  const text = own === null ? item.in || '' : own;
   const node = card.querySelector('.tool-in');
-  node.textContent = text || '';
+  node.textContent = text;
+  node.classList.toggle('term', text.startsWith('$ '));
   setHidden(node, !text || text === '{}');
   const line = card.querySelector('.tool-desc');
-  line.textContent = desc || '';
-  line.title = desc || '';
+  line.textContent = item.desc || toolDesc(item.name, input);
+  line.title = line.textContent;
 }
 function setToolOutput(card, text) {
   const node = card.querySelector('.tool-out');
@@ -121,23 +219,64 @@ function setToolOutput(card, text) {
 // Shows a finished call. Used for live results and for saved ones.
 function paintToolResult(card, item) {
   card._item = item;
-  card.classList.remove('pending');
+  card.classList.remove('pending', 'needs-approval');
+  if (wasRejected(item) && item.ok === false) { item.state = 'rejected'; item.out = ''; }
   const raw = String(item.out || '');
   const review = pendingReview(item.name, raw);
-  card.classList.add(item.ok === false ? 'failed' : 'done');
+  const failed = stepFailed(item);
+  card.classList.add(failed ? 'failed' : 'done');
   const diffAt = raw.indexOf(DIFF_HEAD);
-  const text = clearMarkerOutput(diffAt >= 0 ? raw.slice(0, diffAt) : raw).replace(STAGED_NOTE, '').trim();
-  setToolOutput(card, text);
+  const run = commandResult(item.name, raw);
+  if (run) setToolOutput(card, cleanTerminal(run.text).trim() || 'بدون خروجی');
+  else setToolOutput(card, clearMarkerOutput(diffAt >= 0 ? raw.slice(0, diffAt) : raw).replace(STAGED_NOTE, '').trim());
   if (diffAt >= 0) {
     renderDiff(card, raw);
     setHidden(card.querySelector('.tool-in'), true); // the diff already shows the content
+    const stat = card.querySelector('.tool-stat');
+    stat.textContent = '';
+    stat.appendChild(statEl(diffStat(raw)));
   }
+  const took = item.ms >= 2000 ? ' · ' + tookText(item.ms) : '';
   if (review) paintReview(card, review.kind, review.id);
   else if (item.state) paintDecision(card, item);
-  else if (item.ok === false) setToolState(card, 'خطا', 'bad');
-  else if (item.ok) setToolState(card, 'انجام شد', 'ok');
+  else if (run && run.exit) setToolState(card, 'کد خروجی ' + ltr(run.exit) + took, 'bad');
+  else if (item.ok === false) setToolState(card, 'خطا' + took, 'bad');
+  else if (item.ok) setToolState(card, 'انجام شد' + took, 'ok');
   else setToolState(card, 'ناتمام', '');
   if (!review && canUndo(item)) paintUndo(card, item);
+}
+
+/* ---------------- an action that waits for the user right now ---------------- */
+
+// With «با اجازهٔ من» the engine stops at each edit and command and goes on
+// after this click.
+function paintQuestion(card, askId, preview, onAnswer) {
+  if (preview) {
+    renderDiff(card, preview);
+    setHidden(card.querySelector('.tool-in'), true);
+    const stat = card.querySelector('.tool-stat');
+    stat.textContent = '';
+    stat.appendChild(statEl(diffStat(preview)));
+  }
+  card.classList.remove('pending');
+  card.classList.add('needs-approval', 'open');
+  setToolState(card, 'منتظر اجازهٔ تو', 'warn');
+  const box = reviewBox(card);
+  const note = h('span.review-note', { text: preview ? 'فایل هنوز تغییر نکرده است.' : 'هنوز اجرا نشده است.', attrs: { role: 'status' } });
+  const buttons = [];
+  const answer = async (value) => {
+    buttons.forEach((b) => { b.disabled = true; });
+    let open = false;
+    try { open = await window.__atria.code_decide({ id: askId, answer: value }); }
+    catch (e) { note.textContent = 'پاسخ به موتور نرسید: ' + errText(e); buttons.forEach((b) => { b.disabled = false; }); return; }
+    card.classList.remove('needs-approval');
+    box.remove();
+    if (!cardDone(card)) setToolState(card, !open ? 'دیگر منتظر نیست' : value === 'no' ? 'رد کردی' : 'در حال اجرا…');
+    onAnswer(value);
+  };
+  const button = (cls, text, value) => { const b = h('button.btn', { cls, text, onclick: () => answer(value) }); buttons.push(b); return b; };
+  box.append(note, button('review-no', 'رد', 'no'), button('review-all', 'تا پایان این پاسخ نپرس', 'all'), button('primary review-yes', 'اجازه بده', 'yes'));
+  return answer;
 }
 
 /* ---------------- diff ---------------- */
@@ -190,7 +329,7 @@ const REVIEWS = {
     applied: 'باز شد', rejected: 'رد شد', failed: 'باز نشد',
   },
 };
-const MARKERS = /\[ATRIA_(?:PENDING_EDIT|PENDING_COMMAND|PENDING_GITHUB|PENDING_URL|BACKUP|GITHUB_APPLIED):[A-Za-z0-9_-]+\]/g;
+const MARKERS = /\[ATRIA_(?:PENDING_EDIT|PENDING_COMMAND|PENDING_GITHUB|PENDING_URL|BACKUP|GITHUB_APPLIED|DIFF_STAT):[A-Za-z0-9_-]+\]/g;
 function clearMarkerOutput(value) { return String(value || '').replace(MARKERS, '').trim(); }
 function reviewKind(name) { return Object.keys(REVIEWS).find((k) => REVIEWS[k].tools.includes(name)) || ''; }
 function pendingReview(name, output) {
@@ -267,7 +406,8 @@ function appliedOutput(kind, before, result) {
   if (kind === 'edit') {
     const backup = /\[ATRIA_BACKUP:[A-Za-z0-9_-]+\]/.exec(result);
     const diffAt = String(before).indexOf(DIFF_HEAD);
-    return (backup ? backup[0] + '\n' : '') + (diffAt >= 0 ? String(before).slice(diffAt) : clearMarkerOutput(before).replace(STAGED_NOTE, ''));
+    const stat = /\[ATRIA_DIFF_STAT:[0-9-]+\]/.exec(before);
+    return (backup ? backup[0] + '\n' : '') + (stat ? stat[0] + '\n' : '') + (diffAt >= 0 ? String(before).slice(diffAt) : clearMarkerOutput(before).replace(STAGED_NOTE, ''));
   }
   return clearMarkerOutput(result) || clearMarkerOutput(before);
 }
@@ -280,7 +420,17 @@ function paintDecision(card, item) {
   const exit = kind === 'command' && item.state === 'applied' ? /کد خروجی: (-?\d+)/.exec(item.out || '') : null;
   if (exit && exit[1] !== '0') setToolState(card, 'اجرا شد، کد خروجی ' + ltr(exit[1]), 'bad');
   else setToolState(card, spec[item.state] || '', { applied: 'ok', failed: 'bad' }[item.state] || '');
-  if (!String(item.out || '').includes(DIFF_HEAD)) setToolOutput(card, clearMarkerOutput(item.out));
+  if (String(item.out || '').includes(DIFF_HEAD)) return;
+  const run = commandResult(item.name, item.out);
+  setToolOutput(card, run ? cleanTerminal(run.text).trim() || 'بدون خروجی' : clearMarkerOutput(item.out));
+}
+async function undoEdit(item) {
+  const backup = /\[ATRIA_BACKUP:([A-Za-z0-9_-]+)\]/.exec(item.out || '');
+  if (!backup) return;
+  await window.__atria.file_restore_backup({ id: backup[1] });
+  item.state = 'undone';
+  item.out = String(item.out).replace(/\[ATRIA_BACKUP:[A-Za-z0-9_-]+\]\n?/, '');
+  saveFlowItem(item);
 }
 function canUndo(item) { return reviewKind(item.name) === 'edit' && /\[ATRIA_BACKUP:/.test(item.out || ''); }
 function paintUndo(card, item) {
@@ -291,29 +441,40 @@ function paintUndo(card, item) {
   const undo = h('button.btn.review-undo', { text: 'برگرداندن نسخهٔ قبلی', onclick: async () => {
     undo.disabled = true;
     try {
-      await window.__atria.file_restore_backup({ id: backup[1] });
-      item.state = 'undone';
-      item.out = String(item.out).replace(/\[ATRIA_BACKUP:[A-Za-z0-9_-]+\]\n?/, '');
-      saveFlowItem(item);
+      await undoEdit(item);
       paintDecision(card, item);
+      codeChanged();
     } catch (e) { note.textContent = 'برگردانده نشد: ' + errText(e); undo.disabled = false; }
   } });
   box.appendChild(note);
   box.appendChild(undo);
 }
 
-// The engine answers the model before the user decides, so the model never sees
-// what an approved command printed. The next message carries it along.
+// The next message tells the model what became of its earlier actions: it never
+// sees the tool calls of a finished answer again, and it cannot know what the
+// user decided after it had ended.
 const DECISION_MAX = 3000;
+const WORK_LOG_MAX = 40;
 function decisionsText(flow) {
-  const lines = [];
+  const reviews = [];
+  const done = [];
   for (const it of flow || []) {
-    if (it.k !== 'p' || !it.state) continue;
-    const what = `${it.name} ${it.desc || ''}`.trim();
-    if (it.state === 'applied') lines.push(`- approved by the user and executed: ${what}` + (reviewKind(it.name) === 'command' ? '\n' + clip(clearMarkerOutput(it.out), DECISION_MAX) : ''));
-    else if (it.state === 'rejected') lines.push(`- rejected by the user, not executed: ${what}`);
-    else if (it.state === 'undone') lines.push(`- applied, then undone by the user: ${what}`);
-    else lines.push(`- approved, but it failed: ${what}\n` + clip(clearMarkerOutput(it.out).slice(-600), 600));
+    if (it.k !== 'p' || it.name === 'update_plan') continue;
+    const what = `${it.name} ${clip(it.desc || '', 200)}`.trim();
+    if (it.state === 'applied') reviews.push(`- approved by the user and executed: ${what}` + (reviewKind(it.name) === 'command' ? '\n' + clip(clearMarkerOutput(it.out), DECISION_MAX) : ''));
+    else if (it.state === 'rejected') reviews.push(`- rejected by the user, not executed: ${what}`);
+    else if (it.state === 'undone') reviews.push(`- applied, then undone by the user: ${what}`);
+    else if (it.state) reviews.push(`- approved, but it failed: ${what}\n` + clip(clearMarkerOutput(it.out).slice(-600), 600));
+    else if (it.ok !== null && !hasPendingApproval(it.name, it.out)) {
+      const run = commandResult(it.name, it.out);
+      done.push(`- ${what}: ${run ? 'exit code ' + run.exit : it.ok ? 'ok' : 'failed'}`);
+    }
   }
-  return lines.length ? '[ACTION REVIEW — outcome of the actions staged in your previous answer]\n' + lines.join('\n') : '';
+  const parts = [];
+  if (done.length) {
+    parts.push('[WORK LOG — tools you used in your previous answer; their output is not repeated here]\n' +
+      (done.length > WORK_LOG_MAX ? `… ${done.length - WORK_LOG_MAX} earlier calls\n` : '') + done.slice(-WORK_LOG_MAX).join('\n'));
+  }
+  if (reviews.length) parts.push('[ACTION REVIEW — outcome of the actions staged in your previous answer]\n' + reviews.join('\n'));
+  return parts.join('\n\n');
 }

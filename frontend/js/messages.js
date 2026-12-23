@@ -46,10 +46,7 @@ function roundChipEl(text) { return h('div.round-chip', { text }); }
 function flowItemEl(item) {
   if (item.k === 't') return thinkStepEl(item);
   if (item.k !== 'p') return roundChipEl(item.text || 'مرحلهٔ بعد');
-  const card = toolCardEl(item.title, item.name, null, false);
-  let input = null;
-  try { input = JSON.parse(item.in); } catch { /* cut or missing */ }
-  setToolInput(card, item.in, item.desc || toolDesc(item.name, input));
+  const card = toolCardEl(item, false);
   paintToolResult(card, item);
   return card;
 }
@@ -58,31 +55,130 @@ function tookText(ms) {
   if (sec < 1) return '';
   return sec < 60 ? faNum(sec) + ' ثانیه' : `${faNum(Math.floor(sec / 60))} دقیقه` + (sec % 60 ? ` و ${faNum(sec % 60)} ثانیه` : '');
 }
-// «۳ ابزار · ۲ فکر»
+
+// What a group of steps did, in words: «ویرایش ۲ فایل، اجرای ۱ دستور».
+const STEP_KINDS = [
+  ['edit', ['write_file', 'edit_file'], (n) => `ویرایش ${n} فایل`],
+  ['run', ['run_command', 'run_code', 'bash', 'start_process'], (n) => `اجرای ${n} دستور`],
+  ['read', ['read_file', 'extract_text'], (n) => `خواندن ${n} فایل`],
+  ['find', ['search_files', 'find_files', 'list_files', 'git_changes'], (n) => `${n} نگاه به پروژه`],
+  ['web', ['web_search', 'multi_search', 'open_web_page'], (n) => `${n} کار در وب`],
+];
 function flowSummary(flow) {
-  const tools = flow.filter((x) => x.k === 'p').length;
-  const thoughts = flow.filter((x) => x.k === 't').length;
-  return [tools ? faNum(tools) + ' ابزار' : '', thoughts ? faNum(thoughts) + ' فکر' : ''].filter(Boolean).join(' · ') || faNum(flow.length) + ' گام';
+  const calls = flow.filter((x) => x.k === 'p' && x.name !== 'update_plan');
+  const parts = [];
+  let known = 0;
+  for (const [key, names, say] of STEP_KINDS) {
+    const hits = calls.filter((x) => names.includes(x.name));
+    known += hits.length;
+    // The same file read or edited twice is one file.
+    const n = key === 'edit' || key === 'read' ? new Set(hits.map((x) => String(x.desc || '').split(' · ')[0] || x)).size : hits.length;
+    if (n) parts.push(say(faNum(n)));
+  }
+  if (calls.length > known) parts.push(known ? `${faNum(calls.length - known)} ابزار دیگر` : `${faNum(calls.length)} ابزار`);
+  const failed = calls.filter(stepFailed).length;
+  if (failed) parts.push(`${faNum(failed)} ناموفق`);
+  if (parts.length) return parts.join('، ');
+  return flow.some((x) => x.k === 't') ? 'فکر کرد' : faNum(flow.length) + ' گام';
 }
+// One group of steps between two pieces of text.
 function runPanelEl() {
   const box = h('div.run-panel', null,
-    h('button.run-head', { onclick: () => box.classList.toggle('open') },
+    h('button.run-head', { attrs: { 'aria-expanded': 'false' }, onclick: () => setPanelOpen(box, !box.classList.contains('open')) },
       h('span.run-orb'),
       h('span.run-title'),
-      h('span.run-now', { attrs: { dir: 'auto' } }),
       iconEl('chev', 'chev')),
     h('div.run-body', null, h('div.flow')));
   return box;
 }
-function historyPanelEl(flow, took) {
+function setPanelOpen(box, open) {
+  box.classList.toggle('open', open);
+  box.querySelector('.run-head').setAttribute('aria-expanded', String(open));
+}
+function historyPanelEl(flow) {
   const box = runPanelEl();
-  box.querySelector('.run-title').textContent = 'روند کار';
-  box.querySelector('.run-now').textContent = [flowSummary(flow), tookText(took)].filter(Boolean).join(' · ');
+  box.querySelector('.run-title').textContent = flowSummary(flow);
   const list = box.querySelector('.flow');
   for (const item of flow) list.appendChild(flowItemEl(item));
   // Something still waits for the user: it must not hide in a closed panel.
-  box.classList.toggle('open', flowNeedsReview(flow));
+  setPanelOpen(box, flowNeedsReview(flow));
   return box;
+}
+
+// An answer in the order it happened: steps, text, steps, text. Answers from
+// older versions keep only their steps and one text after them.
+function answerParts(m) {
+  const parts = [];
+  const flow = m.flow || [];
+  const ordered = flow.some((x) => x.k === 'x');
+  let steps = null;
+  for (const item of flow) {
+    if (item.k === 'x') { parts.push({ text: item.text }); steps = null; continue; }
+    if (item.name === 'update_plan') {
+      let plan = [];
+      try { plan = planSteps(JSON.parse(item.in)); } catch { /* cut */ }
+      if (plan.length) { parts.push({ plan }); steps = null; }
+      continue;
+    }
+    if (!steps) { steps = []; parts.push({ steps }); }
+    steps.push(item);
+  }
+  if (!ordered && msgText(m)) parts.push({ text: msgText(m) });
+  return parts;
+}
+
+/* ---------------- files changed by an answer ---------------- */
+
+function appliedEdits(flow) {
+  return (flow || []).filter((x) => x.k === 'p' && reviewKind(x.name) === 'edit' && x.ok && x.state !== 'undone' && x.state !== 'rejected'
+    && (x.state === 'applied' || /\[ATRIA_BACKUP:/.test(x.out || '')));
+}
+function changesEl(m) {
+  const files = new Map();
+  for (const item of appliedEdits(m.flow)) {
+    const path = item.desc || 'فایل';
+    const file = files.get(path) || { items: [], added: 0, removed: 0 };
+    const stat = diffStat(item.out) || { added: 0, removed: 0 };
+    file.items.push(item);
+    file.added += stat.added;
+    file.removed += stat.removed;
+    files.set(path, file);
+  }
+  if (!files.size) return null;
+  const all = [...files.values()];
+  const box = h('div.changes');
+  const sum = { added: all.reduce((n, f) => n + f.added, 0), removed: all.reduce((n, f) => n + f.removed, 0) };
+  const undo = appliedEdits(m.flow).filter(canUndo).length
+    ? h('button.linkish.changes-undo', { text: 'برگرداندن همه', onclick: () => undoAnswer(m, undo) }) : null;
+  box.appendChild(h('div.changes-head', null, iconEl('edit'), h('b', { text: `${faNum(files.size)} فایل تغییر کرد` }), statEl(sum), h('span.bar-gap'), undo));
+  for (const [path, file] of files) {
+    box.appendChild(h('button.change-row', { title: 'دیدن تغییر', onclick: () => showStep(box, file.items[file.items.length - 1]) },
+      h('bdi.change-path', { text: path, attrs: { dir: 'ltr' } }), statEl(file)));
+  }
+  return box;
+}
+// Opens the card of one step and brings it into view.
+function showStep(from, item) {
+  const card = [...from.closest('.msg').querySelectorAll('.tool-card')].find((c) => c._item === item);
+  if (!card) return;
+  setPanelOpen(card.closest('.run-panel'), true);
+  card.classList.add('open');
+  card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  card.classList.add('flash');
+  setTimeout(() => card.classList.remove('flash'), 1200);
+}
+async function undoAnswer(m, button) {
+  const edits = appliedEdits(m.flow).filter(canUndo).reverse(); // the last change comes off first
+  if (!await ask({ title: 'همهٔ تغییرهای این پاسخ برگردد؟', body: `${faNum(edits.length)} ویرایش برمی‌گردد و فایل‌ها به حالت پیش از این پاسخ می‌روند.`, yes: 'برگرداندن', danger: true })) return;
+  button.disabled = true;
+  const failed = [];
+  for (const item of edits) {
+    try { await undoEdit(item); } catch (e) { failed.push(`${ltr(item.desc)}: ${errText(e)}`); }
+  }
+  renderHistory('keep');
+  codeChanged();
+  if (failed.length) toast('برگردانده نشد: ' + failed.join('؛ '), 'err');
+  else toast('تغییرهای این پاسخ برگردانده شد.', 'ok');
 }
 
 /* ---------------- one message ---------------- */
@@ -115,36 +211,102 @@ function messageEl(m) {
       text ? h('div.bubble', null, markdownEl(text)) : null,
       messageFoot(m, text)));
   }
-  const wrap = h('div.msg.ai', null, aiMark(), h('div.stack', null,
-    m.flow && m.flow.length ? historyPanelEl(m.flow, m.took) : null,
+  return h('div.msg.ai', null, aiMark(), h('div.stack', null,
+    answerParts(m).map((part) => (part.plan ? planCardEl(part.plan) : part.steps ? historyPanelEl(part.steps) : h('div.bubble', null, markdownEl(part.text)))),
     imageStrip(m.images),
-    text ? h('div.bubble', null, markdownEl(text)) : null,
+    changesEl(m),
     m.error || m.failed || m.stopped ? endCardEl(m) : null,
     messageFoot(m, text)));
-  return wrap;
 }
 // Actions under a message. They stay visible for the last answer and appear on
 // hover or keyboard focus for the others.
 function messageFoot(m, text) {
   const foot = h('div.msg-actions');
+  const add = (name, title, run, cls) => { const b = iconButton(name, title, () => run(b), 'msg-act ' + cls); foot.appendChild(b); return b; };
   if (text) {
-    const copy = iconButton('copy', m.role === 'user' ? 'کپی پیام' : 'کپی پاسخ', () => copyWithFeedback(copy, text), 'msg-act act-copy');
+    const copy = add('copy', m.role === 'user' ? 'کپی پیام' : 'کپی پاسخ', (b) => copyWithFeedback(b, text), 'act-copy');
     copy.appendChild(iconEl('check', 'done-ic'));
-    foot.appendChild(copy);
-    if (m.role !== 'user') {
-      if (st.settings.speech_out !== false) {
-        const say = iconButton('speaker', 'خواندن پاسخ با صدا', () => speak(text, say), 'msg-act act-speak');
-        foot.appendChild(say);
-      }
-      const keep = iconButton('memory', 'سپردن نکته‌های این پاسخ به حافظه', () => extractMemory(text, keep), 'msg-act act-memory');
-      foot.appendChild(keep);
-    }
   }
-  const meta = [m.ts ? whenText(m.ts) : ''];
+  if (m.role === 'user') add('edit', 'ویرایش و ارسال دوباره', () => startEdit(m), 'act-edit');
+  else if (text) {
+    // The stylesheet shows this one only under the last answer.
+    if (!m.error && !m.stopped && !m.failed) add('retry', 'پاسخ دیگری بده', () => regenerate(m), 'act-again');
+    if (st.settings.speech_out !== false) add('speaker', 'خواندن پاسخ با صدا', (b) => speak(text, b), 'act-speak');
+    add('memory', 'سپردن نکته‌های این پاسخ به حافظه', (b) => extractMemory(text, b), 'act-memory');
+  }
+  if (m.versions && m.versions.length > 1) foot.appendChild(versionsEl(m));
+  const meta = [m.ts ? whenText(m.ts) : '', m.role === 'user' ? '' : tookText(m.took)];
   if (m.usage && (m.usage.in || m.usage.out)) meta.push(`${fmtN(m.usage.in)} توکن ورودی، ${fmtN(m.usage.out)} خروجی`);
   foot.appendChild(h('span.msg-meta', { text: meta.filter(Boolean).join(' · '), title: fullDateText(m.ts) }));
   return foot;
 }
+
+/* ---------------- changing a question ---------------- */
+
+// The message becomes a small editor in its own place. Sending it starts the
+// conversation again from there.
+function startEdit(m) {
+  const chat = currentChat();
+  const at = chat ? chat.messages.indexOf(m) : -1;
+  if (at < 0) return;
+  if (st.sending) return toast('پاسخ قبلی هنوز تمام نشده است.', 'warn');
+  const row = els.messages.children[at];
+  const later = chat.messages.length - at - 1;
+  const text = h('textarea.edit-text', { value: msgText(m), attrs: { dir: 'auto', 'aria-label': 'ویرایش پیام' } });
+  const size = () => { text.style.height = 'auto'; text.style.height = Math.min(320, text.scrollHeight) + 'px'; };
+  const cancel = () => { if (box.isConnected) box.replaceWith(messageEl(m)); };
+  const submit = () => {
+    const value = text.value.trim();
+    if (!value && !(m.images || []).length && !(m.files || []).length) return toast('پیام خالی است.', 'warn');
+    if (st.sending || currentChat() !== chat || chat.messages[at] !== m || !readyToSend()) return;
+    chat.messages.splice(at, chat.messages.length, { ...m, text: value, plain: value, ts: Date.now() });
+    delete chat.dsSession; // the provider's own copy still has the old turns
+    saveChats(chat.id);
+    renderHistory();
+    startTurn();
+  };
+  text.oninput = size;
+  text.onkeydown = (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
+  };
+  const box = h('div.msg.user.editing', null, h('div.stack', null, imageStrip(m.images), fileStrip(m.files), h('div.edit-box', null, text,
+    h('div.edit-foot', null, h('span.review-note', { text: later > 1 ? `${faNum(later)} پیام بعدی جایش را به پاسخ تازه می‌دهد.` : '' }),
+      h('button.btn.tiny', { text: 'انصراف', onclick: cancel }), h('button.btn.tiny.primary', { text: 'ارسال', onclick: submit })))));
+  row.replaceWith(box);
+  size();
+  text.focus();
+}
+
+/* ---------------- other answers to the same question ---------------- */
+
+const MAX_VERSIONS = 5;
+// `versions` lists every answer to one question, the shown one too. The others
+// are kept without their own list.
+function bareAnswer(m) { const { versions, ...rest } = m; return rest; }
+function versionIndex(m) { return Math.max(0, m.versions.findIndex((x) => x.ts === m.ts)); }
+function versionsEl(m) {
+  const at = versionIndex(m);
+  const step = (name, title, to) => {
+    const b = iconButton(name, title, () => showVersion(m, to), 'msg-act');
+    b.disabled = to < 0 || to >= m.versions.length || st.sending;
+    return b;
+  };
+  return h('span.versions', null, step('back', 'پاسخ قبلی', at - 1), h('span', { text: `${faNum(at + 1)} از ${faNum(m.versions.length)}` }), step('forward', 'پاسخ بعدی', at + 1));
+}
+function showVersion(m, to) {
+  const chat = currentChat();
+  const at = chat ? chat.messages.indexOf(m) : -1;
+  if (at < 0 || st.sending || !m.versions[to]) return;
+  const versions = m.versions.slice();
+  versions[versionIndex(m)] = bareAnswer(m); // it may have been reviewed or undone since
+  chat.messages[at] = { ...versions[to], versions };
+  saveChats(chat.id);
+  renderHistory('keep');
+  renderConvList();
+}
+
 // How an unfinished answer ended, and the way to run it again. The stylesheet
 // shows that button only under the last message. A scheduled run (`failed`)
 // has none: it runs again at its own time.

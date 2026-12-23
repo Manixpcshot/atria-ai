@@ -24,7 +24,7 @@ function dismiss(m) {
 
 function closeMenus() {
   let closed = false;
-  for (const [menu, close] of [[els.modelMenu, closeModelMenu], [els.projectMenu, closeProjectMenu], [els.moreMenu, closeMoreMenu]]) {
+  for (const [menu, close] of [[els.modelMenu, closeModelMenu], [els.projectMenu, closeProjectMenu], [els.moreMenu, closeMoreMenu], [els.accessMenu, closeAccessMenu]]) {
     if (!menu.classList.contains('hidden')) { close(); closed = true; }
   }
   return closed;
@@ -34,8 +34,9 @@ function bindMenus() {
     if (!els.modelMenu.contains(e.target) && !els.modelPick.contains(e.target)) closeModelMenu();
     if (!els.projectMenu.contains(e.target) && !els.projectChip.contains(e.target)) closeProjectMenu();
     if (!els.moreMenu.contains(e.target) && !els.btnMore.contains(e.target)) closeMoreMenu();
+    if (!els.accessMenu.contains(e.target) && !els.accessPick.contains(e.target)) closeAccessMenu();
   });
-  window.addEventListener('resize', closeMenus);
+  window.addEventListener('resize', () => { closeMenus(); if (benchShown() === els.bench.classList.contains('hidden')) syncBench(); });
 }
 
 function onShortcut(e) {
@@ -126,7 +127,7 @@ async function boot() {
   if (!projectById(st.currentProjectId)) setCurrentProject('');
 
   for (const [name, fn] of [['settings', bindSettings], ['connection form', bindConns], ['chats', bindChats], ['projects', bindProjects],
-    ['composer', bindComposer], ['models', bindModels], ['memory', bindMemory], ['schedule', bindSchedule], ['updates', bindUpdates]]) part(name, fn);
+    ['composer', bindComposer], ['code', bindBench], ['models', bindModels], ['memory', bindMemory], ['schedule', bindSchedule], ['updates', bindUpdates]]) part(name, fn);
   els.btnSettings.onclick = () => openSettings();
   els.btnMemory.onclick = openMemory;
   els.btnProjects.onclick = openProjects;
