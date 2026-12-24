@@ -242,6 +242,8 @@ function chatEndpoint(kind, base) {
 function explainConnError(raw, c) {
   const text = String(raw || '');
   const code = Number((/api error \((\d{3})\)/.exec(text) || [])[1] || 0);
+  if (code === 403 && /(^|\.)opencode\.ai$/.test(hostOf(c && c.base))) return t('OpenCode answers its free models only in its own app. Choose one of the paid models.');
+  if (code === 402 && c && matchingTemplate(c) === 'dahl') return CONN_TEMPLATES.dahl.note;
   if (code === 401 || code === 403) return t('The server rejected the key. Copy it again and check that it has not expired.');
   if (code === 402) return t("This account has run out of credit. Top it up on the provider's site.");
   if (code === 404) return t('The server did not find this address or model. Check the base URL, the API format and the model name.');
@@ -382,8 +384,8 @@ function renderProviderGallery() {
   const q = els.connFind.value.trim();
   const found = q ? findProviders(q) : Object.entries(CONN_TEMPLATES);
   const groups = PROVIDER_GROUPS.map(([group, title, short]) => [group, short, found.filter(([, x]) => x.group === group), title]);
-  els.connKinds.replaceChildren(...[['', t('All'), found], ...groups].map(([group, title, list]) => h('button.cx-kind', {
-    cls: group === galleryGroup ? 'on' : '', disabled: !list.length, attrs: { 'aria-pressed': String(group === galleryGroup) },
+  els.connKinds.replaceChildren(...[['', t('All'), found], ...groups.filter((x) => x[2].length)].map(([group, title, list]) => h('button.cx-kind', {
+    cls: group === galleryGroup ? 'on' : '', attrs: { 'aria-pressed': String(group === galleryGroup) },
     onclick: () => { slideLit(els.connKinds, '.on', () => { galleryGroup = group; renderProviderGallery(); }); els.connGallery.scrollTop = 0; freshen(box); },
   }, title, h('small', { text: num(list.length) }))));
   const shown = groups.filter(([group, , list]) => list.length && (!galleryGroup || group === galleryGroup));

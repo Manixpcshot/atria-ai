@@ -22,7 +22,7 @@
   --line: rgba(178, 190, 255, .11); --line-strong: rgba(178, 190, 255, .22); --line-hover: rgba(178, 190, 255, .34);
   --hover: rgba(178, 190, 255, .06); --press: rgba(178, 190, 255, .11);
   --bright: #f1f3ff; --text: #dde4f8; --soft: #9ba7c6; --dim: #7f8bab;
-  --accent: #8f7cff; --accent-text: #b3a5ff; --accent-soft: rgba(143, 124, 255, .14); --solid: #6f5bf0; --solid-hover: #7e6bf7;
+  --accent: #8f7cff; --accent-text: #b3a5ff; --accent-soft: rgba(143, 124, 255, .14); --solid: #6f5bf0; --solid-hover: #6450e4;
   --ok: #62d3a8; --warn: #f2b866; --bad: #ff8ba0;
   --shadow: 0 24px 64px rgba(2, 4, 14, .6), 0 2px 10px rgba(2, 4, 14, .4);
   /* raw channels, for the see-through versions of the same colours */
@@ -1041,11 +1041,10 @@ label.set-row { cursor: pointer; }
 .cx-find:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .18); }
 .cx-find svg.ic { width: 16px; height: 16px; color: var(--soft); }
 .settings-page .cx-find input:not([type="checkbox"], [type="radio"], [type="range"]) { flex: 1; border: 0; padding-inline: 0; background: none; box-shadow: none; }
-.cx-kinds { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 10px; }
+.cx-kinds { display: flex; flex-wrap: wrap; margin-top: 10px; }
 .cx-kind { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 0; border-radius: 999px; background: none; color: var(--soft); font: 500 12.5px/1.7 var(--font); white-space: nowrap; cursor: pointer; }
-.cx-kind:hover:not(:disabled) { color: var(--bright); }
+.cx-kind:hover { color: var(--bright); }
 .cx-kind.on { color: var(--bright); }
-.cx-kind:disabled { opacity: .4; cursor: default; }
 .cx-kind small { color: var(--dim); font-size: 11px; }
 .cx-none { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 20px; color: var(--soft); text-align: center; }
 .cx-added { display: grid; flex: none; color: var(--ok); }

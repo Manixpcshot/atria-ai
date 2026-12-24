@@ -36,7 +36,7 @@ const LANG_FA = {
   'Light and airy, for bright rooms.': 'روشن و سبک، برای جای پرنور.',
   'Pure black under a crescent moon; easy on OLED screens.': 'سیاه کامل زیر هلال ماه؛ مناسب نمایشگر OLED.',
   'Deep green night with northern lights.': 'شب سبز تیره با نور شفق قطبی.',
-  'Search services, for example Dahl': 'جستجوی سرویس، مثلاً Dahl',
+  'Search services, for example Dahl': 'جست‌وجوی سرویس، مثلاً Dahl',
   'Kinds of service': 'نوع سرویس',
   'Ask a question, or hand me a task.': 'بپرس، یا کاری را به من بسپار.',
   'Go to the end of the chat': 'رفتن به آخر گفتگو',
@@ -308,7 +308,7 @@ const LANG_FA = {
   'Open models': 'مدل‌های باز',
   'Routers': 'چندسرویسی',
   'Cloud': 'ابری',
-  'Your own': 'سرور خودت',
+  'Your own': 'شخصی',
   'GitHub closed this service on July 30, 2026. Choose another provider.': 'گیت‌هاب این سرویس را ۳۰ ژوئیهٔ ۲۰۲۶ بست. سرویس دیگری انتخاب کن.',
   'Atria — Messages API': 'آتریا — Messages API',
   'Atria — Chat Completions': 'آتریا — Chat Completions',
@@ -400,6 +400,7 @@ const LANG_FA = {
 
   /* ---- connections.js ---- */
   'This service has closed': 'این سرویس بسته شده',
+  'OpenCode answers its free models only in its own app. Choose one of the paid models.': 'OpenCode مدل‌های رایگانش را فقط در برنامهٔ خودش جواب می‌دهد. یکی از مدل‌های پولی را انتخاب کن.',
   'You already have a connection to this service': 'به این سرویس وصل شده‌ای',
   'No service matches “{0}”.': 'سرویسی با «{0}» پیدا نشد.',
   'Add it with its address': 'با آدرسش اضافه کن',

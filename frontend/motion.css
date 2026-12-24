@@ -59,7 +59,7 @@
 :is(.btn, .icon-btn, .chip, .cx-kind, .send-btn, .mp-recent-item):active:not(:disabled) { transform: scale(.95); }
 :is(.preset-chip, .look):active { transform: scale(.985); }
 .look { transition: border-color .18s, box-shadow .18s, transform .12s; }
-:is(.menu-item, .mp-option, .mp-side-item, .conv, .cx-item, .tool-head, .run-head) { transition: background-color .12s, color .12s; }
+:is(.menu-item, .mp-option, .mp-side-item, .conv, .conn-card, .tool-head, .run-head) { transition: background-color .12s, color .12s; }
 .send-btn:not(.stop):not(:disabled):hover svg.ic { transform: translateY(-2px); }
 .send-btn svg.ic { transition: transform .2s cubic-bezier(.2, .9, .25, 1); }
 .send-btn { transition: background-color .15s, filter .15s, transform .16s cubic-bezier(.2, .9, .25, 1); }

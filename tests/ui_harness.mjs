@@ -1283,7 +1283,7 @@ await section('کارت مدل', async () => {
   a.close();
 });
 
-await section('ظاهر: دو طراحی', async () => {
+await section('ظاهر: سپیده‌دم و ترمینال', async () => {
   const css = read('frontend/theme-terminal.css');
   const a0 = await launch({ settings: { theme: 'terminal' } });
   const source = read('frontend/index.html') + readdirSync(join(ROOT, 'frontend/js')).map((f) => read('frontend/js/' + f)).join('\n');
@@ -1325,6 +1325,132 @@ await section('ظاهر: دو طراحی', async () => {
   const broken = await launch({ settings: { theme: 'neon' } });
   eq('ظاهر ناشناخته به پیش‌فرض برمی‌گردد', [broken.w.document.documentElement.dataset.theme, broken.st.settings.theme], ['dawn', 'dawn']);
   broken.close();
+});
+
+await section('پنج طراحی', async () => {
+  const styles = read('frontend/styles.css'), themes = read('frontend/themes.css'), terminal = read('frontend/theme-terminal.css');
+  const a = await launch();
+  const root = a.w.document.documentElement;
+  const names = a.ev('THEMES');
+  eq('همان فهرست در بالای صفحه و در تنظیمات هم هست', [
+    /d\.theme = \[(.*?)\]\.includes/.exec(read('frontend/index.html'))[1].split(', ').map((x) => x.slice(1, -1)).sort(),
+    a.$$('input[name="theme"]').map((x) => x.value), Object.keys(a.ev('THEME_NAMES')),
+  ], [names.filter((x) => x !== 'dawn').sort(), names, names]);
+  ok('هر قاعدهٔ themes.css مال یکی از سه طراحی تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora)"\]/.test(x)));
+  const seen = [];
+  for (let i = 0; i < names.length; i++) { a.type('#input', '/theme'); a.key('#input', 'Enter'); await sleep(5); seen.push(root.dataset.theme); }
+  eq('/theme همه را یکی‌یکی می‌آورد و به اولی برمی‌گردد', seen, [...names.slice(1), names[0]]);
+  ok('نام طراحی تازه گفته می‌شود', a.toasts().some((x) => x.includes('نیمه‌شب')));
+  a.ev("openSettings('look')");
+  await a.click('input[name="theme"][value="day"]');
+  eq('انتخاب ذخیره می‌شود', [root.dataset.theme, a.settings().theme], ['day', 'day']);
+  a.close();
+  const again = await launch({ settings: { theme: 'aurora' } });
+  eq('برنامه با همان بالا می‌آید', [again.w.document.documentElement.dataset.theme, again.ev('bootErrors')], ['aurora', []]);
+  again.close();
+
+  // Text has to be readable in every one of them (WCAG, 4.5 to 1).
+  const block = (css, head) => { const at = css.indexOf(head); return Object.fromEntries([...css.slice(at, css.indexOf('\n}', at)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])); };
+  const base = block(styles, ':root {');
+  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
+  const light = (hex) => { const h = hex.length === 4 ? [...hex.slice(1)].map((x) => x + x) : hex.slice(1).match(/../g); const [r, g, b] = h.map((x) => parseInt(x, 16) / 255).map((x) => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
+  const ratio = (x, y) => { const [p, q] = [light(x), light(y)].sort((m, n) => n - m); return (p + .05) / (q + .05); };
+  const weak = [];
+  for (const [name, where] of Object.entries(heads)) {
+    const token = { ...base, ...(where ? block(...where) : {}) };
+    const check = (ink, paper, least) => { const r = ratio(token[ink], token[paper]); if (r < least) weak.push(`${name}: ${ink} on ${paper} ${r.toFixed(2)}`); };
+    for (const paper of ['--bg', '--side', '--sheet', '--float', '--field']) {
+      for (const ink of ['--bright', '--text', '--soft', '--dim', '--accent-text', '--ok', '--warn', '--bad', '--link']) check(ink, paper, 4.5);
+    }
+    for (const ink of ['--c-kw', '--c-str', '--c-num', '--c-typ', '--c-add', '--c-del']) check(ink, '--code-bg', 4.5);
+    check('--text', '--me', 4.5); check('--on-solid', '--solid', 4.5); check('--on-solid', '--solid-hover', 4.5); check('--white', '--accent-deep', 4.5);
+  }
+  eq('نوشته‌ها در هر پنج طراحی خوانا هستند', weak, []);
+});
+
+await section('حرکت‌ها', async () => {
+  const css = read('frontend/motion.css');
+  const js = readdirSync(join(ROOT, 'frontend/js')).map((f) => read('frontend/js/' + f)).join('\n') + read('frontend/index.html');
+  const every = ['styles', 'themes', 'theme-terminal', 'motion'].map((x) => read(`frontend/${x}.css`)).join('\n');
+  const frames = new Set([...every.matchAll(/@keyframes ([\w-]+)/g)].map((m) => m[1]));
+  eq('هر حرکتی که خواسته شده تعریف شده', [...new Set([...every.matchAll(/animation: ([a-z][\w-]*)/g)].map((m) => m[1]))].filter((x) => x !== 'none' && !frames.has(x)), []);
+  eq('هر کلاس motion.css در برنامه هست', [...new Set([...css.replace(/\/\*[\s\S]*?\*\/|\{[^{}]*\}/g, ' ').matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]))].filter((x) => !new RegExp('(?<![\\w-])' + x + '(?![\\w-])').test(js)), []);
+  const a = await launch({ chats: chatsFixture() });
+  // The page with a browser that can animate.
+  const calls = [];
+  a.w.Element.prototype.animate = function (frames, how) { calls.push([this, frames, how]); return {}; };
+  a.w.matchMedia = () => ({ matches: false, addEventListener() {} });
+  a.ev("st.settings.less_motion = false; document.documentElement.classList.add('ready')");
+  a.ev('moveRows(els.convList, drawConvList)');
+  ok('فهرستی که عوض نشده تکان نمی‌خورد', !calls.length);
+  a.ev("st.chats.unshift({ id: 'c9', title: 'تازه', createdAt: Date.now(), savedAt: Date.now(), messages: [{ role: 'user', text: 'x', plain: 'x', ts: Date.now() }] }); renderConvList()");
+  eq('فقط گفتگوی تازه وارد می‌شود', calls.map((x) => x[0].dataset.row), ['c9']);
+  calls.length = 0;
+  a.ev('st.settings.less_motion = true; renderConvList(); toast("x"); pop(els.btnSend); fold(els.convList, () => {})');
+  ok('با «حرکت کمتر» هیچ چیزی حرکت نمی‌کند', !calls.length);
+
+  // The fade of freshly written words must not change what is written.
+  a.ev('st.settings.less_motion = false');
+  const text = 'یک **متن** با `کد` و [پیوند](https://a.b/c) که ادامه دارد.\n\n- یکی\n- دو *تا*\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```js\nconst a = 1;\n```\n\nپایان **کار**.';
+  const same = a.ev(`(() => {
+    const text = ${JSON.stringify(text)}, box = document.createElement('div'), whole = document.createElement('div');
+    const live = md.createLiveStream(box);
+    let inks = 0;
+    for (let i = 0; i < text.length; i += 3) { live.push(text.slice(i, i + 3)); inks = Math.max(inks, box.querySelectorAll('.ink').length); }
+    md.renderAll(whole, text);
+    const words = (x) => x.textContent.replace(/\\s+/g, ' ').trim();
+    box.querySelectorAll('.ink').forEach((x) => x.replaceWith(...x.childNodes));
+    return [words(box) === words(whole), box.children.length === whole.children.length, inks > 0];
+  })()`);
+  eq('نوشتهٔ زنده همان نوشتهٔ کامل است', same, [true, true, true]);
+  a.close();
+});
+
+await section('سرویس‌های بیشتر', async () => {
+  const old = [
+    CONN,
+    { id: 'gh', name: 'GitHub Models', kind: 'openai', base: 'https://models.github.ai/inference', models: ['openai/gpt-4.1'], enabled: true, hasKey: true },
+    { id: 'hy', name: 'Hyperbolic', kind: 'openai', base: 'https://api.hyperbolic.xyz/v1', models: ['m'], enabled: true, hasKey: true },
+  ];
+  const a = await launch({ conns: old, chats: chatsFixture() });
+  const list = a.ev('CONN_TEMPLATES');
+  ok('بیش از صد سرویس، با Dahl', Object.keys(list).length >= 100 && list.dahl.base === 'https://inference.dahl.global/v1');
+  const groups = a.ev('PROVIDER_GROUPS').map((x) => x[0]);
+  eq('هر سرویس گروه، آدرس و نشان درست دارد', Object.entries(list).filter(([id, x]) => !groups.includes(x.group) || !x.label || (x.base && !/^https?:\/\/[^\s/]+/.test(x.base)) || (x.logo && x.logo !== 'atria' && !a.ev('PROVIDER_LOGOS')[x.logo])).map(([id]) => id), []);
+  eq('آدرس سرویس‌های بیرونی رمزشده است', Object.entries(list).filter(([, x]) => x.base && x.group !== 'local' && x.group !== 'own' && !x.base.startsWith('https://')).map(([id]) => id), []);
+  eq('سرویسی که جابه‌جا شده آدرس تازه‌اش را می‌گیرد', a.st.conns.find((c) => c.id === 'hy').base, list.hyperbolic.base);
+  ok('سرویس بسته‌شده گفته می‌شود', a.ev("connProblem(st.conns.find((c) => c.id === 'gh'))").includes('بسته'));
+
+  await a.click('#btnSettings'); await a.click('#connAdd');
+  const chips = () => a.$$('#connPresets .cc-name').map((x) => x.textContent);
+  eq('سرویسی که وصل است تیک دارد', a.$$('#connPresets .preset-chip').filter((x) => x.querySelector('.cx-added')).map((x) => x.querySelector('.cc-name').textContent).includes(list.hyperbolic.label), true);
+  a.type('#connFind', 'dahl');
+  eq('جست‌وجو در سرویس‌ها', chips(), ['Dahl']);
+  a.type('#connFind', '');
+  await a.click(a.$$('.cx-kind')[2]);
+  ok('هر نوع جدا دیده می‌شود', a.$$('#connPresets .cx-group').length === 1 && chips().includes('LM Studio') && !chips().includes('Dahl'));
+  a.type('#connFind', 'سرویس من');
+  ok('آنچه پیدا نشد با آدرس اضافه می‌شود', !chips().length && !!a.$('.cx-none .btn'));
+  await a.click('.cx-none .btn');
+  eq('و همان نام را می‌گیرد', a.st.conns[0].name, 'سرویس من');
+  a.ev('closeModal(els.settingsModal)');
+
+  // The model card: a service that is not connected, and the models used lately.
+  await a.click('#modelPick');
+  a.type('.mp-search', 'dahl');
+  ok('کارت مدل سرویس تازه را هم پیدا می‌کند', a.$$('.mp-service-name').map((x) => x.textContent).includes('Dahl') && a.$('.mp-empty').classList.contains('hidden'));
+  await a.click('.mp-service');
+  ok('و آن را در تنظیمات می‌سازد', a.st.conns[0].base === list.dahl.base && !a.hidden('#settingsModal') && a.hidden('#modelMenu'));
+  a.ev('closeModal(els.settingsModal)');
+  await a.click('#modelPick');
+  ok('بار اول چیز اخیری نیست', a.$('.mp-recent').classList.contains('hidden'));
+  a.ev("chooseModelFor('hy', 'm')");
+  await a.click('#modelPick');
+  eq('مدل قبلی یک کلیک فاصله دارد', a.$$('.mp-recent-item bdi').map((x) => x.textContent), ['Atria-Dawn-Preview']);
+  await a.click('.mp-recent-item');
+  eq('و برمی‌گردد', [a.st.activeConnId, a.settings().model], ['k1', 'Atria-Dawn-Preview']);
+  ok('نشان سرویس کنار نام مدل است', !!a.$('#mpMark').firstElementChild);
+  a.close();
 });
 
 await section('طراحی ترمینال: کلیدها و نتیجه‌ها', async () => {

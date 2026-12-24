@@ -63,7 +63,7 @@ function openModelMenu() {
 const TONES = [[0.2, t('Precise'), t('For code, translation and maths')], [0.7, t('Balanced'), t('For most things')], [1, t('Creative'), t('For ideas and stories')]];
 let modelView = 'all'; // 'all', 'fav' or the id of a connection
 
-// The last models that answered, newest first, without the one in use.
+// The last models that were chosen, newest first, without the one in use.
 const RECENT_MAX = 6;
 function recentModels() {
   return (st.settings.recent_models || []).map((x) => ({ conn: st.conns.find((c) => c.id === x.c && c.enabled !== false), model: x.m }))
