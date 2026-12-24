@@ -10,6 +10,9 @@ const DEFAULTS = {
   thinking: true,
   codex: false,
   theme: 'dawn', // or 'terminal'
+  zoom: 1,
+  more_contrast: false,
+  less_motion: false,
   code_access: 'auto', // or 'ask', 'read'
   temp: 0.7,
   stream: true,
@@ -33,6 +36,7 @@ const DEFAULTS = {
   auto_mem: false,
   speech_out: true,
 };
+const ZOOMS = [0.9, 1, 1.15, 1.3];
 const LS_SETTINGS = 'atria.settings.v2';
 const LS_CHATS = 'atria.chats.v1';
 const LS_CURRENT = 'atria.current.v1';
@@ -72,9 +76,10 @@ function loadSettings() {
   s.max_tokens = Math.min(65536, Math.max(256, Number(s.max_tokens) || DEFAULTS.max_tokens));
   s.context_tokens = Math.min(200000, Math.max(4096, Number(s.context_tokens) || DEFAULTS.context_tokens));
   for (const key of ['web_tools', 'github_tools', 'full_access_profile', 'computer_tools', 'terminal_tools', 'speech_out']) s[key] = s[key] !== false;
-  for (const key of ['autonomous_mode', 'full_access_mode', 'full_access_system', 'auto_mem']) s[key] = s[key] === true;
+  for (const key of ['autonomous_mode', 'full_access_mode', 'full_access_system', 'auto_mem', 'more_contrast', 'less_motion']) s[key] = s[key] === true;
   if (!['read', 'ask', 'auto'].includes(s.code_access)) s.code_access = DEFAULTS.code_access;
   if (!['dawn', 'terminal'].includes(s.theme)) s.theme = DEFAULTS.theme;
+  if (!ZOOMS.includes(s.zoom)) s.zoom = 1;
   s.downloads_root = typeof s.downloads_root === 'string' ? s.downloads_root : '';
   s.mcp_servers = Array.isArray(s.mcp_servers) ? s.mcp_servers : [];
   return s;

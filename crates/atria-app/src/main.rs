@@ -141,6 +141,7 @@ fn main() {
             commands::close_win,
             commands::minimize_win,
             commands::maximize_win,
+            commands::ui_zoom,
             commands::clipboard_read,
             commands::notify_run_done,
             commands::github_repo_info,

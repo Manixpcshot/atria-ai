@@ -20,7 +20,7 @@
     'open_pending_url', 'reject_pending_url', 'open_link', 'command_apply_command', 'command_reject_command', 'command_stop_command',
     'code_decide', 'project_overview', 'project_entries', 'project_file', 'project_diff', 'project_suggest',
     'code_processes', 'code_process_output', 'code_process_stop',
-    'update_check', 'update_install', 'reveal_dir', 'minimize_win', 'maximize_win', 'close_win']) {
+    'update_check', 'update_install', 'reveal_dir', 'minimize_win', 'maximize_win', 'ui_zoom', 'close_win']) {
     api[name] = (args) => invoke(name, args);
   }
   window.__atria = api;

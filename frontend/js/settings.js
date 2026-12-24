@@ -1,4 +1,4 @@
-/* Atria UI · settings page: sections, behaviour, access levels, GitHub, MCP, network */
+/* Atria UI · settings window: sections, search, behaviour, access levels, GitHub, MCP, network */
 'use strict';
 
 let settingsTab = 'conn';
@@ -6,7 +6,7 @@ let settingsTab = 'conn';
 const SETTINGS_TAB_COPY = {
   conn: ['اتصال‌ها و مدل‌ها', 'سرویس‌هایی که آتریا با آن‌ها حرف می‌زند، کلیدها و مدل‌هایشان.'],
   behavior: ['رفتار و پاسخ‌گویی', 'لحن، طول و شکل پاسخ‌ها.'],
-  look: ['ظاهر', 'دو طراحی کامل برای همان آتریا. عوض کردنش همان لحظه اعمال می‌شود.'],
+  look: ['ظاهر', 'طراحی، اندازهٔ نوشته‌ها و کلیدها.'],
   access: ['دسترسی و ابزارها', 'آتریا به چه چیزهایی دست بزند و کِی از تو اجازه بگیرد.'],
   integrations: ['GitHub و MCP', 'حساب GitHub و ابزارهای خارجی که به آتریا وصل می‌کنی.'],
   sys: ['سیستم', 'به‌روزرسانی، شبکه و داده‌های روی همین رایانه.'],
@@ -25,6 +25,17 @@ function stabGo(tab) {
   if (els.settingsSubtitle) els.settingsSubtitle.textContent = SETTINGS_TAB_COPY[selected][1];
   // The connection summary only means something in the connections section.
   setHidden(els.connSummary, selected !== 'conn');
+  movePill();
+  // Focus in the menu goes along with the open section.
+  const now = document.activeElement;
+  if (now && now.matches('.stab:not(.active)')) document.querySelector('.stab.active').focus({ preventScroll: true });
+}
+// The soft mark behind the open section slides to it.
+function movePill() {
+  const tab = document.querySelector('.stab.active');
+  if (!tab || !tab.offsetWidth) return;
+  Object.assign(els.settingsPill.style, { width: tab.offsetWidth + 'px', height: tab.offsetHeight + 'px', transform: `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)` });
+  if (els.settingsNav.scrollWidth > els.settingsNav.clientWidth) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 // Opens the last visited section; a chat that cannot run yet always lands on
 // the connections section instead.
@@ -37,8 +48,88 @@ function openConns(id) {
   const requested = id ? st.conns.find((c) => c.id === id) : null;
   const current = requested || activeConn();
   selectConn(current ? current.id : null);
+  clearSettingsSearch();
   openModal(els.settingsModal);
   stabGo('conn');
+  // Keyboard and screen readers start inside the window, not behind it.
+  if (!els.settingsModal.contains(document.activeElement)) document.querySelector('.stab.active').focus({ preventScroll: true });
+}
+
+/* ---------------- search ---------------- */
+
+// Every section and every setting that is on the page now: its name and the text
+// around it. `data-find` holds other words people use for it.
+function settingEntries() {
+  const out = [];
+  for (const body of document.querySelectorAll('.stab-body')) {
+    const [section, about] = SETTINGS_TAB_COPY[body.dataset.tab];
+    out.push({ tab: body.dataset.tab, section: 'بخش', title: section, box: null, text: foldText(section), all: foldText(section + ' ' + about) });
+    for (const name of body.querySelectorAll('.set-group > h3, .cx-sec > h3, .set-label, .flabel, .acc-copy > b, .look-copy > b, #connAdd')) {
+      const heading = name.tagName === 'H3';
+      const box = heading ? name : name.closest('.set-row, .field, .acc, .look') || name;
+      if (box.closest('.hidden')) continue;
+      const title = [...name.childNodes].filter((n) => n.nodeName !== 'EM').map((n) => n.textContent).join('').trim();
+      out.push({ tab: body.dataset.tab, section, title, box, text: foldText(title), all: foldText([title, heading ? '' : box.textContent, box.dataset.find || ''].join(' ')) });
+    }
+  }
+  return out;
+}
+function findSettings(query) {
+  const words = foldText(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const inTitle = (x) => (words.every((w) => x.text.includes(w)) ? 0 : 1);
+  return settingEntries().filter((x) => words.every((w) => x.all.includes(w))).sort((a, b) => inTitle(a) - inTitle(b)).slice(0, 12);
+}
+function paintSettingsSearch() {
+  const query = els.settingsFind.value.trim();
+  setHidden(els.settingsHits, !query);
+  setHidden(els.settingsNav, !!query);
+  els.settingsHits.innerHTML = '';
+  if (!query) { movePill(); return; }
+  const hits = findSettings(query);
+  for (const x of hits) els.settingsHits.appendChild(h('button.sp-hit', { onclick: () => showSetting(x) }, h('span', { text: x.title }), h('small', { text: x.section })));
+  if (!hits.length) els.settingsHits.appendChild(h('p', { text: 'تنظیمی با این نام پیدا نشد.' }));
+}
+function clearSettingsSearch() {
+  if (!els.settingsFind.value) return;
+  els.settingsFind.value = '';
+  paintSettingsSearch();
+}
+function showSetting({ tab, box }) {
+  clearSettingsSearch();
+  stabGo(tab);
+  if (!box) { document.querySelector('.stab.active').focus({ preventScroll: true }); return; }
+  box.scrollIntoView({ block: 'center' });
+  box.classList.remove('found');
+  void box.offsetWidth; // starts the mark again when it is the same setting
+  box.classList.add('found');
+  setTimeout(() => box.classList.remove('found'), 1800);
+  const control = box.matches('button') ? box : box.querySelector('input:not(:disabled), select, textarea, button:not(:disabled)');
+  (control || document.querySelector('.stab.active')).focus({ preventScroll: true });
+}
+function bindSettingsNav() {
+  const step = (list, e) => {
+    const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!by || !list.length) return null;
+    e.preventDefault();
+    return list[(list.indexOf(document.activeElement) + by + list.length) % list.length];
+  };
+  els.settingsNav.addEventListener('keydown', (e) => {
+    const next = step([...els.settingsNav.querySelectorAll('.stab')], e);
+    if (next) stabGo(next.dataset.tab);
+  });
+  els.settingsFind.oninput = paintSettingsSearch;
+  const hits = () => [...els.settingsHits.querySelectorAll('.sp-hit')];
+  const onKey = (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape' && els.settingsFind.value) { e.preventDefault(); clearSettingsSearch(); els.settingsFind.focus(); return; }
+    if (e.key === 'Enter' && e.target === els.settingsFind && hits()[0]) { e.preventDefault(); hits()[0].click(); return; }
+    const next = step([els.settingsFind, ...hits()], e);
+    if (next) next.focus();
+  };
+  els.settingsFind.addEventListener('keydown', onKey);
+  els.settingsHits.addEventListener('keydown', onKey);
+  window.addEventListener('resize', movePill);
 }
 
 /* ---------------- fields ---------------- */
@@ -74,13 +165,15 @@ function bindText(input, key, after) {
 function paintTemp() {
   els.tempVal.value = st.settings.temp;
   els.tempOut.textContent = Number(st.settings.temp).toFixed(1);
+  els.tempVal.style.setProperty('--at', Number(st.settings.temp) * 100 + '%');
 }
 function bindSettings() {
   document.querySelectorAll('.stab').forEach((b) => b.addEventListener('click', () => stabGo(b.dataset.tab)));
+  bindSettingsNav();
   paintTemp();
   els.tempVal.oninput = () => {
     st.settings.temp = Number(els.tempVal.value);
-    els.tempOut.textContent = st.settings.temp.toFixed(1);
+    paintTemp();
     saveSettingsSoon();
   };
   bindSwitch(els.thinkVal, 'thinking', syncChips);

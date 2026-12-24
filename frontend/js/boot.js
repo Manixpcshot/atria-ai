@@ -9,7 +9,6 @@ function cacheEls() {
 function bindDialogs() {
   document.querySelectorAll('.modal-backdrop, .settings-page').forEach((m) => {
     m.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => dismiss(m); });
-    if (m.classList.contains('settings-page')) return;
     // Pressed and released on the backdrop: a text selection that ends outside
     // the box is not a request to close it.
     let pressed = false;
@@ -46,9 +45,18 @@ function onShortcut(e) {
   if (ctrl && e.code === 'KeyK') {
     e.preventDefault();
     if (topModal() === els.cmdk) closeModal(els.cmdk); else if (!topModal()) openCmdk();
+  } else if (ctrl && e.code === 'KeyF' && topModal() === els.settingsModal) {
+    e.preventDefault();
+    els.settingsFind.focus();
+    els.settingsFind.select();
   } else if (ctrl && e.code === 'KeyF' && !topModal()) {
     e.preventDefault();
     openSearch();
+  } else if (ctrl && e.code === 'Comma' && !topModal()) {
+    e.preventDefault();
+    openSettings();
+  } else if (ctrl && zoomKey(e)) {
+    // done
   } else if (ctrl && e.code === 'KeyN' && !topModal()) {
     e.preventDefault();
     newChat();

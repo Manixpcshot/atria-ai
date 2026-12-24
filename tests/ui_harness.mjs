@@ -163,6 +163,7 @@ async function launch(opts = {}) {
     beforeParse(w) {
       for (const [k, v] of Object.entries(storage)) if (v !== null) w.localStorage.setItem(k, v);
       w.Element.prototype.scrollIntoView = () => {};
+      w.matchMedia = () => ({ matches: false });
       w.Element.prototype.scrollTo = function (o) { this.scrollTop = (o && o.top) || 0; };
       // Missing in jsdom: window focus and Blob.text().
       w.document.hasFocus = () => false;
@@ -1336,6 +1337,61 @@ await section('طراحی ترمینال: کلیدها و نتیجه‌ها', as
   await long.click('.tool-io');
   ok('کلیک روی دیف همه‌اش را باز می‌کند', long.$('.tool-card').classList.contains('open'));
   long.close();
+});
+
+await section('پنجرهٔ تنظیمات: جست‌وجو و دسترسی‌پذیری', async () => {
+  const a = await launch({ chats: chatsFixture() });
+  const root = a.w.document.documentElement;
+  const body = a.w.document.body;
+  const focused = () => a.w.document.activeElement;
+  const find = (q) => { a.type('#settingsFind', q); return a.$$('.sp-hit').map((x) => x.querySelector('span').textContent + ' | ' + x.querySelector('small').textContent); };
+  a.key(body, 'و', { code: 'Comma', ctrlKey: true }); await sleep(5);
+  ok('Ctrl و ویرگول تنظیمات را باز می‌کند و فوکوس داخل پنجره است', !a.hidden('#settingsModal') && a.$('#settingsModal').contains(focused()));
+  a.ev("stabGo('conn')");
+  a.key(focused(), 'ArrowDown');
+  eq('پیکان در منو به بخش بعد می‌رود', [a.$('.stab-body.active').dataset.tab, focused().dataset.tab], ['behavior', 'behavior']);
+  a.key(focused(), 'ArrowUp'); a.key(focused(), 'ArrowUp');
+  eq('از اول به آخر می‌چرخد', focused().dataset.tab, 'sys');
+  a.key(body, 'f', { code: 'KeyF', ctrlKey: true });
+  ok('Ctrl F در تنظیمات جست‌وجوی خود تنظیمات است', focused().id === 'settingsFind' && a.hidden('#chatSearchBar'));
+  eq('جست‌وجو با نام', find('پروکسی'), ['پروکسی (اختیاری) | سیستم']);
+  ok('منو جای خود را به نتیجه‌ها می‌دهد', a.hidden('#settingsNav') && !a.hidden('#settingsHits'));
+  eq('با کلمه‌ای که روی صفحه نیست', find('زوم'), ['اندازهٔ نوشته‌ها | ظاهر']);
+  ok('با ی و ک عربی', find('كليد API')[0] === 'کلید API | اتصال‌ها و مدل‌ها');
+  ok('خود بخش‌ها هم پیدا می‌شوند', find('دسترسی و ابزارها').includes('دسترسی و ابزارها | بخش'));
+  eq('هر تنظیم نام دارد', a.ev('settingEntries().filter((x) => !x.title).length'), 0);
+  eq('نتیجه نداشت', [find('qqq').length, /پیدا نشد/.test(a.$('#settingsHits').textContent)], [0, true]);
+  a.key('#settingsFind', 'Escape');
+  ok('Escape اول جست‌وجو را پاک می‌کند', !a.hidden('#settingsModal') && a.$('#settingsFind').value === '' && !a.hidden('#settingsNav'));
+  find('حرکت');
+  a.key('#settingsFind', 'ArrowDown');
+  ok('پیکان به نتیجه‌ها می‌رود', focused().classList.contains('sp-hit'));
+  a.key('#settingsFind', 'Enter'); await sleep(5);
+  eq('Enter همان تنظیم را نشان می‌دهد', [a.$('.stab-body.active').dataset.tab, focused().id, a.$('.found').contains(a.$('#motionVal')), a.hidden('#settingsHits')], ['look', 'motionVal', true, true]);
+
+  await a.click('#motionVal'); await a.click('#contrastVal');
+  eq('کنتراست و حرکت همان لحظه', [root.dataset.motion, root.dataset.contrast, a.settings().less_motion, a.settings().more_contrast], ['less', 'more', true, true]);
+  await a.click('#motionVal'); await a.click('#contrastVal');
+  eq('و برمی‌گردند', [root.dataset.motion, root.dataset.contrast, a.settings().less_motion], [undefined, undefined, false]);
+  await a.click('input[name="zoom"][value="1.3"]');
+  eq('اندازهٔ نوشته‌ها', [a.last('ui_zoom'), a.settings().zoom], [{ factor: 1.3 }, 1.3]);
+  const zoom = (code) => { a.key(body, '', { code, ctrlKey: true }); return a.settings().zoom; };
+  eq('کلیدهای اندازه', [zoom('Equal'), zoom('Minus'), zoom('Digit0'), zoom('Minus'), zoom('Minus')], [1.3, 1.15, 1, 0.9, 0.9]);
+  eq('گزینهٔ انتخاب‌شده همراهش است', a.$('input[name="zoom"]:checked').value, '0.9');
+  a.type('#tempVal', '0.3');
+  eq('مسیر رنگی لغزنده', [a.$('#tempVal').style.getPropertyValue('--at'), a.$('#tempOut').textContent], ['30%', '0.3']);
+  a.$('.sp-window').dispatchEvent(new a.w.MouseEvent('mousedown', { bubbles: true })); await a.click('.sp-window');
+  ok('کلیک داخل پنجره آن را نمی‌بندد', !a.hidden('#settingsModal'));
+  a.$('#settingsModal').dispatchEvent(new a.w.MouseEvent('mousedown', { bubbles: true })); await a.click('#settingsModal');
+  ok('کلیک بیرون پنجره آن را می‌بندد', a.hidden('#settingsModal'));
+  a.close();
+
+  const again = await launch({ settings: { zoom: 1.15, more_contrast: true, less_motion: true } });
+  eq('پس از اجرای دوباره می‌مانند', [again.last('ui_zoom'), again.w.document.documentElement.dataset.contrast, again.w.document.documentElement.dataset.motion, again.$('#contrastVal').checked], [{ factor: 1.15 }, 'more', 'less', true]);
+  again.close();
+  const odd = await launch({ settings: { zoom: 40, more_contrast: 'x' } });
+  eq('مقدار خراب نادیده گرفته می‌شود', [odd.st.settings.zoom, odd.st.settings.more_contrast, odd.of('ui_zoom').length], [1, false, 0]);
+  odd.close();
 });
 
 
