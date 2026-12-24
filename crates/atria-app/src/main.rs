@@ -71,7 +71,7 @@ fn main() {
                 "main",
                 tauri::WebviewUrl::App(page.into()),
             )
-            .title("آتریا — دستیار هوشمند")
+            .title("Atria — AI assistant")
             .inner_size(1280.0, 840.0)
             .min_inner_size(900.0, 620.0)
             // Small laptop screens: never larger than the space beside the taskbar.
@@ -102,6 +102,7 @@ fn main() {
             commands::file_apply_edit,
             commands::file_reject_edit,
             commands::file_restore_backup,
+            commands::screenshot_read,
             commands::github_connect,
             commands::github_status,
             commands::github_disconnect,

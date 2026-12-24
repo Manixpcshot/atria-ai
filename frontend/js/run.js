@@ -32,12 +32,16 @@ function liveViewEl() {
   const now = h('span.live-now');
   const clock = h('span.run-time');
   const typing = h('div.typing', { attrs: { role: 'status' } }, h('span.dots', null, mk('i'), mk('i'), mk('i')),
-    h('b.live-word', { text: workWord() }), now, clock, h('span.live-esc', { text: 'Esc برای توقف' }));
+    h('b.live-word', { text: workWord() }), now, clock, h('span.live-esc', { text: t('Esc to stop') }));
   const stack = h('div.stack', null, typing);
   return { wrap: h('div.msg.ai.live', null, aiMark(), stack), stack, typing, now, clock };
 }
 function setTyping(run, on) { setHidden(run.view.typing, !on); }
-function setNow(run, text) { run.view.now.textContent = text || ''; }
+// `what` is a command, a path or a query. It has its own direction, so the end
+// of a long one is cut and not its first word.
+function setNow(run, text, what) {
+  run.view.now.replaceChildren(...(text ? [h('span', { text })] : []), ...(what ? [h('bdi', { text: what, title: what, attrs: { dir: 'auto' } })] : []));
+}
 // Runs a change to the live view and keeps following it only when the reader
 // was already at the end.
 function live(change) {
@@ -67,7 +71,7 @@ function addStep(run, node, item) {
   paintGroup(run.group);
 }
 function paintGroup(group) {
-  if (group) group.panel.querySelector('.run-title').textContent = flowSummary(group.items);
+  if (group) setPanelTitle(group.panel, group.items);
 }
 // Text follows: the finished group folds into one line, unless the reader
 // opened it or something in it still waits for them.
@@ -125,7 +129,7 @@ function onThinking(delta) {
   if (!delta || !st.settings.thinking) return;
   live((run) => {
     // A thought in the middle of a cut sentence does not break it.
-    if (run.part && run.joined) return setNow(run, 'در حال فکر کردن…');
+    if (run.part && run.joined) return setNow(run, t('Thinking…'));
     if (run.part) run.split = true;
     if (!run.step) {
       if (!delta.trim()) return;
@@ -147,7 +151,7 @@ function onThinking(delta) {
 // The latest complete sentence of a thought, short enough for one line.
 function pickStepTitle(text) {
   const clean = String(text || '').replace(/[#*`>]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!clean) return 'در حال فکر کردن…';
+  if (!clean) return t('Thinking…');
   const parts = clean.split(/(?<=[.!?؟])\s+/);
   const done = parts.filter((x) => /[.!?؟]$/.test(x));
   return clip((done.length ? done[done.length - 1] : parts[0]).trim(), 70);
@@ -163,7 +167,7 @@ function findCard(run, id) {
   return openCards(run).pop() || null;
 }
 function newToolCard(run, id, name, label) {
-  const item = { k: 'p', title: label || toolLabel(name), name: name || '', desc: '', ok: null, in: '', out: '' };
+  const item = { k: 'p', title: toolTitle(name, label), name: name || '', desc: '', ok: null, in: '', out: '' };
   const card = toolCardEl(item, true);
   if (id) run.cards.set(String(id), card);
   addStep(run, card, item);
@@ -210,7 +214,7 @@ function onToolArgs(id, count) {
     const card = findCard(run, id);
     if (!card || cardDone(card)) return;
     card._chars = (card._chars || 0) + (Number(count) || 0);
-    setToolState(card, 'در حال نوشتن… ' + fmtN(card._chars) + ' نویسه');
+    setToolState(card, t('Writing… {0} characters', fmtN(card._chars)));
   });
 }
 function onToolStart(id, name, label, input) {
@@ -228,9 +232,9 @@ function onToolStart(id, name, label, input) {
     item.desc = clip(toolDesc(name, input), 400);
     card._t0 = Date.now();
     paintToolInput(card);
-    setToolState(card, 'در حال اجرا…');
+    setToolState(card, t('Running…'));
     paintGroup(run.group);
-    setNow(run, item.title + (item.desc ? ' · ' + clip(item.desc, 60) : ''));
+    setNow(run, item.title, clip(item.desc, 90));
   });
 }
 const LIVE_OUTPUT_MAX = 20000;
@@ -264,7 +268,7 @@ function onToolEnd(id, ok, output) {
     if (card._auto && !card._touched && !stepFailed(item)) card.classList.remove('open');
     if (run.waiting && run.waiting.card === card) { run.waiting = null; paintWaiting(); }
     paintGroup(run.group);
-    setNow(run, 'بررسی نتیجه');
+    setNow(run, t('Looking at the result'));
     setTyping(run, true);
     if (['edit', 'command'].includes(reviewKind(item.name)) || /_process$/.test(item.name)) codeChanged();
   });
@@ -280,7 +284,7 @@ function onApproval(id, askId, preview) {
     const group = card.closest('.run-panel');
     if (group) setPanelOpen(group, true);
     run.waiting = { card, id: askId };
-    setNow(run, 'منتظر اجازهٔ تو');
+    setNow(run, t('Waiting for your permission'));
     paintWaiting();
   });
 }
@@ -304,14 +308,14 @@ function paintWaiting() {
     const answer = ['no', 'all', 'yes'][i];
     lock(true);
     try { await window.__atria.code_decide({ id: waiting.id, answer }); }
-    catch (e) { lock(false); return toast('پاسخ به موتور نرسید: ' + errText(e), 'err'); }
+    catch (e) { lock(false); return toast(t('The answer did not reach the engine: {0}', errText(e)), 'err'); }
     if (run.waiting !== waiting) return; // the result was faster than this answer
     run.waiting = null;
     const card = waiting.card;
     card.classList.remove('needs-approval');
     card._t0 = Date.now();
     if (!card._touched) card.classList.remove('open');
-    if (!cardDone(card)) setToolState(card, answer === 'no' ? 'رد کردی' : 'در حال اجرا…');
+    if (!cardDone(card)) setToolState(card, answer === 'no' ? t('You declined') : t('Running…'));
     if (st.run === run) setNow(run, item.title);
     paintWaiting();
   }; });
@@ -360,9 +364,9 @@ function resetAttemptStream() {
 function onRetry(attempt) {
   resetAttemptStream();
   live((run) => {
-    const text = `سرویس جواب را نیمه‌کاره گذاشت؛ تلاش دوبارهٔ ${faNum(attempt)} از ۳`;
+    const text = t('The service cut the answer short. Retry {0} of 3', num(attempt));
     addStep(run, roundChipEl(text), { k: 'r', text });
-    setNow(run, 'تلاش دوباره');
+    setNow(run, t('Try again'));
   });
 }
 
@@ -399,9 +403,9 @@ function startTurn(older) {
   renderContextMeter(context);
   if (context.dropped && !compactedChats.has(chat.id)) {
     compactedChats.add(chat.id);
-    toast(`${faNum(context.dropped)} پیام قدیمی‌ترِ این گفتگو از این به بعد خلاصه برای مدل می‌رود.`, 'warn');
+    toast(t('From now on, {0} older message{s} of this chat go to the model as a summary.', num(context.dropped)), 'warn');
   }
-  if (!window.__atria || !window.__atria.chat_send) return failRun('پل ارتباطی برنامه آماده نیست؛ آتریا را دوباره باز کن.');
+  if (!window.__atria || !window.__atria.chat_send) return failRun(t("The app's internal bridge is not ready. Restart Atria."));
   const full = s.full_access_mode === true;
   const codex = codexOn(chat);
   chat.codex = codex; // the mode this chat was written in
@@ -444,9 +448,9 @@ function tickRun(run) {
 function stop() {
   if (!st.run) return;
   els.btnStop.disabled = true;
-  setNow(st.run, 'در حال توقف…');
+  setNow(st.run, t('Stopping…'));
   setTyping(st.run, true);
-  window.__atria.chat_stop().catch((e) => { els.btnStop.disabled = false; toast('توقف ناموفق بود: ' + errText(e), 'err'); });
+  window.__atria.chat_stop().catch((e) => { els.btnStop.disabled = false; toast(t('Could not stop: {0}', errText(e)), 'err'); });
 }
 // Runs the last question again; an unfinished answer to it is replaced.
 function retryLast() {
@@ -464,7 +468,7 @@ function retryLast() {
 function regenerate(m) {
   const chat = currentChat();
   if (!chat || chat.messages[chat.messages.length - 1] !== m || !readyToSend()) return;
-  if (st.sending) return toast('پاسخ قبلی هنوز تمام نشده است.', 'warn');
+  if (st.sending) return toast(t('The previous answer is still being written.'), 'warn');
   const versions = (m.versions || [m]).map((x) => (x.ts === m.ts ? bareAnswer(m) : x));
   chat.messages.pop(); // saved with the new answer, so a crash keeps the old one
   renderHistory();
@@ -550,8 +554,8 @@ function endRun(result) {
     renderContextMeter(buildHistory(chat, promptOverhead(chat)));
   } else {
     run.view.wrap.remove();
-    toast((message.error ? 'پاسخ ناتمام ماند: ' : 'پاسخ آماده است: ') + iso(chat.title), message.error ? 'err' : 'ok',
-      { action: { label: 'دیدن', run: () => switchChat(chat.id) } });
+    toast((message.error ? t('Answer not finished: ') : t('Answer ready: ')) + iso(chat.title), message.error ? 'err' : 'ok',
+      { action: { label: t('View'), run: () => switchChat(chat.id) } });
   }
   codeChanged();
   return { chat, message };
@@ -561,14 +565,14 @@ function finishRun(newMessages, finalText, info) {
   const usage = info && (info.input_tokens || info.output_tokens) ? { in: info.input_tokens || 0, out: info.output_tokens || 0 } : null;
   const run = st.run;
   const empty = !text && !(run && runText(run));
-  const ended = endRun({ text, usage, error: empty ? 'مدل پاسخ خالی فرستاد.' : '' });
+  const ended = endRun({ text, usage, error: empty ? t('The model sent an empty answer.') : '' });
   if (!ended) return;
   if (info && info.session_id) { ended.chat.dsSession = info.session_id; saveChats(ended.chat.id); }
   if (usage) addUsage(usage);
   checkpointProject(projectForChat(ended.chat), ended.chat);
   if (!empty) rememberFrom(ended.chat, ended.message);
 }
-function failRun(message) { endRun({ error: String(message || 'خطای ناشناخته') }); }
+function failRun(message) { endRun({ error: String(message || t('Unknown error')) }); }
 
 /* ---------------- totals ---------------- */
 
@@ -587,7 +591,7 @@ function addUsage(usage) {
 }
 function paintUsage() {
   if (els.usageTotal) els.usageTotal.textContent = USAGE_TOT.in || USAGE_TOT.out
-    ? `${fmtN(USAGE_TOT.in)} ورودی، ${fmtN(USAGE_TOT.out)} خروجی` : 'هنوز چیزی ثبت نشده';
+    ? t('{0} input, {1} output', fmtN(USAGE_TOT.in), fmtN(USAGE_TOT.out)) : t('Nothing recorded yet');
 }
 
 /* ---------------- engine events ---------------- */

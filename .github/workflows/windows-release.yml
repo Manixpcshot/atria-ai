@@ -118,7 +118,17 @@ jobs:
           # Last, not first: on Intel this folder also holds Homebrew's cargo,
           # which has no arm64 target.
           export PATH="$PATH:$(npm prefix -g)/bin"
-          tauri build --bundles dmg --target universal-apple-darwin 2>&1 | tee "$RUNNER_TEMP/tauri.log" || {
+          build() { tauri build --bundles dmg --target universal-apple-darwin 2>&1 | tee "$RUNNER_TEMP/tauri.log"; }
+          # macOS sometimes still holds the new disk image ("Resource busy").
+          # The program itself is built by then, so another try is short.
+          again() {
+            grep -q 'bundle_dmg.sh' "$RUNNER_TEMP/tauri.log" || return 1
+            for disk in $(hdiutil info | awk '/^\/dev\/disk[0-9]+[[:space:]]/ { print $1 }'); do hdiutil detach "$disk" -force || true; done
+            rm -f ../../target/universal-apple-darwin/release/bundle/macos/rw.*.dmg
+            sleep 15
+            build
+          }
+          build || again || again || {
             # Repeat the end of the log on the run's summary page.
             echo "::error title=tauri build::$(tail -n 40 "$RUNNER_TEMP/tauri.log" | perl -pe 's/\e\[[0-9;]*m//g; s/%/%25/g; s/\r//g; s/\n/%0A/')"
             exit 1

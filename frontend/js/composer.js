@@ -15,7 +15,7 @@ function readyToSend() {
   const problem = connProblem(conn);
   if (!problem) return true;
   openConns(conn ? conn.id : null);
-  toast(conn ? `${iso(conn.name)} هنوز آماده نیست: ${problem}` : 'برای شروع یک اتصال بساز.', 'warn');
+  toast(conn ? t('{0} is not ready yet: {1}', iso(conn.name), problem) : t('Create a connection to get started.'), 'warn');
   return false;
 }
 function send() {
@@ -23,9 +23,9 @@ function send() {
   const images = st.pendingImgs.slice();
   const files = st.pendingFiles.slice();
   if (!text && !images.length && !files.length) return;
-  if ([...images, ...files].some((x) => x.loading)) return toast('پیوست هنوز در حال خواندن است.', 'warn');
+  if ([...images, ...files].some((x) => x.loading)) return toast(t('An attachment is still being read.'), 'warn');
   if (st.sending) {
-    return toast(st.run && st.run.chatId !== st.currentId ? 'پاسخ یک گفتگوی دیگر هنوز تمام نشده است.' : 'پاسخ قبلی هنوز تمام نشده است.', 'warn');
+    return toast(st.run && st.run.chatId !== st.currentId ? t('An answer in another chat is still being written.') : t('The previous answer is still being written.'), 'warn');
   }
   if (!currentChat()) newChat(true);
   if (!readyToSend()) return;
@@ -35,7 +35,7 @@ function send() {
   if (files.length) message.files = files;
   chat.messages.push(message);
   if (chat.title === DEFAULT_TITLE) {
-    chat.title = clip((text || (files[0] || images[0]).name || 'پیوست').replace(/\s+/g, ' '), 48);
+    chat.title = clip((text || (files[0] || images[0]).name || t('Attachment')).replace(/\s+/g, ' '), 48);
   }
   saveChats(chat.id);
   closeSearch();
@@ -63,13 +63,13 @@ function imageMedia(name) { return IMG_MEDIA[(/\.([a-z]+)$/i.exec(name || '') ||
 function attachAllowed() {
   const conn = activeConn();
   if (!conn || conn.kind !== 'deepseek_web') return true;
-  toast('حساب وب DeepSeek پیوست فایل و تصویر ندارد. برای این کار اتصال دیگری انتخاب کن.', 'warn');
+  toast(t('The DeepSeek web account cannot take files or images. Choose another connection for this.'), 'warn');
   return false;
 }
 // Takes a place in the tray at once, so the limit holds even while several
 // files are still being read. Returns null when the tray is full.
 function reserve(list, max, what, entry) {
-  if (list.length >= max) { toast(`حداکثر ${faNum(max)} ${what} در هر پیام.`, 'warn'); return null; }
+  if (list.length >= max) { toast(t('At most {0} {1}s per message.', num(max), what), 'warn'); return null; }
   const slot = { ...entry, loading: true };
   list.push(slot);
   renderAttachTray();
@@ -87,33 +87,33 @@ function readBase64(file) {
     const reader = new FileReader();
     reader.onload = () => {
       const m = /^data:([^;,]*)[^,]*;base64,(.*)$/s.exec(String(reader.result || ''));
-      if (m) resolve({ media: m[1], data: m[2] }); else reject(new Error('محتوای فایل خوانده نشد'));
+      if (m) resolve({ media: m[1], data: m[2] }); else reject(new Error(t('The file could not be read')));
     };
-    reader.onerror = () => reject(new Error('محتوای فایل خوانده نشد'));
+    reader.onerror = () => reject(new Error(t('The file could not be read')));
     reader.readAsDataURL(file);
   });
 }
 async function stashBinary(slot, base64) {
   const { path, text } = await window.__atria.files_stash(slot.name, base64);
   settle(slot, text ? { path, text } : { path });
-  if (!text && /\.(pdf|docx|xlsx)$/i.test(slot.name)) toast(iso(slot.name) + ': متنی در این فایل پیدا نشد؛ شاید فقط تصویر اسکن‌شده است.', 'warn');
+  if (!text && /\.(pdf|docx|xlsx)$/i.test(slot.name)) toast(t('{0}: no text found in this file. It may be only a scanned image.', iso(slot.name)), 'warn');
 }
 async function addUploadFiles(files) {
   const list = Array.from(files || []);
   if (!list.length || !attachAllowed()) return;
   await Promise.all(list.map(async (f) => {
-    const name = f.name || 'فایل';
+    const name = f.name || t('file');
     const media = IMG_MEDIA[(f.type || '').split('/')[1]] || imageMedia(name);
     if (media) {
-      if (f.size > MAX_IMG_BYTES) return toast(iso(name) + ': تصویر بزرگ‌تر از ۴٫۵ مگابایت است.', 'warn');
-      const slot = reserve(st.pendingImgs, MAX_IMGS, 'تصویر', { name });
+      if (f.size > MAX_IMG_BYTES) return toast(t('{0}: the image is larger than 4.5 MB.', iso(name)), 'warn');
+      const slot = reserve(st.pendingImgs, MAX_IMGS, t('image'), { name });
       if (!slot) return;
       try { settle(slot, { media, data: (await readBase64(f)).data }); } catch (e) { dropSlot(slot, errText(e)); }
       return;
     }
-    if (f.size > MAX_BIN_FILE_BYTES) return toast(iso(name) + ': فایل بزرگ‌تر از ۱۰ مگابایت است.', 'warn');
+    if (f.size > MAX_BIN_FILE_BYTES) return toast(t('{0}: the file is larger than 10 MB.', iso(name)), 'warn');
     const asText = isTextFile(name, f.type) && f.size <= MAX_TEXT_FILE_BYTES;
-    const slot = reserve(st.pendingFiles, MAX_FILES, 'فایل', { name, size: f.size, kind: asText ? 'text' : 'binary' });
+    const slot = reserve(st.pendingFiles, MAX_FILES, t('file'), { name, size: f.size, kind: asText ? 'text' : 'binary' });
     if (!slot) return;
     try {
       if (asText) settle(slot, { text: String(await f.text()) });
@@ -126,16 +126,16 @@ async function onFilesDropped(paths) {
   if (!paths.length || !attachAllowed()) return;
   let results = [];
   try { results = await window.__atria.invoke('files_read', { paths }) || []; }
-  catch (e) { return toast('فایل‌ها خوانده نشدند: ' + errText(e), 'err'); }
+  catch (e) { return toast(t('Could not read the files: {0}', errText(e)), 'err'); }
   for (const f of results) {
     const media = f.kind === 'image' ? imageMedia(f.name) : '';
     if (f.error) toast(iso(f.name) + ': ' + f.error, 'warn');
-    else if (f.kind === 'image' && !media) toast(iso(f.name) + ': این نوع تصویر پشتیبانی نمی‌شود.', 'warn');
+    else if (f.kind === 'image' && !media) toast(t('{0}: this kind of image is not supported.', iso(f.name)), 'warn');
     else if (f.kind === 'image' && f.b64) {
-      const slot = reserve(st.pendingImgs, MAX_IMGS, 'تصویر', { name: f.name });
+      const slot = reserve(st.pendingImgs, MAX_IMGS, t('image'), { name: f.name });
       if (slot) settle(slot, { media, data: f.b64 });
     } else {
-      const slot = reserve(st.pendingFiles, MAX_FILES, 'فایل', { name: f.name, size: f.size, kind: f.kind === 'text' ? 'text' : 'binary' });
+      const slot = reserve(st.pendingFiles, MAX_FILES, t('file'), { name: f.name, size: f.size, kind: f.kind === 'text' ? 'text' : 'binary' });
       if (!slot) continue;
       if (slot.kind === 'text') settle(slot, { text: String(f.text || '') });
       else await stashBinary(slot, f.b64 || '').catch((e) => dropSlot(slot, errText(e)));
@@ -147,14 +147,14 @@ function renderAttachTray() {
   if (!els.imgTray) return;
   els.imgTray.innerHTML = '';
   setHidden(els.imgTray, !st.pendingImgs.length && !st.pendingFiles.length);
-  const x = (slot) => iconButton('close', 'حذف پیوست', () => dropSlot(slot), 'img-x');
+  const x = (slot) => iconButton('close', t('Remove attachment'), () => dropSlot(slot), 'img-x');
   for (const im of st.pendingImgs) {
     els.imgTray.appendChild(h('div.img-chip', { cls: im.loading ? 'loading' : '', title: im.name },
       im.data ? h('img', { alt: im.name || '', src: 'data:' + im.media + ';base64,' + im.data }) : null, x(im)));
   }
   for (const fl of st.pendingFiles) {
     els.imgTray.appendChild(h('div.file-chip', { cls: fl.loading ? 'loading' : '', title: fl.name },
-      iconEl('file'), h('span', { text: fl.name, attrs: { dir: 'auto' } }), h('small', { text: fl.loading ? 'در حال خواندن…' : fmtBytes(fl.size) }), x(fl)));
+      iconEl('file'), h('span', { text: fl.name, attrs: { dir: 'auto' } }), h('small', { text: fl.loading ? t('Reading…') : fmtBytes(fl.size) }), x(fl)));
   }
   autosize();
 }
@@ -177,7 +177,7 @@ function snippets() {
 }
 function saveSnippets() {
   try { localStorage.setItem(LS_SNIPS, JSON.stringify(snippets())); }
-  catch (e) { toast('متن آماده ذخیره نشد: ' + errText(e), 'err'); }
+  catch (e) { toast(t('Snippet not saved: {0}', errText(e)), 'err'); }
 }
 // The «/name» being typed at the start of the composer, or null.
 function snippetName() {
@@ -186,18 +186,18 @@ function snippetName() {
 }
 // What the app can do by name. A snippet with the same name comes first.
 const SLASH = [
-  ['new', 'گفتگوی جدید', () => newChat()],
-  ['model', 'انتخاب مدل', () => openModelMenu()],
-  ['resume', 'برگشت به یک گفتگوی قبلی', () => openCmdk()],
-  ['code', 'کدکس: کار روی یک پوشهٔ کد', () => setCodex(true)],
-  ['chat', 'گفتگوی معمولی', () => setCodex(false)],
-  ['project', 'انتخاب پروژهٔ این گفتگو', () => openProjectMenu()],
-  ['think', 'نمایش یا پنهان‌کردن تفکر مدل', () => { toggleThinking(); toast(st.settings.thinking ? 'تفکر مدل نشان داده می‌شود.' : 'تفکر مدل نشان داده نمی‌شود.', 'ok'); }],
-  ['theme', 'عوض کردن ظاهر برنامه', () => toggleTheme()],
-  ['memory', 'حافظهٔ بلندمدت', () => openMemory()],
-  ['schedule', 'زمان‌بندی', () => openSchedule()],
-  ['snippets', 'متن‌های آماده', () => openSnippets()],
-  ['settings', 'تنظیمات', () => openSettings()],
+  ['new', t('New chat'), () => newChat()],
+  ['model', t('Choose a model'), () => openModelMenu()],
+  ['resume', t('Go back to an earlier chat'), () => openCmdk()],
+  ['code', t('Codex: work on a code folder'), () => setCodex(true)],
+  ['chat', t('Normal chat'), () => setCodex(false)],
+  ['project', t("Choose this chat's project"), () => openProjectMenu()],
+  ['think', t("Show or hide the model's thinking"), () => { toggleThinking(); toast(st.settings.thinking ? t("The model's thinking is shown.") : t("The model's thinking is hidden."), 'ok'); }],
+  ['theme', t("Switch the app's design"), () => toggleTheme()],
+  ['memory', t('Long-term memory'), () => openMemory()],
+  ['schedule', t('Schedule'), () => openSchedule()],
+  ['snippets', t('Snippets'), () => openSnippets()],
+  ['settings', t('Settings'), () => openSettings()],
 ].map(([name, text, run]) => ({ name, text, run }));
 function matchingSnippets() {
   const name = snippetName();
@@ -221,7 +221,7 @@ function paintSnippetMenu() {
   const items = matchingSnippets();
   if (!items.length) return closeSnippetMenu();
   if (!snipMenu) {
-    snipMenu = h('div.snippet-menu', { attrs: { role: 'listbox', 'aria-label': 'دستورها و متن‌های آماده' } });
+    snipMenu = h('div.snippet-menu', { attrs: { role: 'listbox', 'aria-label': t('Commands and snippets') } });
     els.input.closest('.composer').appendChild(snipMenu);
   }
   snipSel = Math.min(snipSel, items.length - 1);
@@ -265,31 +265,31 @@ function editSnippet(name) {
   snipEditing = it ? it.name : '';
   els.snipName.value = it ? it.name : '';
   els.snipText.value = it ? it.text : '';
-  els.snipTitle.textContent = it ? 'ویرایش ' + ltr('/' + it.name) : 'متن آمادهٔ جدید';
+  els.snipTitle.textContent = it ? t('Edit {0}', ltr('/' + it.name)) : t('New snippet');
   setHidden(els.snipDelete, !it);
   setHidden(els.snipNew, !it);
   renderSnippetList();
 }
 function renderSnippetList() {
   els.snipList.innerHTML = '';
-  if (!snippets().length) els.snipList.appendChild(h('div.empty-note', { text: 'متنی را که زیاد می‌نویسی این‌جا ذخیره کن و بعد با «/نام» صدایش بزن.' }));
+  if (!snippets().length) els.snipList.appendChild(h('div.empty-note', { text: t('Save text you write often here, then call it with “/name”.') }));
   for (const it of snippets()) {
-    els.snipList.appendChild(h('button.snip-item', { cls: it.name === snipEditing ? 'active' : '', onclick: () => editSnippet(it.name) },
+    els.snipList.appendChild(h('button.snip-item', { cls: it.name === snipEditing ? 'active' : '', title: clip(it.text, 400), onclick: () => editSnippet(it.name) },
       h('span.sn-name', { text: '/' + it.name, attrs: { dir: 'ltr' } }), h('span.sn-prev', { text: clip(it.text.replace(/\s+/g, ' '), 90), attrs: { dir: 'auto' } })));
   }
 }
 function saveSnippet() {
   const name = String(els.snipName.value || '').trim().replace(/^\//, '').toLowerCase();
   const text = String(els.snipText.value || '');
-  if (!new RegExp('^' + SNIP_NAME + '{1,40}$', 'u').test(name)) return toast('نام باید ۱ تا ۴۰ نویسه و بدون فاصله باشد؛ حرف، عدد، نقطه، خط تیره و زیرخط.', 'warn');
-  if (!text.trim()) return toast('متن خالی است.', 'warn');
+  if (!new RegExp('^' + SNIP_NAME + '{1,40}$', 'u').test(name)) return toast(t('The name must be 1 to 40 characters without spaces: letters, numbers, dot, dash and underscore.'), 'warn');
+  if (!text.trim()) return toast(t('The text is empty.'), 'warn');
   const items = snippets();
-  if (name !== snipEditing && items.some((x) => x.name === name)) return toast('متنی با همین نام داری.', 'warn');
+  if (name !== snipEditing && items.some((x) => x.name === name)) return toast(t('You already have a snippet with this name.'), 'warn');
   const old = items.find((x) => x.name === snipEditing);
   if (old) { old.name = name; old.text = text; } else items.push({ name, text });
   saveSnippets();
   editSnippet(name);
-  toast(ltr('/' + name) + ' ذخیره شد.', 'ok');
+  toast(t('{0} saved.', ltr('/' + name)), 'ok');
 }
 function deleteSnippet() {
   const items = snippets();
@@ -298,7 +298,7 @@ function deleteSnippet() {
   const [gone] = items.splice(at, 1);
   saveSnippets();
   editSnippet('');
-  toast(ltr('/' + gone.name) + ' حذف شد.', '', { action: { label: 'بازگرداندن', run: () => {
+  toast(t('{0} deleted.', ltr('/' + gone.name)), '', { action: { label: t('Undo'), run: () => {
     if (snippets().some((x) => x.name === gone.name)) return;
     snippets().push(gone);
     saveSnippets();
@@ -332,7 +332,7 @@ function syncChips() {
   press(els.chipThink, !!st.settings.thinking);
   press(els.fullAccessIndicator, full);
   if (els.codexSwitch) els.codexSwitch.classList.toggle('codex-on', codex);
-  els.input.placeholder = codex ? 'چه کدی را بسازم، بررسی یا درست کنم؟ با @ فایل را نام ببر' : 'پیامت را بنویس…';
+  els.input.placeholder = codex ? t('What should I build, review or fix? Name a file with @') : t('Write a message…');
   if (!codex) closeMention();
   syncModeNote();
   paintAccessPick();
@@ -355,9 +355,9 @@ function syncModeNote() {
   if (!shown) return;
   els.modeNote.dataset.tone = full ? 'warn' : '';
   els.modeNoteText.textContent = full
-    ? 'Full Access روشن است: همهٔ ابزارها بدون پرسش کار می‌کنند.'
-    : !terminal ? 'ترمینال در تنظیمات خاموش است؛ کدکس دستوری اجرا نمی‌کند.' : 'پوشه‌ای انتخاب نشده است؛ کدکس در ورک‌اسپیس آتریا کار می‌کند.';
-  els.modeNoteBtn.textContent = full ? 'خاموش کن' : !terminal ? 'روشن کردن' : 'انتخاب پوشه';
+    ? t('Full Access is on: all tools work without asking.')
+    : !terminal ? t('The terminal is off in Settings, so Codex runs no commands.') : t('No folder chosen. Codex is working in the Atria workspace.');
+  els.modeNoteBtn.textContent = full ? t('Turn off') : !terminal ? t('Turn it on') : t('Choose folder');
   els.modeNoteBtn.onclick = (e) => { e.stopPropagation(); if (full) setFullAccessMode(false); else if (!terminal) openSettings('access'); else openProjectMenu(); };
 }
 
@@ -376,35 +376,35 @@ function openMoreMenu() {
 async function pasteClipboard() {
   try {
     const text = String(await window.__atria.invoke('clipboard_read', {}) || '');
-    if (!text) return toast('کلیپ‌بورد متنی ندارد.', 'warn');
+    if (!text) return toast(t('There is no text on the clipboard.'), 'warn');
     els.input.value = (els.input.value ? els.input.value + '\n' : '') + text;
     autosize();
     els.input.focus();
-  } catch (e) { toast('کلیپ‌بورد خوانده نشد: ' + errText(e), 'warn'); }
+  } catch (e) { toast(t('Could not read the clipboard: {0}', errText(e)), 'warn'); }
 }
 
 let dictation = null;
 function toggleDictation() {
   if (dictation) { try { dictation.stop(); } catch {} return; }
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) return toast('گفتار به متن روی این سیستم در دسترس نیست.', 'warn');
+  if (!Recognition) return toast(t('Dictation is not available on this system.'), 'warn');
   const rec = new Recognition();
   const finish = () => { dictation = null; els.btnMic.classList.remove('on'); };
-  rec.lang = 'fa-IR';
+  rec.lang = LANG === 'fa' ? LOCALE : navigator.language || LOCALE;
   rec.onresult = (ev) => {
     const text = Array.from(ev.results || []).map((r) => r[0] && r[0].transcript || '').join(' ').trim();
     if (!text) return;
     els.input.value = (els.input.value ? els.input.value + ' ' : '') + text;
     autosize();
   };
-  rec.onerror = (ev) => { finish(); if (ev.error !== 'aborted') toast(ev.error === 'no-speech' ? 'صدایی نشنیدم.' : 'گفتار به متن کار نکرد: ' + ltr(ev.error || '?'), 'warn'); };
+  rec.onerror = (ev) => { finish(); if (ev.error !== 'aborted') toast(ev.error === 'no-speech' ? t('I did not hear anything.') : t('Dictation failed: {0}', ltr(ev.error || '?')), 'warn'); };
   rec.onend = finish;
   try {
     rec.start();
     dictation = rec;
     els.btnMic.classList.add('on');
-    toast('بگو؛ برای پایان دوباره دکمهٔ گفتار را بزن.', 'ok');
-  } catch (e) { finish(); toast('گفتار به متن شروع نشد: ' + errText(e), 'err'); }
+    toast(t('Go ahead and speak. Press the dictation button again to finish.'), 'ok');
+  } catch (e) { finish(); toast(t('Dictation did not start: {0}', errText(e)), 'err'); }
 }
 
 /* ---------------- wiring ---------------- */

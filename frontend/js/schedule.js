@@ -2,7 +2,7 @@
 'use strict';
 
 const SCHED_CHAT_ID = '__scheduled__';
-const SCHED_CHAT_TITLE = 'نتیجهٔ زمان‌بندی‌ها';
+const SCHED_CHAT_TITLE = t('Schedule results');
 let schedEditing = null; // the job in the form, or null for a new one
 let schedJobs = [];
 
@@ -24,12 +24,12 @@ function addScheduleResult(r) {
   const key = `${r.job_id}@${r.ran_at}`;
   if (chat.messages.some((m) => m.sched === key)) return false;
   const ts = Date.parse(r.ran_at) || Date.now();
-  const head = `${r.label || r.job_id} · ${fullDateText(ts)}${r.caught_up ? ' (با تأخیر؛ برنامه بسته بود)' : ''}`;
+  const head = `${r.label || r.job_id} · ${fullDateText(ts)}${r.caught_up ? t(' (late: the app was closed)') : ''}`;
   const question = `${head}\n${r.prompt || ''}`;
   chat.messages.push({ role: 'user', text: question, plain: question, ts, sched: key });
-  const answer = { role: 'ai', text: r.is_error ? '' : r.output || '(بدون خروجی)', ts, sched: key };
+  const answer = { role: 'ai', text: r.is_error ? '' : r.output || t('(no output)'), ts, sched: key };
   answer.plain = answer.text;
-  if (r.is_error) answer.failed = String(r.output || 'خطای ناشناخته');
+  if (r.is_error) answer.failed = String(r.output || t('Unknown error'));
   chat.messages.push(answer);
   saveChats(chat.id);
   return true;
@@ -48,8 +48,8 @@ function onScheduleResult(r) {
   flushChats().then(() => ackSchedule(r.ran_at));
   if (!added) return;
   showScheduleChat();
-  toast((r.is_error ? 'زمان‌بندی خطا داد: ' : 'زمان‌بندی اجرا شد: ') + iso(r.label || ''), r.is_error ? 'err' : 'ok',
-    { action: { label: 'دیدن', run: () => switchChat(SCHED_CHAT_ID) } });
+  toast((r.is_error ? t('Scheduled task failed: ') : t('Scheduled task ran: ')) + iso(r.label || ''), r.is_error ? 'err' : 'ok',
+    { action: { label: t('View'), run: () => switchChat(SCHED_CHAT_ID) } });
 }
 // Results of runs this window never saw. Runs after the chats were loaded.
 async function collectScheduleResults() {
@@ -61,20 +61,20 @@ async function collectScheduleResults() {
     ackSchedule(items[items.length - 1].ran_at);
     if (!added) return;
     showScheduleChat();
-    toast(`${faNum(added)} نتیجهٔ تازه از زمان‌بندی‌ها رسید.`, 'ok', { action: { label: 'دیدن', run: () => switchChat(SCHED_CHAT_ID) } });
+    toast(t('{0} new result{s} from scheduled tasks.', num(added)), 'ok', { action: { label: t('View'), run: () => switchChat(SCHED_CHAT_ID) } });
   } catch (e) { console.warn('schedule_unprocessed', e); }
 }
 
 /* ---------------- window ---------------- */
 
-const SCHED_EVERY = [[0, 'یک‌بار'], [60, 'هر ساعت'], [1440, 'هر روز'], [10080, 'هر هفته']];
+const SCHED_EVERY = [[0, t('Once')], [60, t('Every hour')], [1440, t('Every day')], [10080, t('Every week')]];
 function everyText(min) {
   const n = Number(min) || 0;
   const known = SCHED_EVERY.find(([v]) => v === n);
   if (known) return known[1];
-  if (n % 1440 === 0) return `هر ${faNum(n / 1440)} روز`;
-  if (n % 60 === 0) return `هر ${faNum(n / 60)} ساعت`;
-  return `هر ${faNum(n)} دقیقه`;
+  if (n % 1440 === 0) return t('Every {0} days', num(n / 1440));
+  if (n % 60 === 0) return t('Every {0} hours', num(n / 60));
+  return t('Every {0} minutes', num(n));
 }
 // The engine keeps UTC; the form and the list speak local time.
 function toLocalInput(iso8601) {
@@ -90,7 +90,7 @@ function openSchedule() {
 }
 function editJob(job) {
   schedEditing = job;
-  els.schedFormTitle.textContent = job ? 'ویرایش ' + iso(job.label) : 'کار تازه';
+  els.schedFormTitle.textContent = job ? t('Edit {0}', iso(job.label)) : t('New task');
   els.schedLabel.value = job ? job.label : '';
   els.schedPrompt.value = job ? job.prompt : '';
   els.schedWhen.value = job ? toLocalInput(job.next_run) : '';
@@ -100,26 +100,26 @@ function editJob(job) {
   els.schedEvery.value = String(every || 30);
   setHidden(els.schedEveryRow, known);
   setHidden(els.schedCancel, !job);
-  els.schedAdd.textContent = job ? 'ذخیرهٔ تغییر' : 'افزودن کار';
+  els.schedAdd.textContent = job ? t('Save changes') : t('Add task');
   paintJobs();
 }
 async function refreshSchedule() {
   paintScheduleConn();
   try { schedJobs = await window.__atria.invoke('schedule_list', {}) || []; }
-  catch (e) { schedJobs = []; toast('زمان‌بندی‌ها خوانده نشدند: ' + errText(e), 'err'); }
+  catch (e) { schedJobs = []; toast(t('Could not read the schedule: {0}', errText(e)), 'err'); }
   paintJobs();
 }
 function paintJobs() {
   els.schedList.innerHTML = '';
-  if (!schedJobs.length) els.schedList.appendChild(h('div.empty-note', { text: 'هنوز کاری زمان‌بندی نکرده‌ای.' }));
+  if (!schedJobs.length) els.schedList.appendChild(h('div.empty-note', { text: t('You have not scheduled anything yet.') }));
   for (const j of [...schedJobs].sort((a, b) => Date.parse(a.next_run) - Date.parse(b.next_run))) {
     els.schedList.appendChild(h('div.sched-job', { cls: schedEditing && schedEditing.id === j.id ? 'active' : '' },
       h('div.sj-copy', null,
         h('b.sj-label', { text: j.label, attrs: { dir: 'auto' } }),
-        h('span.sj-when', { text: `${everyText(j.every_minutes)} · نوبت بعد: ${fullDateText(Date.parse(j.next_run))}` }),
+        h('span.sj-when', { text: t('{0} · next run: {1}', everyText(j.every_minutes), fullDateText(Date.parse(j.next_run))) }),
         h('p.sj-prompt', { text: j.prompt, attrs: { dir: 'auto' } })),
-      iconButton('edit', 'ویرایش', () => { editJob(j); els.schedLabel.focus(); }),
-      iconButton('trash', 'حذف', () => deleteJob(j), 'sj-del')));
+      iconButton('edit', t('Edit'), () => { editJob(j); els.schedLabel.focus(); }),
+      iconButton('trash', t('Delete'), () => deleteJob(j), 'sj-del')));
   }
 }
 async function saveJob() {
@@ -128,26 +128,26 @@ async function saveJob() {
   const at = new Date(els.schedWhen.value || '');
   const custom = els.schedRepeat.value === 'custom';
   const every = custom ? Math.round(Number(els.schedEvery.value)) : Number(els.schedRepeat.value) || 0;
-  if (!label) { els.schedLabel.focus(); return toast('یک نام برای کار بنویس.', 'warn'); }
-  if (!prompt) { els.schedPrompt.focus(); return toast('بنویس آتریا چه کاری انجام بدهد.', 'warn'); }
-  if (!els.schedWhen.value || isNaN(at.getTime())) { els.schedWhen.focus(); return toast('زمان نوبت اول را انتخاب کن.', 'warn'); }
-  if (custom && !(every >= 1)) { els.schedEvery.focus(); return toast('فاصلهٔ تکرار باید دست‌کم ۱ دقیقه باشد.', 'warn'); }
-  if (!every && at.getTime() < Date.now() - 60000) { els.schedWhen.focus(); return toast('این زمان گذشته است.', 'warn'); }
+  if (!label) { els.schedLabel.focus(); return toast(t('Give the task a name.'), 'warn'); }
+  if (!prompt) { els.schedPrompt.focus(); return toast(t('Write what Atria should do.'), 'warn'); }
+  if (!els.schedWhen.value || isNaN(at.getTime())) { els.schedWhen.focus(); return toast(t('Choose when it first runs.'), 'warn'); }
+  if (custom && !(every >= 1)) { els.schedEvery.focus(); return toast(t('The repeat interval must be at least 1 minute.'), 'warn'); }
+  if (!every && at.getTime() < Date.now() - 60000) { els.schedWhen.focus(); return toast(t('This time has passed.'), 'warn'); }
   const editing = schedEditing;
   const job = { id: editing ? editing.id : 'job-' + Date.now().toString(36), label, next_run: at.toISOString().replace(/\.\d+Z$/, 'Z'), every_minutes: every, prompt, conn_id: st.activeConnId || '' };
   try {
     schedJobs = await window.__atria.invoke('schedule_upsert', { job });
     editJob(null);
-    toast(editing ? 'تغییر ذخیره شد.' : 'کار تازه ثبت شد.', 'ok');
-  } catch (e) { toast('ثبت نشد: ' + errText(e), 'err'); }
+    toast(editing ? t('Changes saved.') : t('Task added.'), 'ok');
+  } catch (e) { toast(t('Not added: {0}', errText(e)), 'err'); }
 }
 async function deleteJob(job) {
   try { schedJobs = await window.__atria.invoke('schedule_delete', { id: job.id }) || []; }
-  catch (e) { return toast('حذف نشد: ' + errText(e), 'err'); }
+  catch (e) { return toast(t('Not deleted: {0}', errText(e)), 'err'); }
   if (schedEditing && schedEditing.id === job.id) editJob(null); else paintJobs();
-  toast('زمان‌بندی ' + iso(job.label) + ' حذف شد.', '', { action: { label: 'بازگرداندن', run: async () => {
+  toast(t('Scheduled task {0} deleted.', iso(job.label)), '', { action: { label: t('Undo'), run: async () => {
     try { schedJobs = await window.__atria.invoke('schedule_upsert', { job }); paintJobs(); }
-    catch (e) { toast('بازگردانده نشد: ' + errText(e), 'err'); }
+    catch (e) { toast(t('Not restored: {0}', errText(e)), 'err'); }
   } } });
 }
 // Tasks run without a window, so they keep their own copy of one connection.
@@ -158,23 +158,23 @@ async function paintScheduleConn() {
   let has = false;
   try { has = !!await window.__atria.invoke('schedule_has_connection', {}); } catch { /* shown as not set */ }
   els.schedConn.dataset.tone = has ? 'ok' : 'warn';
-  els.schedConnLabel.textContent = has ? 'یک اتصال برای زمان‌بندی‌ها ذخیره شده است.' : 'تا اتصالی انتخاب نکنی کارها جواب نمی‌گیرند.';
+  els.schedConnLabel.textContent = has ? t('A connection is saved for scheduled tasks.') : t('Until you choose a connection, tasks get no answer.');
   setHidden(els.schedConnClear, !has);
 }
 async function saveScheduleConn() {
   const c = st.conns.find((x) => x.id === els.schedConnPick.value);
-  if (!c) return toast('اول در تنظیمات یک اتصال بساز.', 'warn');
+  if (!c) return toast(t('Create a connection in Settings first.'), 'warn');
   const problem = connProblem(c);
-  if (problem) return toast(`${iso(c.name)} آماده نیست: ${problem}`, 'warn');
+  if (problem) return toast(t('{0} is not ready: {1}', iso(c.name), problem), 'warn');
   try {
     await window.__atria.invoke('schedule_set_connection', { conn: { api_key: c.key || '', base_url: connBase(c), model: defaultModelOf(c), kind: c.kind } });
     await paintScheduleConn();
-    toast('زمان‌بندی‌ها از ' + iso(c.name) + ' استفاده می‌کنند.', 'ok');
-  } catch (e) { toast('اتصال ذخیره نشد: ' + errText(e), 'err'); }
+    toast(t('Scheduled tasks use {0}.', iso(c.name)), 'ok');
+  } catch (e) { toast(t('Connection not saved: {0}', errText(e)), 'err'); }
 }
 async function clearScheduleConn() {
   try { await window.__atria.invoke('schedule_clear_connection', {}); await paintScheduleConn(); }
-  catch (e) { toast('اتصال حذف نشد: ' + errText(e), 'err'); }
+  catch (e) { toast(t('Connection not deleted: {0}', errText(e)), 'err'); }
 }
 function bindSchedule() {
   els.schedAdd.onclick = saveJob;

@@ -1351,9 +1351,9 @@ pub fn file_text(root: &Path, path: &str) -> Result<String, String> {
     let (_, full) = inside(root, path, false)?;
     read_utf8_file_capped(&full, 1024 * 1024).map_err(|e| {
         if e.starts_with("refusing") {
-            "این فایل متنی نیست.".to_string()
+            "This file is not text.".to_string()
         } else if e.contains("edit limit") {
-            "این فایل بزرگ‌تر از ۱ مگابایت است.".to_string()
+            "This file is larger than 1 MB.".to_string()
         } else {
             e
         }

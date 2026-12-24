@@ -9,12 +9,14 @@
 //! * **SSE streaming** decoder (`thinking_delta`, `text_delta`,
 //!   `reasoning_content`, `input_json_delta`, ...)
 //! * **Agent loop** with calculator/time/memory tools and diff-reviewed file edits
+//! * **Web** search and page reading, and bounded **computer control**
 //! * Persistent **memory** store for `remember` / `recall`
 
 pub mod agent;
 pub mod archive;
 pub mod client;
 pub mod code;
+pub mod desktop;
 pub mod downloads;
 pub mod dsweb;
 pub mod github;

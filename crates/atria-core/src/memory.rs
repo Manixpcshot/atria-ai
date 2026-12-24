@@ -201,7 +201,7 @@ pub async fn extract_memory_facts(
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let turn = crate::client::send(cfg, &messages, &[], |_| {}, stop)
         .await
-        .map_err(|e| format!("استخراج حافظه ناکام بود: {e}"))?;
+        .map_err(|e| format!("Memory extraction failed: {e}"))?;
     let raw = turn.message.plain_text();
     let Some(start) = raw.find('[') else {
         return Ok(Vec::new());
@@ -213,7 +213,7 @@ pub async fn extract_memory_facts(
         return Ok(Vec::new());
     }
     let items: Vec<serde_json::Value> =
-        serde_json::from_str(&raw[start..=end]).map_err(|e| format!("پاسخ مدل JSON معتبر نبود: {e}"))?;
+        serde_json::from_str(&raw[start..=end]).map_err(|e| format!("The model's answer was not valid JSON: {e}"))?;
     let mut out = Vec::new();
     for it in items.into_iter().take(max.max(1)) {
         let title = it.get("title").and_then(serde_json::Value::as_str).map(str::trim).unwrap_or("");

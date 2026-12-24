@@ -1,11 +1,11 @@
 /* Atria UI · conversations: sidebar list, rename/pin/export/delete, palette, search */
 'use strict';
 
-const DEFAULT_TITLE = 'گفتگوی جدید';
+const DEFAULT_TITLE = t('New chat');
 
 /* ---------------- list ---------------- */
 
-const CHAT_GROUPS = [['pinned', 'سنجاق‌شده'], ['today', 'امروز'], ['yesterday', 'دیروز'], ['week', 'هفتهٔ گذشته'], ['older', 'قدیمی‌تر']];
+const CHAT_GROUPS = [['pinned', t('Pinned')], ['today', t('Today')], ['yesterday', t('Yesterday')], ['week', t('Last week')], ['older', t('Older')]];
 function chatGroup(c) {
   if (c.pinned) return 'pinned';
   const days = daysAgo(chatTime(c));
@@ -13,18 +13,18 @@ function chatGroup(c) {
 }
 function chatPreview(c) {
   const last = c.messages[c.messages.length - 1];
-  if (!last) return 'هنوز پیامی ندارد';
+  if (!last) return t('No messages yet');
   // The start of the message without its Markdown signs.
-  const text = msgText(last).slice(0, 400).replace(/```\w*|[*`>|]|^#+ /gm, ' ').replace(/\s+/g, ' ').trim();
+  const text = msgText(last).slice(0, 400).replace(/```\w*|[*`>|]|^#+ /gm, ' ').replace(/\s+/g, ' ').replace(/ (?=[.,:;!?،؛؟](?:\s|$))/g, '').trim();
   if (text) return clip(text, 80);
-  return last.error || last.failed ? 'پاسخ ناتمام ماند' : last.stopped ? 'متوقف شد' : 'پیوست';
+  return last.error || last.failed ? t('Answer not finished') : last.stopped ? t('Stopped') : t('Attachment');
 }
 function renderConvList() {
   // A name being typed is left alone; the list is drawn again when it is done.
   if (!els.convList || els.convList.querySelector('.conv-rename')) return;
   els.convList.innerHTML = '';
   if (els.frame.classList.contains('home')) paintWelcome(); // it lists the last chats too
-  if (!st.chats.length) { els.convList.appendChild(h('div.empty-note', { text: 'هنوز گفتگویی نیست.' })); return; }
+  if (!st.chats.length) { els.convList.appendChild(h('div.empty-note', { text: t('No chats yet.') })); return; }
   const sorted = [...st.chats].sort((a, b) => chatTime(b) - chatTime(a));
   for (const [key, label] of CHAT_GROUPS) {
     const chats = sorted.filter((c) => chatGroup(c) === key);
@@ -39,16 +39,16 @@ function convItemEl(c) {
   const title = h('span.conv-title', { text: c.title || DEFAULT_TITLE, attrs: { dir: 'auto' } });
   const item = h('div.conv', { cls: (c.id === st.currentId ? 'active' : '') + (c.pinned ? ' pinned' : '') + (running ? ' running' : '') });
   const act = (name, label, fn, cls) => iconButton(name, label, (e) => { if (e && e.stopPropagation) e.stopPropagation(); fn(); }, 'conv-act ' + (cls || ''));
-  item.appendChild(h('button.conv-main', { onclick: () => switchChat(c.id), title: fullDateText(chatTime(c)) },
+  item.appendChild(h('button.conv-main', { onclick: () => switchChat(c.id), title: `${iso(c.title || DEFAULT_TITLE)}\n${fullDateText(chatTime(c))}` },
     title,
     h('span.conv-sub', null,
-      running ? h('span.conv-run', { text: st.run.waiting ? 'منتظر اجازهٔ تو' : 'در حال پاسخ…' }) : h('span', { text: chatPreview(c), attrs: { dir: 'auto' } }),
+      running ? h('span.conv-run', { text: st.run.waiting ? t('Waiting for your permission') : t('Answering…') }) : h('span', { text: chatPreview(c), attrs: { dir: 'auto' } }),
       project ? h('span.conv-proj', { text: project.name, attrs: { dir: 'auto' } }) : null)));
   item.appendChild(h('div.conv-acts', null,
-    act('edit', 'تغییر نام', () => startRename(c, title)),
-    act('pin', c.pinned ? 'برداشتن سنجاق' : 'سنجاق کردن', () => togglePinChat(c.id), c.pinned ? 'on' : ''),
-    act('download', 'خروجی Markdown', () => exportChat(c.id)),
-    act('trash', 'حذف گفتگو', () => deleteChat(c.id), 'del')));
+    act('edit', t('Rename'), () => startRename(c, title)),
+    act('pin', c.pinned ? t('Unpin') : t('Pin'), () => togglePinChat(c.id), c.pinned ? 'on' : ''),
+    act('download', t('Export as Markdown'), () => exportChat(c.id)),
+    act('trash', t('Delete chat'), () => deleteChat(c.id), 'del')));
   return item;
 }
 function togglePinChat(id) {
@@ -59,7 +59,7 @@ function togglePinChat(id) {
   renderConvList();
 }
 function startRename(c, titleEl) {
-  const input = h('input.conv-rename', { value: c.title || '', spellcheck: false, maxLength: 120, attrs: { dir: 'auto', 'aria-label': 'نام گفتگو' } });
+  const input = h('input.conv-rename', { value: c.title || '', spellcheck: false, maxLength: 120, attrs: { dir: 'auto', 'aria-label': t('Chat name') } });
   titleEl.textContent = '';
   titleEl.appendChild(input);
   input.focus();
@@ -124,7 +124,7 @@ function deleteChat(id) {
     const next = [...st.chats].sort((a, b) => chatTime(b) - chatTime(a))[0];
     if (next) openChat(next.id); else newChat(true);
   } else renderConvList();
-  toast('گفتگوی ' + iso(clip(chat.title, 40)) + ' حذف شد.', '', { action: { label: 'بازگرداندن', run: () => {
+  toast(t('Chat {0} deleted.', iso(clip(chat.title, 40))), '', { action: { label: t('Undo'), run: () => {
     if (chatById(id)) return;
     goneChats.delete(id);
     st.chats.push(chat);
@@ -136,25 +136,25 @@ function deleteChat(id) {
 /* ---------------- export ---------------- */
 
 function convToMarkdown(c) {
-  const lines = ['# ' + (c.title || 'گفتگو'), '', '> خروجی از آتریا · ' + fullDateText(c.createdAt || Date.now()), ''];
+  const lines = ['# ' + (c.title || t('Chat')), '', t('> Exported from Atria · {0}', fullDateText(c.createdAt || Date.now())), ''];
   for (const m of c.messages || []) {
     const text = msgText(m).trim();
-    const files = (m.files || []).map((f) => f.name).concat((m.images || []).map((im) => im.name || 'تصویر'));
+    const files = (m.files || []).map((f) => f.name).concat((m.images || []).map((im) => im.name || t('image')));
     if (!text && !files.length && !(m.flow || []).length && !m.error && !m.failed) continue;
-    lines.push('## ' + (m.role === 'user' ? 'کاربر' : 'آتریا'), '');
-    if (files.length) lines.push('پیوست: ' + files.map((x) => '`' + x + '`').join('، '), '');
+    lines.push('## ' + (m.role === 'user' ? t('User') : t('Atria')), '');
+    if (files.length) lines.push(t('Attachment: {0}', files.map((x) => '`' + x + '`').join(t(', '))), '');
     const ordered = (m.flow || []).some((f) => f.k === 'x');
     for (const f of m.flow || []) {
       if (f.k === 'x') lines.push(f.text.trim(), '');
-      else if (f.k === 't' && String(f.text || '').trim()) lines.push('> فکر: ' + f.text.trim().replace(/\n+/g, '\n> '), '');
+      else if (f.k === 't' && String(f.text || '').trim()) lines.push(t('> Thinking: {0}', f.text.trim().replace(/\n+/g, '\n> ')), '');
       else if (f.k === 'p') {
-        const state = f.state ? (REVIEWS[reviewKind(f.name)] || {})[f.state] : f.ok === true ? 'انجام شد' : f.ok === false ? 'خطا' : 'ناتمام';
-        lines.push('> ابزار: ' + (f.title || f.name || 'ابزار') + (f.desc ? ' `' + f.desc.replace(/[`\n]+/g, ' ') + '`' : '') + ' (' + (state || '') + ')', '');
+        const state = f.state ? (REVIEWS[reviewKind(f.name)] || {})[f.state] : f.ok === true ? t('Done') : f.ok === false ? t('Error') : t('Not finished');
+        lines.push(t('> Tool: {0}{1} ({2})', f.title || f.name || t('Tool'), f.desc ? ' `' + f.desc.replace(/[`\n]+/g, ' ') + '`' : '', state || ''), '');
       }
     }
     if (text && !ordered) lines.push(text, '');
-    if (m.error || m.failed) lines.push('> پاسخ ناتمام ماند: ' + (m.error || m.failed).replace(/\n+/g, ' '), '');
-    else if (m.stopped) lines.push('> پاسخ متوقف شد.', '');
+    if (m.error || m.failed) lines.push(t('> Answer not finished: {0}', (m.error || m.failed).replace(/\n+/g, ' ')), '');
+    else if (m.stopped) lines.push(t('> The answer was stopped.'), '');
   }
   while (lines.length && lines[lines.length - 1] === '') lines.pop();
   return lines.join('\n') + '\n';
@@ -168,12 +168,12 @@ function exportFileName(title) {
 async function exportChat(id) {
   const c = chatById(id);
   if (!c) return;
-  if (!c.messages.length) return toast('این گفتگو هنوز پیامی ندارد.', 'warn');
+  if (!c.messages.length) return toast(t('This chat has no messages yet.'), 'warn');
   try {
     // The engine opens the save dialog and answers null when it is cancelled.
     const path = await window.__atria.invoke('conv_export', { markdown: convToMarkdown(c), suggestedName: exportFileName(c.title) });
-    if (path) toast('ذخیره شد: ' + ltr(path), 'ok');
-  } catch (e) { toast('خروجی ذخیره نشد: ' + errText(e), 'err'); }
+    if (path) toast(t('Saved: {0}', ltr(path)), 'ok');
+  } catch (e) { toast(t('Export was not saved: {0}', errText(e)), 'err'); }
 }
 
 /* ---------------- text matching ---------------- */
@@ -195,13 +195,14 @@ function findMatches(text, query) {
 /* ---------------- palette (Ctrl+K) ---------------- */
 
 const PALETTE_COMMANDS = [
-  ['plus', 'گفتگوی جدید', () => newChat()],
-  ['folder', 'پروژه‌ها', () => openProjects()],
-  ['clock', 'زمان‌بندی', () => openSchedule()],
-  ['memory', 'حافظهٔ بلندمدت', () => openMemory()],
-  ['snippet', 'متن‌های آماده', () => openSnippets()],
-  ['look', 'عوض کردن ظاهر', () => toggleTheme()],
-  ['gear', 'تنظیمات', () => openSettings()],
+  ['plus', t('New chat'), () => newChat()],
+  ['folder', t('Projects'), () => openProjects()],
+  ['clock', t('Schedule'), () => openSchedule()],
+  ['memory', t('Long-term memory'), () => openMemory()],
+  ['snippet', t('Snippets'), () => openSnippets()],
+  ['look', t('Switch design'), () => toggleTheme()],
+  ['gear', t('Settings'), () => openSettings()],
+  ['globe', LANG === 'fa' ? 'English' : 'فارسی', () => setLanguage(LANG === 'fa' ? 'en' : 'fa')],
 ];
 let cmdkRows = [];
 let cmdkAt = 0;
@@ -232,14 +233,14 @@ function renderCmdkList(q) {
     return null;
   }).filter(Boolean).slice(0, 40);
   const commands = PALETTE_COMMANDS.filter(([, label]) => !query || findMatches(label, query).length);
-  if (commands.length) section('کارها');
+  if (commands.length) section(t('Actions'));
   for (const [name, label, run] of commands) add(h('button.cmdk-item', null, iconEl(name), h('span.cmdk-title', { text: label })), () => { closeModal(els.cmdk); run(); });
-  if (chats.length) section('گفتگوها');
+  if (chats.length) section(t('Chats'));
   for (const { c, note } of chats) {
     add(h('button.cmdk-item', { cls: c.id === st.currentId ? 'active' : '' }, iconEl('chat'),
-      h('span.cmdk-title', { text: c.title, attrs: { dir: 'auto' } }), h('span.cmdk-note', { text: note, attrs: { dir: 'auto' } })), () => switchChat(c.id));
+      h('span.cmdk-title', { text: c.title, title: c.title, attrs: { dir: 'auto' } }), h('span.cmdk-note', { text: note, title: note, attrs: { dir: 'auto' } })), () => switchChat(c.id));
   }
-  if (!cmdkRows.length) els.cmdkList.appendChild(h('div.empty-note', { text: 'گفتگو یا کاری با این عبارت پیدا نشد.' }));
+  if (!cmdkRows.length) els.cmdkList.appendChild(h('div.empty-note', { text: t('No chat or action matches this.') }));
   paintCmdk(0);
 }
 function paintCmdk(at) {
@@ -263,7 +264,7 @@ let searchAt = -1;
 let searchTimer = 0;
 function openSearch() {
   const chat = currentChat();
-  if (!chat || !chat.messages.length) return toast('این گفتگو هنوز پیامی ندارد.', 'warn');
+  if (!chat || !chat.messages.length) return toast(t('This chat has no messages yet.'), 'warn');
   setHidden(els.chatSearchBar, false);
   els.chatSearchInput.focus();
   if (els.chatSearchInput.select) els.chatSearchInput.select();
@@ -312,7 +313,7 @@ function runSearch() {
     }
   }
   if (searchHits.length) gotoSearch(0);
-  else els.chatSearchCount.textContent = 'پیدا نشد';
+  else els.chatSearchCount.textContent = t('Not found');
 }
 function gotoSearch(i) {
   const n = searchHits.length;
@@ -320,7 +321,7 @@ function gotoSearch(i) {
   searchAt = ((i % n) + n) % n;
   searchHits.forEach((x, k) => x.classList.toggle('cur', k === searchAt));
   searchHits[searchAt].scrollIntoView({ block: 'center' });
-  els.chatSearchCount.textContent = `${faNum(searchAt + 1)} از ${faNum(n)}${n >= SEARCH_MAX ? '+' : ''}`;
+  els.chatSearchCount.textContent = t('{0} of {1}{2}', num(searchAt + 1), num(n), n >= SEARCH_MAX ? '+' : '');
 }
 function bindChats() {
   els.btnNew.onclick = () => newChat();

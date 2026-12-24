@@ -90,7 +90,7 @@ const LOCAL = { id: 'k2', name: 'Ollama', kind: 'openai', base: 'http://localhos
 const user = (text, ts) => ({ role: 'user', text, plain: text, ts });
 const ai = (text, ts, more) => ({ role: 'ai', text, plain: text, ts, ...more });
 
-// opts: chats, conns, settings, projects, storage (raw localStorage), engine (reply overrides), secrets, disk
+// opts: lang ('fa' unless given; the texts below are Persian), chats, conns, settings, projects, storage (raw localStorage), engine (reply overrides), secrets, disk
 async function launch(opts = {}) {
   const errors = [];
   const console_ = new VirtualConsole();
@@ -152,7 +152,8 @@ async function launch(opts = {}) {
     'atria.persona.v2': '1',
     'atria.conns.v1': JSON.stringify(opts.conns || [CONN, LOCAL]),
     'atria.activeconn.v1': 'k1',
-    'atria.settings.v2': JSON.stringify(opts.settings || {}),
+    'atria.settings.v2': JSON.stringify({ language: opts.lang || 'fa', ...opts.settings }),
+    'atria.lang.v1': '1',
     'atria.chats.v1': JSON.stringify(opts.chats || []),
     'atria.projects.v1': JSON.stringify(opts.projects || []),
     ...(opts.chats && opts.chats[0] ? { 'atria.current.v1': opts.current || opts.chats[0].id } : {}),
@@ -294,7 +295,7 @@ await section('یک پاسخ کامل', async () => {
   eq('پاسخ ذخیره شد', answer.text, 'همه‌چیز درست **است**.');
   eq('فکر و ابزار با پاسخ ذخیره شد', answer.flow.map((x) => x.k).filter((k) => k !== 'r'), ['t', 'p']);
   eq('عنوان از پیام اول آمد', chat.title, 'فایل را بررسی کن');
-  eq('پیش‌نمایش فهرست نشانهٔ مارک‌داون ندارد', a.$('.conv.active .conv-sub').textContent, 'همه‌چیز درست است .');
+  eq('پیش‌نمایش فهرست نشانهٔ مارک‌داون ندارد', a.$('.conv.active .conv-sub').textContent, 'همه‌چیز درست است.');
   eq('مصرف توکن', answer.usage, { in: 10, out: 5 });
   ok('مصرف کل ثبت شد', a.$('#usageTotal').textContent.includes('ورودی'));
   ok('نمای زنده جای خود را به پیام داد', !a.$('.live') && a.$$('#messages .msg').length === 2);
@@ -503,7 +504,7 @@ await section('تأیید کارها', async () => {
   a.close();
 
   const g = await launch({ chats: [{ id: 'c1', title: 't', createdAt: NOW, messages: [user('q', NOW), ai('a', NOW, { flow: [card('github_propose_change', '[ATRIA_PENDING_GITHUB:g1]')] })] }],
-    engine: { github_apply_action: () => { throw 'توکن GitHub در تنظیمات ذخیره نشده است'; } } });
+    engine: { github_apply_action: () => { throw 'No GitHub token is saved in Settings'; } } });
   await g.click('.review-yes');
   ok('نبود توکن پیش‌نویس را نمی‌سوزاند', !!g.$('.review-yes') && !g.$('.review-yes').disabled);
   g.close();
@@ -1040,6 +1041,49 @@ await section('کدکس: فایل‌های تغییرکرده و برگردان�
   a.close();
 });
 
+await section('پنجرهٔ باریک و جعبه‌ای که قد می‌کشد', async () => {
+  const chats = chatsFixture();
+  Object.assign(chats[0], { codex: true, projectId: 'p1' });
+  const a = await launch({ chats, projects: [SHOP], settings: { codex: true } });
+  const state = () => [a.hidden('#bench'), a.$('#btnSide').getAttribute('aria-expanded'), a.$('#frame').classList.contains('side-hidden')];
+  eq('پنجرهٔ باریک اول فهرست گفتگوها را دارد', state(), [true, 'true', false]);
+  await a.click('#btnBench');
+  eq('میز کار جای فهرست را می‌گیرد', state(), [false, 'false', false]);
+  await a.click('#btnSide');
+  eq('دکمهٔ فهرست، فهرست را برمی‌گرداند', state(), [true, 'true', false]);
+  await a.click('#btnSide');
+  eq('و بعد مثل همیشه پنهانش می‌کند', state(), [true, 'false', true]);
+  a.w.innerWidth = 1400;
+  a.ev('paintSide(); toggleBench(true)');
+  await a.click('#btnSide');
+  eq('در پنجرهٔ پهن هر دو با هم هستند', state(), [false, 'true', false]);
+  const css = read('frontend/styles.css');
+  ok('میز کار روی گفتگو نمی‌افتد', /max-width: 1119px\) \{\s*\.sidebar:has\(~ \.bench:not\(\.hidden\)\) \{ display: none; \}/.test(css) && !/\.bench \{[^}]*position: absolute/.test(css));
+  ok('نام کامل گفتگو در راهنمای ردیف است', a.$('.conv-main').title.includes(a.ev('st.chats[0].title')), a.$('.conv-main').title);
+
+  await a.say('fix');
+  await a.emit('atria:tool_start', { id: '1', name: 'run_command', input: { command: 'cargo test --workspace' } });
+  eq('دستور در خط زنده جهت خودش را دارد', [...a.$('.live-now').children].map((x) => [x.tagName, x.textContent, x.getAttribute('dir')]), [['SPAN', 'اجرای دستور', null], ['BDI', 'cargo test --workspace', 'auto']]);
+  await a.done('ok');
+  a.close();
+});
+
+await section('ته گفتگو با بزرگ شدن جعبهٔ نوشتن', async () => {
+  const a = await launch({ chats: chatsFixture() });
+  // jsdom has no layout: the sizes are given here.
+  const size = { scrollHeight: 2000, clientHeight: 600, clientWidth: 800 };
+  a.w.__size = size;
+  a.ev(`globalThis.ResizeObserver = class { constructor(cb) { globalThis.__resized = cb; } observe() {} };
+    for (const k of Object.keys(__size)) Object.defineProperty(els.messages, k, { configurable: true, get: () => __size[k] });
+    els.messages.scrollTop = 1400; watchMessages();`);
+  const box = a.$('#messages');
+  const resize = (change, top) => { if (top !== undefined) { box.scrollTop = top; box.dispatchEvent(new a.w.Event('scroll')); } Object.assign(size, change); a.ev('__resized()'); return box.scrollTop; };
+  eq('خواننده‌ای که ته گفتگوست همان‌جا می‌ماند', resize({ clientHeight: 450 }), 2000);
+  eq('خواننده‌ای که وسط گفتگوست جابه‌جا نمی‌شود', resize({ clientHeight: 300 }, 500), 500);
+  eq('با عوض شدن پهنا هم ته می‌ماند', resize({ clientWidth: 500, scrollHeight: 3000 }, 1700), 3000);
+  a.close();
+});
+
 await section('کدکس: میز کار', async () => {
   const chats = chatsFixture();
   Object.assign(chats[0], { codex: true, projectId: 'p1' });
@@ -1361,6 +1405,7 @@ await section('پنجرهٔ تنظیمات: جست‌وجو و دسترسی‌پ
   ok('خود بخش‌ها هم پیدا می‌شوند', find('دسترسی و ابزارها').includes('دسترسی و ابزارها | بخش'));
   eq('هر تنظیم نام دارد', a.ev('settingEntries().filter((x) => !x.title).length'), 0);
   eq('نتیجه نداشت', [find('qqq').length, /پیدا نشد/.test(a.$('#settingsHits').textContent)], [0, true]);
+  ok('با «تاریک» هم طراحی‌ها پیدا می‌شوند', find('تاریک').some((x) => x.startsWith('سپیده‌دم')));
   a.key('#settingsFind', 'Escape');
   ok('Escape اول جست‌وجو را پاک می‌کند', !a.hidden('#settingsModal') && a.$('#settingsFind').value === '' && !a.hidden('#settingsNav'));
   find('حرکت');
@@ -1394,13 +1439,148 @@ await section('پنجرهٔ تنظیمات: جست‌وجو و دسترسی‌پ
   odd.close();
 });
 
+// Everything the page says: text and the attributes that are read out or shown.
+function pageTexts(app) {
+  const out = new Set();
+  const { NodeFilter } = app.w;
+  const walk = app.w.document.createTreeWalker(app.w.document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    (n) => (/^(SCRIPT|STYLE|svg)$/.test(n.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const found = n.nodeType === 3 ? [n.nodeValue] : ['title', 'aria-label', 'placeholder', 'data-q', 'alt', 'data-more'].map((x) => n.getAttribute(x) || '');
+    for (const x of found) if (x.trim()) out.add(x.trim().replace(/\s+/g, ' '));
+  }
+  return [...out];
+}
+// Opens every page, menu and dialog once and collects what they say.
+async function wholeApp(app) {
+  const texts = new Set();
+  const look = async (code) => { if (code) app.ev(code); await sleep(15); pageTexts(app).forEach((x) => texts.add(x)); };
+  await look('');
+  for (const tab of ['look', 'conn', 'behavior', 'access', 'data', 'sys']) if (app.$(`.stab[data-tab="${tab}"]`)) await look(`openSettings(); stabGo('${tab}')`);
+  for (const c of ['k1', 'k2']) await look(`stabGo('conn'); selectConn('${c}')`);
+  await look('selectConn(null)');
+  await look('closeModal(els.settingsModal)');
+  for (const code of ['openMoreMenu()', 'openModelMenu()', 'openProjectMenu()', 'openProjects()', 'openMemory()', 'openSchedule()', 'openSnippets()', 'openCmdk()', 'openSearch()',
+    'setCodex(true); openAccessMenu()', "currentChat().projectId = 'p1'; renderProjectChip(); toggleBench(true)", "openBenchTab('files')", "openBenchTab('procs')"]) await look(code);
+  return [...texts];
+}
+const PERSIAN = /[\u0600-\u06ff]/;
+
+await section('زبان', async () => {
+  const engine = { code_process_output: () => 'ready', files_stash: ({ name }) => ({ path: '/h/' + name, text: null }), net_test_conn: () => ({ ok: true, message: 'Connected ✓ The network reaches your server (12 ms)' }) };
+  const cards = [
+    { k: 'p', name: 'write_file', in: '{"path":"a.txt"}', desc: 'a.txt', ok: true, out: 'This edit is staged only and has NOT been applied.\n[ATRIA_PENDING_EDIT:e1]\n--- current\n+++ proposed\n@@ -0,0 +1 @@\n+hi' },
+    { k: 'p', name: 'run_command', in: '{"command":"npm test"}', ok: true, ms: 3200, out: 'The command ran. Exit code: 1\nFolder: /x\nOutput:\nfailed' },
+    { k: 'p', name: 'open_web_page', in: '{"url":"https://a.com"}', ok: false, out: 'The page could not be loaded: The host answered HTTP 500' },
+  ];
+  const chats = () => [{ id: 'c1', title: 'First', createdAt: NOW, savedAt: NOW, messages: [user('hello', NOW), ai('Hi', NOW, { flow: JSON.parse(JSON.stringify(cards)), usage: { in: 3, out: 4 } }), user('go on', NOW), { role: 'ai', text: '', error: 'network error: x', ts: NOW }] }];
+  const projects = [{ id: 'p1', name: 'Site', path: '/w/site', files: [], tasks: [] }];
+  const conns = [{ ...CONN, name: 'Atria (official)' }, LOCAL];
+
+  const en = await launch({ lang: 'en', settings: { language: undefined }, chats: chats(), projects, conns, engine, storage: { 'atria.lang.v1': null } });
+  const page = en.w.document.documentElement;
+  eq('زبان اصلی انگلیسی و چپ‌به‌راست است', [page.lang, page.dir, en.st.settings.language], ['en', 'ltr', 'en']);
+  const offer = en.toasts().filter((x) => PERSIAN.test(x));
+  eq('یک بار فارسی را پیشنهاد می‌کند', [offer.length, en.w.localStorage.getItem('atria.lang.v1')], [1, '1']);
+  en.$$('.toast').forEach((x) => x.remove());
+  eq('در انگلیسی هیچ متن فارسی دیده نمی‌شود', (await wholeApp(en)).filter((x) => PERSIAN.test(x) && x !== 'فارسی'), []);
+  eq('عددها لاتین‌اند', en.ev("num(1234)"), '1234');
+  eq('جمع و مفرد', [en.ev("t('{0} file{s} in {1} folder{s1}', '3', '1')"), en.ev("t('{0} file{s}', '1')")], ['3 files in 1 folder', '1 file']);
+  let reloads = 0;
+  en.w.eval('reloadPage = () => { window.__reloads = (window.__reloads || 0) + 1; }');
+  en.ev('openSettings()');
+  await en.click('input[name="language"][value="fa"]'); await sleep(20);
+  reloads = en.w.__reloads;
+  eq('عوض کردن زبان ذخیره و صفحه تازه می‌شود', [reloads, en.settings().language, en.w.sessionStorage.getItem('atria.reopen')], [1, 'fa', 'look']);
+  en.close();
+
+  const fa = await launch({ chats: chats(), projects, engine });
+  const root = fa.w.document.documentElement;
+  eq('فارسی راست‌به‌چپ است و صفحه پنهان نمی‌ماند', [root.lang, root.dir, root.hasAttribute('data-wait')], ['fa', 'rtl', false]);
+  eq('فارسی دیگر پیشنهاد نمی‌شود', fa.toasts(), []);
+  const pairs = fa.ev('LANG_FA');
+  const said = await wholeApp(fa);
+  eq('در فارسی هیچ متنی که ترجمه دارد انگلیسی نمانده', said.filter((x) => Object.hasOwn(pairs, x) && pairs[x] !== x), []);
+  // A whole English sentence without a pair would be shown as it is.
+  eq('در فارسی جملهٔ انگلیسی نیست', said.filter((x) => !PERSIAN.test(x) && /[a-z]+ [a-z]+ [a-z]+/i.test(x) && !/^(https?:|npx |npm |-y |OpenAI )/.test(x)), []);
+  eq('خطای موتور فارسی گفته می‌شود', [fa.ev("errText('The page could not be loaded: The host answered HTTP 500')"), fa.ev("errText('something unknown')")],
+    ['صفحه باز نشد: میزبان پاسخ HTTP 500 داد', 'something unknown']);
+  eq('نتیجهٔ ابزار هم', fa.ev("resultText({ name: 'open_app', ok: true, out: 'Opened the app “Calculator”.' })"), 'برنامهٔ «Calculator» باز شد.');
+  eq('ولی محتوای فایل دست نمی‌خورد', fa.ev("saidByEngine({ name: 'read_file', ok: true }, 'The task ID is not valid')"), 'The task ID is not valid');
+  fa.close();
+
+  // Every text of the code and the page has its Persian, with the same places.
+  const code = readdirSync(join(ROOT, 'frontend/js')).filter((f) => !f.startsWith('lang')).map((f) => read('frontend/js/' + f)).join('\n');
+  const keys = [...new Set([...code.matchAll(/(?<![\w.$])t\(('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")/g)].map((m) => (0, eval)(m[1])))];
+  ok('متن‌ها از کد خوانده شدند', keys.length > 600, keys.length);
+  eq('هر متن کد فارسی دارد', keys.filter((k) => !Object.hasOwn(pairs, k)), []);
+  const places = (x) => [...new Set(x.match(/\{\d\}/g) || [])].sort().join('');
+  eq('جای مقدارها در هر دو زبان یکی است', Object.entries(pairs).filter(([k, v]) => places(k) !== places(v)).map(([k]) => k), []);
+  const marked = [...read('frontend/index.html').matchAll(/data-t="([^"]+)"/g)].map((m) => m[1]);
+  const markedFa = /const LANG_FA_HTML = \{([\s\S]*?)\n\};/.exec(read('frontend/js/lang.fa.js'))[1];
+  eq('جمله‌های نشان‌دار صفحه هم', marked.filter((x) => !markedFa.includes(`'${x}':`)), []);
+
+  // A sentence that the engine no longer says would stay here unnoticed.
+  const rust = ['atria-core', 'atria-app', 'atria-cli'].flatMap((c) => readdirSync(join(ROOT, 'crates', c, 'src'), { recursive: true }).map(String)
+    .filter((f) => f.endsWith('.rs')).map((f) => read(`crates/${c}/src/${f}`))).join('\n').replace(/\\\n\s*/g, '').replace(/\\n/g, '\n').replace(/\\"/g, '"');
+  const engineTexts = (0, eval)(read('frontend/js/lang.fa.engine.js').replace("'use strict';", '').replace('const LANG_FA_ENGINE =', '(').replace(/;\s*$/, ')'));
+  eq('هر جملهٔ موتور هنوز در موتور هست', Object.keys(engineTexts).filter((k) => !k.split(/\{\d\}/).every((piece) => piece.trim().length < 6 || rust.includes(piece.trim()))), []);
+  eq('جای مقدارهای جمله‌های موتور', Object.entries(engineTexts).filter(([k, v]) => places(k) !== places(v)).map(([k]) => k), []);
+});
+
+await section('داده‌های زبان قبلی', async () => {
+  const persona = launch({ lang: 'en', settings: { system: 'دستور خودم' } });
+  const own = await persona;
+  eq('دستور خود کاربر می‌ماند', own.st.settings.system, 'دستور خودم');
+  own.close();
+  const old = await launch({ lang: 'en', chats: [{ id: 'c1', title: 'گفتگوی جدید', createdAt: NOW, savedAt: NOW, messages: [user('x', NOW)] }, { id: 'c2', title: 'عنوان خودم', createdAt: NOW, savedAt: NOW, messages: [user('x', NOW)] }] });
+  eq('نام خودکار به زبان حالا و نام کاربر دست‌نخورده', old.$$('.conv-title').map((x) => x.textContent), ['New chat', 'عنوان خودم']);
+  old.close();
+});
+
+await section('ابزارهای کامپیوتر و وب', async () => {
+  const shot = 'Screenshot of the main screen.\nSaved as /h/.atria/screenshots/shot-5.png\n[ATRIA_SCREENSHOT:shot-5.png]';
+  const a = await launch({ lang: 'en', chats: [{ id: 'c1', title: 'T', createdAt: NOW, messages: [user('q', NOW), ai('a', NOW, { flow: [
+    { k: 'p', name: 'screenshot', in: '{}', ok: true, out: shot },
+    { k: 'p', name: 'read_file', in: '{"path":"x"}', ok: true, out: shot },
+    { k: 'p', name: 'clipboard', in: '{"action":"write","text":"hello there"}', ok: true, out: '11 characters were put on the clipboard. The earlier content was replaced.' },
+    { k: 'p', name: 'web_search', in: '{"query":"rust","site":"docs.rs","recency":"week"}', ok: true, out: 'Web search results for “rust”\n\n1. A\n   URL: https://a.com\n\n2. B\n   URL: https://b.com\n' },
+    { k: 'p', name: 'open_web_page', in: '{"url":"https://a.com/","find":"price"}', ok: true, out: 'Text extracted from the public page https://a.com/\nTitle: A shop\n\nx' },
+    { k: 'p', name: 'media_control', in: '{"action":"set_volume","level":30}', ok: true, out: 'The volume was set to about 30%.' },
+    { k: 'p', name: 'window_action', in: '{"id":"66114","action":"focus"}', ok: true, out: 'The window “main.rs - Code” (Code) is in front.' },
+  ] })] }], engine: { screenshot_read: ({ name }) => (name === 'shot-5.png' ? 'QQ==' : Promise.reject('gone')) } });
+  await sleep(10);
+  const cards = a.$$('.tool-card');
+  const line = (n) => cards[n].querySelector('.tool-label').textContent + ' | ' + cards[n].querySelector('.tool-desc').textContent;
+  eq('هر ابزار نام و شرح دارد', [0, 2, 3, 4, 5, 6].map(line), ['Screenshot | ', 'Clipboard | Copy text', 'Web search | rust · docs.rs · last week', 'Read web page | https://a.com/ · look for “price”', 'Media keys | Volume 30%', 'Switch window | Bring to front · main.rs - Code']);
+  eq('عکس صفحه در کارت است', [cards[0].querySelector('.tool-shot img').src, a.of('screenshot_read')], ['data:image/png;base64,QQ==', [{ name: 'shot-5.png' }]]);
+  ok('نشانهٔ عکس در متن نیست', !cards[0].textContent.includes('ATRIA_SCREENSHOT'));
+  ok('متن یک فایل نمی‌تواند عکسی را نشان دهد', !cards[1].querySelector('.tool-shot'));
+  eq('متن کلیپ‌بورد پیداست', cards[2].querySelector('.tool-in').textContent, 'hello there');
+  const result = (n) => a.ev(`resultText(currentChat().messages[1].flow[${n}])`);
+  eq('نتیجه در چند کلمه', [3, 4, 5].map(result), ['2 results', 'A shop', 'The volume was set to about 30%.']);
+  ok('خلاصهٔ گروه', /2 web actions/.test(a.$('.run-title').textContent) && /4 computer actions/.test(a.$('.run-title').textContent), a.$('.run-title').textContent);
+  a.close();
+  const gone = await launch({ chats: [{ id: 'c1', title: 'T', createdAt: NOW, messages: [user('q', NOW), ai('a', NOW, { flow: [{ k: 'p', name: 'screenshot', in: '{}', ok: true, out: shot }] })] }],
+    engine: { screenshot_read: () => { throw 'This screenshot was deleted; only the last ones are kept'; } } });
+  await sleep(10);
+  ok('عکس پاک‌شده گفته می‌شود', /پاک شده/.test(gone.$('.tool-shot-gone').textContent));
+  gone.close();
+  // Each tool the engine offers has a name of its own in the app.
+  const core = read('crates/atria-core/src/desktop.rs') + read('crates/atria-core/src/tools.rs');
+  const names = [...new Set([...core.matchAll(/"name": "(\w+)",\s*"description"/g)].map((m) => m[1]))];
+  const known = /const TOOL_META = \{([\s\S]*?)\n\};/.exec(read('frontend/js/tools.js'))[1];
+  eq('هر ابزار موتور در رابط نام دارد', names.filter((x) => !new RegExp('^\\s*' + x + ':', 'm').test(known)), []);
+  ok('ابزارها پیدا شدند', names.length > 25, names.length);
+});
+
 
 area = 'قرارداد با موتور';
 eq('همهٔ فراخوانی‌ها با امضای Rust جورند', [...contractErrors], []);
 ok('امضاها درست خوانده شدند', COMMANDS.size >= 50 && COMMANDS.get('schedule_ack')[0].name === 'ranAt' && STRUCTS.get('ChatPayload').length >= 20 && STRUCTS.get('ScheduledJob').length >= 5, [COMMANDS.size, [...STRUCTS]]);
 const agent = read('crates/atria-core/src/agent.rs');
 ok('سقف ۶۴ مرحله که رابط می‌گوید همان سقف موتور است', /MAX_ROUNDS: u32 = 64/.test(agent));
-ok('مهلت ۱۰ دقیقه‌ای که رابط می‌گوید همان مهلت موتور است', /COMMAND_TIMEOUT_SECS: u64 = 600/.test(read('crates/atria-core/src/tools.rs')) && /۱۰ دقیقه/.test(read('frontend/index.html')));
+ok('مهلت ۱۰ دقیقه‌ای که رابط می‌گوید همان مهلت موتور است', /COMMAND_TIMEOUT_SECS: u64 = 600/.test(read('crates/atria-core/src/tools.rs')) && /at most 10 minutes/.test(read('frontend/index.html')));
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 process.exit(failures.length ? 1 : 0);

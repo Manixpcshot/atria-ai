@@ -15,7 +15,7 @@ struct Office<'a> {
 
 impl<'a> Office<'a> {
     fn open(bytes: &'a [u8]) -> Result<Self, String> {
-        let zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("فایل خراب است یا قالب آن docx/xlsx نیست: {e}"))?;
+        let zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("The file is damaged or is not a real docx/xlsx: {e}"))?;
         Ok(Office { zip })
     }
 
@@ -105,7 +105,7 @@ fn unescape_xml(s: &str) -> String {
 
 /// docx: the text of `word/document.xml`; table rows become `a | b | c`.
 pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
-    let doc = Office::open(bytes)?.part("word/document.xml").ok_or("word/document.xml در فایل پیدا نشد (docx معتبر نیست)")?;
+    let doc = Office::open(bytes)?.part("word/document.xml").ok_or("word/document.xml is missing from the file (not a valid docx)")?;
     let mut out = String::new();
     let mut in_text = false;
     let mut cells = 0usize;
@@ -141,7 +141,7 @@ pub fn docx_text(bytes: &[u8]) -> Result<String, String> {
     }
     let lines: Vec<&str> = out.lines().map(str::trim_end).filter(|line| !line.trim().is_empty()).collect();
     if lines.is_empty() {
-        return Err("متنی در این docx پیدا نشد (احتمالاً تصویر/اسکن است)".into());
+        return Err("No text found in this docx (it is probably an image or a scan)".into());
     }
     Ok(lines.join("\n"))
 }
@@ -262,7 +262,7 @@ pub fn xlsx_text(bytes: &[u8]) -> Result<String, String> {
         }
     }
     if out.is_empty() {
-        return Err("متنی در این xlsx پیدا نشد".into());
+        return Err("No text found in this xlsx".into());
     }
     Ok(out.trim_end().to_string())
 }

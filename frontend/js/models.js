@@ -5,10 +5,10 @@ function updateModelPick() {
   const model = effModel();
   const conn = activeConn();
   const problem = connProblem(conn);
-  els.mpName.textContent = model || (conn && conn.kind === 'deepseek_web' ? 'DeepSeek' : 'انتخاب مدل');
+  els.mpName.textContent = model || (conn && conn.kind === 'deepseek_web' ? 'DeepSeek' : t('Choose a model'));
   els.modelPick.classList.toggle('needs-setup', !!problem);
-  els.modelPick.title = conn ? `${model || kindLabel(conn.kind)} · ${conn.name}${problem ? '\n' + problem : ''}` : 'هنوز اتصالی نساخته‌ای';
-  els.modelPick.setAttribute('aria-label', conn ? `مدل: ${model || kindLabel(conn.kind)}؛ اتصال: ${conn.name}` : 'انتخاب مدل');
+  els.modelPick.title = conn ? `${model || kindLabel(conn.kind)} · ${conn.name}${problem ? '\n' + problem : ''}` : t('No connection yet');
+  els.modelPick.setAttribute('aria-label', conn ? t('Model: {0}; connection: {1}', model || kindLabel(conn.kind), conn.name) : t('Choose a model'));
   paintWelcome();
 }
 // Guessed from the model name until the user corrects it in settings.
@@ -23,7 +23,7 @@ function modelCapabilities(conn, model) {
   const pick = (key) => (typeof saved[key] === 'boolean' ? saved[key] : guess[key]);
   return { vision: pick('vision'), tools: pick('tools'), reasoning: pick('reasoning') };
 }
-const CAPS = [['vision', 'eye', 'تصویر را می‌بیند'], ['tools', 'tool', 'از ابزارها استفاده می‌کند'], ['reasoning', 'bulb', 'پیش از پاسخ فکر می‌کند']];
+const CAPS = [['vision', 'eye', t('Can see images')], ['tools', 'tool', t('Uses tools')], ['reasoning', 'bulb', t('Thinks before answering')]];
 function capsEl(conn, model) {
   const caps = modelCapabilities(conn, model);
   return h('span.mp-caps', null, CAPS.filter(([key]) => caps[key]).map(([, name, title]) => h('i', { title, attrs: { role: 'img', 'aria-label': title } }, iconEl(name))));
@@ -54,7 +54,7 @@ function openModelMenu() {
 
 /* ---------------- the card ---------------- */
 
-const TONES = [[0.2, 'دقیق', 'برای کد، ترجمه و محاسبه'], [0.7, 'متعادل', 'برای بیشتر کارها'], [1, 'خلاق', 'برای ایده و داستان']];
+const TONES = [[0.2, t('Precise'), t('For code, translation and maths')], [0.7, t('Balanced'), t('For most things')], [1, t('Creative'), t('For ideas and stories')]];
 let modelView = 'all'; // 'all', 'fav' or the id of a connection
 
 function modelNameEl(model) {
@@ -69,8 +69,8 @@ function renderModelMenu() {
   const conns = st.conns.filter((c) => c.enabled !== false).sort((a, b) => (a === active ? -1 : b === active ? 1 : 0));
   if (modelView !== 'all' && modelView !== 'fav' && !conns.some((c) => c.id === modelView)) modelView = 'all';
   menu.innerHTML = '';
-  const search = h('input.mp-search', { type: 'search', placeholder: 'جست‌وجوی مدل یا اتصال', spellcheck: false, autocomplete: 'off', attrs: { dir: 'auto', 'aria-label': 'جست‌وجوی مدل یا اتصال' } });
-  const side = h('nav.mp-side', { attrs: { 'aria-label': 'اتصال‌ها' } });
+  const search = h('input.mp-search', { type: 'search', placeholder: t('Search models or connections'), spellcheck: false, autocomplete: 'off', attrs: { dir: 'auto', 'aria-label': t('Search models or connections') } });
+  const side = h('nav.mp-side', { attrs: { 'aria-label': t('Connections') } });
   const results = h('div.mp-results');
   menu.append(h('div.mp-search-wrap', null, iconEl('search'), search), h('div.mp-body', null, side, results));
 
@@ -78,14 +78,14 @@ function renderModelMenu() {
   const groups = conns.map((conn) => {
     const problem = connProblem(conn);
     const root = h('section.mp-group', null, h('div.mp-group-head', null,
-      h('bdi.mp-group-name', { text: conn.name || 'اتصال بی‌نام' }), h('span.mp-group-meta', { text: kindLabel(conn.kind) })));
+      h('bdi.mp-group-name', { text: conn.name || t('Unnamed connection') }), h('span.mp-group-meta', { text: kindLabel(conn.kind) })));
     const rows = conn.models.map((model) => {
       const current = conn === active && model === selected;
       const star = iconButton('star', '', null, 'mp-fav');
       const paintStar = () => {
         const on = isFavorite(conn, model);
         star.classList.toggle('on', on);
-        star.title = on ? 'برداشتن ستاره' : 'ستاره‌دار کردن';
+        star.title = on ? t('Remove star') : t('Star');
         star.setAttribute('aria-label', star.title);
         star.setAttribute('aria-pressed', String(on));
       };
@@ -100,7 +100,7 @@ function renderModelMenu() {
     let hint = null;
     if (problem || !rows.length) {
       hint = h('button.mp-no-models', { onclick: () => { closeModelMenu(); if (problem) openConns(conn.id); else setActiveConn(conn.id); } },
-        h('span', { text: problem || 'این اتصال فهرست مدل ندارد؛ با مدل خودِ سرویس کار می‌کند.' }), h('b', { text: problem ? 'کامل کردن' : 'استفاده' }));
+        h('span', { text: problem || t("This connection has no model list; it uses the service's own model.") }), h('b', { text: problem ? t('Complete setup') : t('Use') }));
       root.appendChild(hint);
     }
     results.appendChild(root);
@@ -114,13 +114,13 @@ function renderModelMenu() {
     const item = (view, label, mark, count) => h('button.mp-side-item', {
       cls: modelView === view ? 'on' : '', attrs: { 'aria-pressed': String(modelView === view) },
       onclick: () => { modelView = view; search.value = ''; paintSide(); filter(); results.scrollTop = 0; },
-    }, mark, h('bdi', { text: label }), h('small', { text: count ? faNum(count) : '' }));
+    }, mark, h('bdi', { text: label, title: label }), h('small', { text: count ? num(count) : '' }));
     const stars = conns.reduce((n, c) => n + c.models.filter((m) => isFavorite(c, m)).length, 0);
     side.innerHTML = '';
-    side.append(item('all', 'همه', iconEl('list'), conns.reduce((n, c) => n + c.models.length, 0)), item('fav', 'ستاره‌دار', iconEl('star'), stars));
-    if (conns.length) side.appendChild(h('div.mp-side-title', { text: 'اتصال‌ها' }));
-    for (const c of conns) side.appendChild(item(c.id, c.name || 'اتصال بی‌نام', h('i.mp-state', { cls: connProblem(c) ? 'warn' : 'ok', title: connProblem(c) || 'آماده' }), c.models.length));
-    side.appendChild(h('button.mp-manage', { onclick: () => { closeModelMenu(); openConns(null); } }, iconEl('plus'), 'افزودن و مدیریت'));
+    side.append(item('all', t('All'), iconEl('list'), conns.reduce((n, c) => n + c.models.length, 0)), item('fav', t('Starred'), iconEl('star'), stars));
+    if (conns.length) side.appendChild(h('div.mp-side-title', { text: t('Connections') }));
+    for (const c of conns) side.appendChild(item(c.id, c.name || t('Unnamed connection'), h('i.mp-state', { cls: connProblem(c) ? 'warn' : 'ok', title: connProblem(c) || t('Ready') }), c.models.length));
+    side.appendChild(h('button.mp-manage', { onclick: () => { closeModelMenu(); openConns(null); } }, iconEl('plus'), t('Add and manage')));
   }
 
   function filter() {
@@ -143,20 +143,20 @@ function renderModelMenu() {
       setHidden(g.root, !any);
     }
     setHidden(empty, shown > 0);
-    empty.textContent = !groups.length ? 'هنوز اتصالی نساخته‌ای.' : q ? 'مدلی با این عبارت پیدا نشد.' : 'مدل‌هایی را که زیاد استفاده می‌کنی ستاره‌دار کن تا این‌جا جمع شوند.';
+    empty.textContent = !groups.length ? t('You have no connections yet.') : q ? t('No model matches this.') : t('Star the models you use most to collect them here.');
   }
 
   /* how it answers */
-  const think = h('button.mp-think', { attrs: { role: 'switch' }, onclick: () => { toggleThinking(); paintThink(); } }, h('span', { text: 'نمایش تفکر' }), h('i.tick'));
+  const think = h('button.mp-think', { attrs: { role: 'switch' }, onclick: () => { toggleThinking(); paintThink(); } }, h('span', { text: t('Show thinking') }), h('i.tick'));
   const paintThink = () => { think.classList.toggle('on', !!st.settings.thinking); think.setAttribute('aria-checked', String(!!st.settings.thinking)); };
   paintThink();
-  const tones = h('div.mp-tones', { attrs: { role: 'group', 'aria-label': 'لحن پاسخ' } });
+  const tones = h('div.mp-tones', { attrs: { role: 'group', 'aria-label': t('Answer style') } });
   const paintTones = () => {
     const temp = Number(st.settings.temp);
     const near = TONES.reduce((a, b) => (Math.abs(b[0] - temp) < Math.abs(a[0] - temp) ? b : a));
     [...tones.children].forEach((b, i) => { b.classList.toggle('on', TONES[i] === near); b.setAttribute('aria-pressed', String(TONES[i] === near)); });
   };
-  for (const [temp, label, use] of TONES) tones.appendChild(h('button', { text: label, title: `${use} · دما ${temp}`, onclick: () => { st.settings.temp = temp; saveSettings(); paintTones(); paintTemp(); } }));
+  for (const [temp, label, use] of TONES) tones.appendChild(h('button', { text: label, title: t('{0} · temperature {1}', use, temp), onclick: () => { st.settings.temp = temp; saveSettings(); paintTones(); paintTemp(); } }));
   paintTones();
   menu.appendChild(h('div.mp-foot', null, tones, h('span.bar-gap'), think));
 

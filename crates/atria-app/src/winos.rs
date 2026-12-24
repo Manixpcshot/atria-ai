@@ -32,16 +32,16 @@ pub fn clipboard_text() -> Result<String, String> {
         }
         unsafe {
             if OpenClipboard(0) == 0 {
-                return Err("بازکردن کلیپ‌بورد ممکن نبود".into());
+                return Err("The clipboard could not be opened".into());
             }
             let data = GetClipboardData(CF_UNICODETEXT);
             let res: Result<String, String> = if data.is_null() {
-                Err("کلیپ‌بورد حاوی متن نیست".into())
+                Err("There is no text on the clipboard".into())
             } else {
                 let size = GlobalSize(data);
                 let ptr = GlobalLock(data);
                 if ptr.is_null() {
-                    Err("قفل حافظهٔ کلیپ‌بورد ممکن نبود".into())
+                    Err("The clipboard memory could not be locked".into())
                 } else {
                     let n = size / 2;
                     let slice = std::slice::from_raw_parts(ptr as *const u16, n);
@@ -56,7 +56,7 @@ pub fn clipboard_text() -> Result<String, String> {
     }
     #[cfg(not(windows))]
     {
-        Err("خواندن کلیپ‌بورد فقط روی Windows در دسترس است".into())
+        Err("Reading the clipboard works only on Windows".into())
     }
 }
 

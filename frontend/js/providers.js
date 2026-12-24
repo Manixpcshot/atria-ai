@@ -5,7 +5,7 @@
 // `keyFrom` is where the user gets a key; `model` is only pre-filled when the
 // name is stable — everything else is picked from the server's live catalog.
 const CONN_TEMPLATES = {
-  'atria':      { label: 'آتریا — Messages API',     base: 'https://api.atria-asi.ai',                                kind: 'anthropic', mark: 'At', group: 'main', model: 'Atria-Dawn-Preview' },
+  'atria':      { label: t('Atria — Messages API'),     base: 'https://api.atria-asi.ai',                                kind: 'anthropic', mark: 'At', group: 'main', model: 'Atria-Dawn-Preview' },
   'openai':     { label: 'OpenAI',                   base: 'https://api.openai.com/v1',                               kind: 'openai',    mark: 'Oa', group: 'main', keyFrom: 'platform.openai.com' },
   'claude':     { label: 'Anthropic (Claude)',       base: 'https://api.anthropic.com',                               kind: 'anthropic', mark: 'An', group: 'main', keyFrom: 'console.anthropic.com' },
   'gemini':     { label: 'Google Gemini',            base: 'https://generativelanguage.googleapis.com/v1beta/openai', kind: 'openai',    mark: 'Ge', group: 'main', keyFrom: 'aistudio.google.com' },
@@ -13,7 +13,7 @@ const CONN_TEMPLATES = {
   'openrouter': { label: 'OpenRouter',               base: 'https://openrouter.ai/api/v1',                            kind: 'openai',    mark: 'Or', group: 'main', keyFrom: 'openrouter.ai' },
   'ollama':     { label: 'Ollama',                   base: 'http://localhost:11434/v1',                               kind: 'openai',    mark: 'Ol', group: 'local' },
   'lmstudio':   { label: 'LM Studio',                base: 'http://localhost:1234/v1',                                kind: 'openai',    mark: 'Lm', group: 'local' },
-  'atria-cc':   { label: 'آتریا — Chat Completions', base: 'https://api.atria-asi.ai',                                kind: 'openai',    mark: 'At', model: 'Atria-Dawn-Preview' },
+  'atria-cc':   { label: t('Atria — Chat Completions'), base: 'https://api.atria-asi.ai',                                kind: 'openai',    mark: 'At', model: 'Atria-Dawn-Preview' },
   'groq':       { label: 'Groq',                     base: 'https://api.groq.com/openai/v1',                          kind: 'openai',    mark: 'Gq', keyFrom: 'console.groq.com' },
   'xai':        { label: 'xAI (Grok)',               base: 'https://api.x.ai/v1',                                     kind: 'openai',    mark: 'xA', keyFrom: 'console.x.ai' },
   'mistral':    { label: 'Mistral',                  base: 'https://api.mistral.ai/v1',                               kind: 'openai',    mark: 'Mi', keyFrom: 'console.mistral.ai' },
@@ -32,7 +32,7 @@ const CONN_TEMPLATES = {
   'opencode-cc':{ label: 'OpenCode Zen — Claude',    base: 'https://opencode.ai/zen',                                 kind: 'anthropic', mark: 'Oc', keyFrom: 'opencode.ai' },
   'apmix':      { label: 'ApMix — Messages API',     base: 'https://api.apmix.ai',                                    kind: 'anthropic', mark: 'Ap' },
   'apmix-cc':   { label: 'ApMix — Chat Completions', base: 'https://api.apmix.ai/v1',                                 kind: 'openai',    mark: 'Ap' },
-  'deepseek-web': { label: 'DeepSeek — حساب وب',     base: 'https://chat.deepseek.com',                               kind: 'deepseek_web', mark: 'Dw' },
-  'custom':     { label: 'سفارشی',                   base: '',                                                        kind: 'openai',    mark: '＋', group: 'own' },
+  'deepseek-web': { label: t('DeepSeek — web account'),     base: 'https://chat.deepseek.com',                               kind: 'deepseek_web', mark: 'Dw' },
+  'custom':     { label: t('Custom'),                   base: '',                                                        kind: 'openai',    mark: '＋', group: 'own' },
   'omniroute':  { label: 'OmniRoute',                base: 'http://localhost:20128/v1',                               kind: 'openai',    mark: 'Om', group: 'own' },
 };

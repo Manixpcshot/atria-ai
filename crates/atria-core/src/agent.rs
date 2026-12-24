@@ -251,6 +251,9 @@ pub async fn run_agent(
     let start_len = messages.len();
     let mut out = AgentOutput::default();
     let mut stripped_retry = false;
+    // Whether the model may be shown screenshots; one that cannot see images
+    // refuses the first one.
+    let mut sees = cfg.kind != crate::client::ApiKind::DeepSeekWeb;
     let mut output_continuations = 0u32;
     // MCP servers run local commands, so their tools are only advertised under
     // the explicit Full Access opt-in. The catalog is resolved once per turn.
@@ -365,6 +368,13 @@ pub async fn run_agent(
                     strip_thinking(&mut messages);
                     continue;
                 }
+                Err(CoreError::Api { status, message }) if sees && refuses_pictures(status, &message) && drop_pictures(&mut messages[start_len..], 0) => {
+                    sees = false;
+                    if let Some(last) = messages.last_mut() {
+                        last.content.push(Block::Text { text: BLIND_NOTE.into() });
+                    }
+                    continue;
+                }
                 // Transient failures (network, timeout, 429/5xx) — auto-retry with backoff.
                 Err(e) if attempt < 3 && is_retryable(&e) => {
                     attempt += 1;
@@ -442,6 +452,7 @@ pub async fn run_agent(
         let root = root.as_path();
         let data_root = Path::new(&cfg.app_data);
         let mut results = Vec::new();
+        let mut pictures = Vec::new();
         if turn.stop_reason == "tool_use" {
             for block in &turn.message.content {
                 if stop.load(Ordering::Relaxed) {
@@ -512,6 +523,11 @@ pub async fn run_agent(
                         ok: !res.is_error,
                         output: res.output.clone(),
                     });
+                    if name == "screenshot" && !res.is_error && sees {
+                        if let Some(data) = crate::desktop::picture(&res.output, data_root) {
+                            pictures.push(Block::Image { data, media: "image/png".into() });
+                        }
+                    }
                     results.push(Block::ToolResult {
                         tool_use_id: id.clone(),
                         content: Some(res.output),
@@ -525,6 +541,12 @@ pub async fn run_agent(
         if results.is_empty() {
             break; // final answer
         }
+        if !pictures.is_empty() {
+            // Every request carries the pictures again: the newest and the one
+            // before it are enough to see what changed.
+            drop_pictures(&mut messages[start_len..], 1);
+            results.append(&mut pictures);
+        }
         messages.push(Message { role: Role::User, content: results });
     }
 
@@ -537,6 +559,26 @@ pub async fn run_agent(
         .map(Message::plain_text)
         .unwrap_or_default();
     Ok(out)
+}
+
+const BLIND_NOTE: &str = "[This model cannot see images, so the screenshot was not shown to it. Work with list_windows and the text of files instead, or tell the user where the screenshot was saved.]";
+
+/// A provider that refuses a request because of the picture in it.
+fn refuses_pictures(status: u16, message: &str) -> bool {
+    let message = message.to_lowercase();
+    matches!(status, 400 | 404 | 413 | 415 | 422) || ["image", "vision", "multimodal"].iter().any(|word| message.contains(word))
+}
+
+/// Remove the pictures from a run except in its newest `keep` messages that
+/// have some. True when there was one to remove.
+fn drop_pictures(messages: &mut [Message], keep: usize) -> bool {
+    let mut dropped = false;
+    let with_pictures = messages.iter_mut().rev().filter(|m| m.content.iter().any(|b| matches!(b, Block::Image { .. })));
+    for message in with_pictures.skip(keep) {
+        message.content.retain(|b| !matches!(b, Block::Image { .. }));
+        dropped = true;
+    }
+    dropped
 }
 
 /// Resolve the working bases for one agent run: an optional active project
@@ -567,6 +609,10 @@ fn normalize_new_messages(messages: Vec<Message>) -> Vec<Message> {
         {
             continue;
         }
+        // The chat keeps the name of a screenshot, not its picture.
+        if message.role == Role::User {
+            message.content.retain(|block| !matches!(block, Block::Image { .. }) && !matches!(block, Block::Text { text } if text == BLIND_NOTE));
+        }
         if message.role == Role::Assistant {
             message.content.retain(|block| !matches!(block, Block::Thinking { .. }));
             let contains_tool_call = message.content.iter().any(|block| matches!(block, Block::ToolUse { .. }));
@@ -594,6 +640,27 @@ fn normalize_new_messages(messages: Vec<Message>) -> Vec<Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screenshots_go_to_the_model_but_not_into_the_chat() {
+        let shot = |n: usize| Message {
+            role: Role::User,
+            content: vec![
+                Block::ToolResult { tool_use_id: n.to_string(), content: Some("[ATRIA_SCREENSHOT:shot-1.png]".into()), is_error: Some(false) },
+                Block::Image { data: "QQ==".into(), media: "image/png".into() },
+            ],
+        };
+        let mut messages: Vec<Message> = (0..3).map(shot).collect();
+        assert!(drop_pictures(&mut messages, 1));
+        assert_eq!(messages.iter().map(|m| m.content.len()).collect::<Vec<_>>(), [1, 1, 2]);
+        assert!(!drop_pictures(&mut messages, 1));
+        messages[2].content.push(Block::Text { text: BLIND_NOTE.into() });
+        let kept = normalize_new_messages(messages.clone());
+        assert!(kept.iter().all(|m| matches!(m.content.as_slice(), [Block::ToolResult { .. }])));
+        assert!(drop_pictures(&mut messages, 0) && !drop_pictures(&mut messages, 0));
+        assert!(refuses_pictures(400, "bad request") && refuses_pictures(500, "Image input is not supported"));
+        assert!(!refuses_pictures(429, "slow down") && !refuses_pictures(401, "bad key"));
+    }
 
     #[test]
     fn capped_answers_continue_without_leaking_internal_prompt_or_split_bubbles() {

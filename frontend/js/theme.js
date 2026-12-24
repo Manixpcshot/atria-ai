@@ -24,7 +24,28 @@ function paintTheme() {
   autosize();
   updateScrollButton();
 }
+// The other language needs every text of the page anew, so the page is loaded
+// again and opens where the choice was made.
+async function setLanguage(name) {
+  if (name === LANG || !['en', 'fa'].includes(name)) return;
+  const back = () => document.querySelectorAll('input[name="language"]').forEach((x) => { x.checked = x.value === LANG; });
+  if (st.run) { back(); return toast(t('An answer is still being written. Change the language when it is done.'), 'warn'); }
+  st.settings.language = name;
+  saveSettings();
+  localStorage.setItem(LS_LANG_SEEN, '1');
+  sessionStorage.setItem('atria.reopen', els.settingsModal.classList.contains('hidden') ? '' : 'look');
+  await flushChats();
+  reloadPage();
+}
+function reloadPage() { window.location.reload(); }
+// Said once: Atria was in Persian up to 0.32, and both languages are one click away.
+function offerLanguage() {
+  if (localStorage.getItem(LS_LANG_SEEN)) return;
+  localStorage.setItem(LS_LANG_SEEN, '1');
+  if (LANG === 'en') toast('Atria is in English now. آتریا فارسی هم هست.', '', { ms: 20000, action: { label: 'فارسی', run: () => setLanguage('fa') } });
+}
 function bindTheme() {
+  document.querySelectorAll('input[name="language"]').forEach((x) => { x.checked = x.value === LANG; x.onchange = () => { if (x.checked) setLanguage(x.value); }; });
   document.querySelectorAll('input[name="theme"]').forEach((x) => { x.onchange = () => { if (x.checked) setTheme(x.value); }; });
   paintTheme();
   document.querySelectorAll('input[name="zoom"]').forEach((x) => { x.onchange = () => { if (x.checked) setZoom(Number(x.value)); }; });
@@ -39,7 +60,7 @@ function bindTheme() {
 
 // The webview scales the whole page, so menus and the layout stay right.
 function applyZoom() {
-  return window.__atria.ui_zoom({ factor: st.settings.zoom }).catch((e) => { console.error('ui_zoom:', e); toast('اندازهٔ نوشته‌ها عوض نشد.', 'err'); });
+  return window.__atria.ui_zoom({ factor: st.settings.zoom }).catch((e) => { console.error('ui_zoom:', e); toast(t('The text size did not change.'), 'err'); });
 }
 function paintZoom() { document.querySelectorAll('input[name="zoom"]').forEach((x) => { x.checked = Number(x.value) === st.settings.zoom; }); }
 function setZoom(value) {
@@ -105,16 +126,16 @@ function paintWelcome() {
   els.wlFacts.replaceChildren(...[effModel(), folder].filter(Boolean).map((x) => h('bdi', { text: x, title: x, attrs: { dir: 'ltr' } })));
   const key = (text) => h('kbd', { text, attrs: { dir: 'ltr' } });
   const tips = codex
-    ? [[key('@'), 'نام یک فایل را در پیام می‌آورد'], [key('Shift+Tab'), 'دسترسی کدکس را عوض می‌کند']]
-    : [[key('/'), 'همهٔ دستورها را نشان می‌دهد'], [key('/code'), 'روی یک پوشهٔ کد کار می‌کند']];
+    ? [[key('@'), t('names a file in the message')], [key('Shift+Tab'), t('switches Codex access')]]
+    : [[key('/'), t('lists every command')], [key('/code'), t('works on a code folder')]];
   const recent = [...st.chats].filter((c) => c.messages.length).sort((a, b) => chatTime(b) - chatTime(a)).slice(0, 3);
   els.wlList.replaceChildren(
-    h('b', { text: 'برای شروع' }), ...tips.map(([k, text]) => h('p', null, k, h('span', { text }))),
+    h('b', { text: t('Getting started') }), ...tips.map(([k, text]) => h('p', null, k, h('span', { text }))),
     h('hr'),
-    h('b', { text: 'گفتگوهای اخیر' }),
-    ...(recent.length ? recent.map((c) => h('button.wl-chat', { onclick: () => switchChat(c.id) },
+    h('b', { text: t('Recent chats') }),
+    ...(recent.length ? recent.map((c) => h('button.wl-chat', { title: c.title, onclick: () => switchChat(c.id) },
       h('span', { text: c.title, attrs: { dir: 'auto' } }), h('small', { text: whenText(chatTime(c)) })))
-      : [h('p', null, h('span', { text: 'هنوز گفتگویی نیست.' }))]));
+      : [h('p', null, h('span', { text: t('No chats yet.') }))]));
 }
 
 /* ---------------- keys ---------------- */
@@ -124,7 +145,7 @@ function paintHints() {
   if (!els.keyHints || !terminalOn()) return;
   const codex = codexOn();
   const cycle = codex && st.settings.full_access_mode !== true;
-  const list = [['/', 'دستورها'], codex ? ['@', 'فایل‌ها'] : null, cycle ? ['Shift+Tab', 'دسترسی'] : null, st.sending ? ['Esc', 'توقف'] : ['Ctrl+K', 'جست‌وجو']];
+  const list = [['/', t('Commands')], codex ? ['@', t('Files')] : null, cycle ? ['Shift+Tab', t('Access')] : null, st.sending ? ['Esc', t('Stop')] : ['Ctrl+K', t('Search')]];
   els.keyHints.replaceChildren(...list.filter(Boolean).map(([k, text]) => h('span', null, h('kbd', { text: k, attrs: { dir: 'ltr' } }), text)));
 }
 const ACCESS_CYCLE = ['ask', 'auto', 'read'];
@@ -157,8 +178,8 @@ function terminalEscape() {
 
 /* ---------------- the line under an action ---------------- */
 
-const WORK_WORDS = ['فکر کردن', 'سبک‌سنگین کردن', 'سرنخ گرفتن', 'گره باز کردن', 'چای دم کردن', 'ورق زدن', 'کلنجار رفتن', 'نقشه کشیدن', 'مزه‌مزه کردن', 'سپیده زدن'];
-function workWord() { return 'در حال ' + WORK_WORDS[Math.floor(Math.random() * WORK_WORDS.length)] + '…'; }
+const WORK_WORDS = [t('Thinking…'), t('Weighing options…'), t('Following clues…'), t('Untangling…'), t('Brewing tea…'), t('Leafing through…'), t('Wrestling with it…'), t('Drawing a map…'), t('Mulling it over…'), t('Dawning…')];
+function workWord() { return WORK_WORDS[Math.floor(Math.random() * WORK_WORDS.length)]; }
 
 const TAIL_LINES = 4;
 // The result of a finished call in a few words, the way a person would report it.
@@ -166,24 +187,38 @@ function resultText(item) {
   const raw = String(item.out || '');
   const lines = clearMarkerOutput(raw).split('\n').filter((x) => x.trim());
   const cut = /\n…$/.test(raw.trimEnd());
-  const count = (n, what) => (cut ? 'بیش از ' : '') + faNum(n) + ' ' + what;
-  const took = item.ms >= 2000 ? '، ' + tookText(item.ms) : '';
+  const count = (n) => (cut ? t('more than {0}', num(n)) : num(n));
+  const took = item.ms >= 2000 ? t(', {0}', tookText(item.ms)) : '';
   const run = commandResult(item.name, raw);
-  if (run) return (run.exit ? 'کد خروجی ' + faNum(run.exit) : cleanTerminal(run.text).trim() ? 'اجرا شد' : 'اجرا شد، بدون خروجی') + took;
-  if (item.ok === false) return clip(lines[0] || 'خطا', 220) + took;
+  if (run) return (run.exit ? t('Exit code {0}', num(run.exit)) : cleanTerminal(run.text).trim() ? t('Ran') : t('Ran, no output')) + took;
+  if (item.ok === false) return clip(engineText(lines[0]) || t('Error'), 220) + took;
   const stat = reviewKind(item.name) === 'edit' ? diffStat(raw) : null;
-  if (stat) return [stat.added ? faNum(stat.added) + ' خط اضافه' : '', stat.removed ? faNum(stat.removed) + ' خط حذف' : ''].filter(Boolean).join(' و ') + (stat.added || stat.removed ? ' شد' : 'بی‌تغییر');
+  if (stat) {
+    const added = num(stat.added), removed = num(stat.removed);
+    if (stat.added && stat.removed) return t('Added {0} line{s}, removed {1}', added, removed);
+    return stat.added ? t('Added {0} line{s}', added) : stat.removed ? t('Removed {0} line{s}', removed) : t('No change');
+  }
   switch (item.name) {
-    case 'read_file': return count(raw.trimEnd().split('\n').length, 'خط خوانده شد');
+    case 'read_file': return t('Read {0} line{s}', count(raw.trimEnd().split('\n').length));
     case 'search_files': {
       const hits = lines.map((x) => /^(.+?):\d+:/.exec(x)).filter(Boolean);
-      if (hits.length) return count(hits.length, 'نتیجه') + ' در ' + faNum(new Set(hits.map((x) => x[1])).size) + ' فایل';
+      if (hits.length) return t('{0} result{s} in {1} file{s1}', count(hits.length), num(new Set(hits.map((x) => x[1])).size));
       break;
     }
-    case 'list_files': case 'find_files': if (lines.length > 1) return count(lines.length, 'مورد'); break;
+    case 'web_search': case 'multi_search': {
+      const hits = lines.filter((x) => /^\d+\. \S/.test(x)).length;
+      if (hits) return t('{0} result{s}', count(hits));
+      break;
+    }
+    case 'open_web_page': {
+      const title = /^Title: (.+)$/m.exec(raw);
+      if (title) return clip(title[1], 160) + took;
+      break;
+    }
+    case 'list_files': case 'find_files': if (lines.length > 1) return t('{0} item{s}', count(lines.length)); break;
     default:
   }
-  return lines.length === 1 && lines[0].length <= 160 ? lines[0] : 'انجام شد' + took;
+  return lines.length === 1 && lines[0].length <= 160 ? saidByEngine(item, lines[0]) : t('Done{0}', took);
 }
 function setToolSum(card, text, tone) {
   const node = card.querySelector('.tool-sum');
@@ -196,6 +231,6 @@ function setToolTail(card, output) {
   const lines = cleanTerminal(output).split('\n').map((x) => x.trimEnd()).filter(Boolean);
   const hidden = lines.length - TAIL_LINES;
   node.textContent = lines.slice(-TAIL_LINES).join('\n');
-  node.dataset.more = hidden > 0 ? `… ${faNum(hidden)} خط پیش از این` : '';
+  node.dataset.more = hidden > 0 ? t('… {0} line{s} before this', num(hidden)) : '';
   setHidden(node, !lines.length);
 }

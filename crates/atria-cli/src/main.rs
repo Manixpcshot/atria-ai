@@ -402,7 +402,8 @@ fenced code blocks only when needed. Match the user's language.";
         base.to_string()
             + " You have full Claude-Code-style powers in the current working directory: \
 file tools (any path), terminal (run_command, run_code — PowerShell/Python/Node/sh) and \
-computer tools (system_info, open_windows_settings). Use them proactively when asked; \
+computer tools (system state, opening apps and documents, clipboard, screenshots; on Windows also \
+windows and Settings pages). Use them proactively when asked; \
 every action is logged for the user."
     } else {
         base.to_string()
@@ -532,7 +533,7 @@ fn tool_detail(name: &str, input: &Value) -> String {
             .and_then(Value::as_array)
             .map(|q| q.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" | "))
             .unwrap_or_default(),
-        "list_files" | "read_file" | "write_file" | "edit_file" | "extract_text" | "git_changes" => input
+        "list_files" | "read_file" | "write_file" | "edit_file" | "extract_text" | "git_changes" | "open_path" => input
             .get("path")
             .and_then(Value::as_str)
             .unwrap_or("")
@@ -542,7 +543,10 @@ fn tool_detail(name: &str, input: &Value) -> String {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string(),
-        "system_info" => String::new(),
+        "open_app" => input.get("name").and_then(Value::as_str).unwrap_or("").to_string(),
+        "list_apps" => input.get("search").and_then(Value::as_str).unwrap_or("").to_string(),
+        "clipboard" | "window_action" | "media_control" => input.get("action").and_then(Value::as_str).unwrap_or("").to_string(),
+        "system_info" | "list_windows" | "screenshot" => String::new(),
         "remember" => input
             .get("title")
             .or_else(|| input.get("content"))
@@ -553,19 +557,18 @@ fn tool_detail(name: &str, input: &Value) -> String {
     }
 }
 
-/// English one-line summary of a tool result (the core speaks Persian in its
-/// wrapper lines; the CLI UI stays English).
+/// One-line summary of a tool result.
 fn tool_end_summary(name: &str, output: &str) -> String {
     if output.contains("[ATRIA_PENDING_") {
         return tx!("prepared — you decide after the answer", "آماده شد — بعد از پاسخ تصمیم با توست").to_string();
     }
     if name == "run_command" || name == "run_code" {
-        if let Some((_, after_code)) = output.split_once("کد خروجی: ") {
+        if let Some((_, after_code)) = output.split_once("Exit code: ") {
             let exit: String = after_code
                 .chars()
                 .take_while(|ch| ch.is_ascii_digit() || *ch == '-')
                 .collect();
-            if let Some((_, out_part)) = after_code.split_once("خروجی:\n") {
+            if let Some((_, out_part)) = after_code.split_once("Output:\n") {
                 let fl = truncate_chars(&first_line(out_part).trim(), 120);
                 if fl.is_empty() {
                     return format!("exit {exit}");
@@ -1827,7 +1830,7 @@ mod tests {
     fn prepared_changes_are_recognised() {
         let out = "This edit is staged only.\n[ATRIA_PENDING_EDIT:e1]\n[ATRIA_DIFF_STAT:1-0]\n--- current\n+++ proposed\n+hi";
         assert_eq!(Staged::of(out, "a.txt"), Some(Staged::Edit { id: "e1".into(), path: "a.txt".into(), diff: "--- current\n+++ proposed\n+hi".into() }));
-        let out = "[ATRIA_PENDING_URL:url-1]\nپیوند فقط پیش‌نمایش شده است. نشانی: https://a.b/c\nبرای بازکردن تأیید کن.";
+        let out = "[ATRIA_PENDING_URL:url-1]\nThe link is only prepared. Address: https://a.b/c\nConfirm to open it.";
         assert_eq!(Staged::of(out, ""), Some(Staged::Url { id: "url-1".into(), url: "https://a.b/c".into() }));
         assert_eq!(Staged::of("ok", ""), None);
         assert!(is_yes(" Y\n") && is_yes("بله") && !is_yes("") && !is_yes("no"));
@@ -1909,6 +1912,9 @@ mod tests {
 
         let v = serde_json::json!({"area": "power"});
         assert_eq!(tool_detail("open_windows_settings", &v), "power");
+        assert_eq!(tool_detail("open_app", &serde_json::json!({"name": "Calculator"})), "Calculator");
+        assert_eq!(tool_detail("clipboard", &serde_json::json!({"action": "write", "text": "x"})), "write");
+        assert_eq!(tool_detail("screenshot", &serde_json::json!({})), "");
 
         // unknown tool falls back to a truncated json view — must not panic
         let v = serde_json::json!({"x": [1, 2, 3]});
@@ -1934,10 +1940,10 @@ mod tests {
     }
 
     #[test]
-    fn tool_end_summary_translates_terminal_wrapper() {
-        let out = "دستور اجرا شد. کد خروجی: 0\nپوشهٔ اجرا: /x\nخروجی:\nhello-from-mock\nsecond line";
+    fn tool_end_summary_reads_the_command_report() {
+        let out = "The command ran. Exit code: 0\nFolder: /x\nOutput:\nhello-from-mock\nsecond line";
         assert_eq!(tool_end_summary("run_command", out), "exit 0 · hello-from-mock");
-        let out2 = "دستور اجرا شد. کد خروجی: 1\nپوشهٔ اجرا: /x\nخروجی:\n";
+        let out2 = "The command ran. Exit code: 1\nFolder: /x\nOutput:\n";
         assert_eq!(tool_end_summary("run_command", out2), "exit 1");
         assert!(tool_end_summary("write_file", "staged\n[ATRIA_PENDING_EDIT:e1]\n+x").starts_with("prepared"));
         // non-terminal or unparseable output falls back to the raw first line

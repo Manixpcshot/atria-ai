@@ -48,7 +48,7 @@ pub fn validate(url: &str) -> Result<(), String> {
     if u.starts_with("http://") || u.starts_with("https://") || u.starts_with("socks5://") || u.starts_with("socks5h://") {
         Ok(())
     } else {
-        Err("آدرس پروکسی باید با http:// یا socks5:// شروع شود (مثلاً http://127.0.0.1:7890)".into())
+        Err("The proxy address must start with http:// or socks5:// (for example http://127.0.0.1:7890)".into())
     }
 }
 

@@ -52,16 +52,16 @@ function setHidden(node, hidden) { if (node) node.classList.toggle('hidden', !!h
 
 /* ---------------- text, numbers, dates ---------------- */
 
-// Keeps a Latin fragment in its own direction inside Persian text.
+// Keeps a Latin fragment in its own direction inside a sentence.
 function ltr(text) { return '\u2066' + text + '\u2069'; }
 // Isolates text of unknown direction (chat titles, file names, project names).
 function iso(text) { return '\u2068' + text + '\u2069'; }
-function errText(e) { return String((e && e.message) || e || 'خطای ناشناخته'); }
-function faNum(n) { return Number(n || 0).toLocaleString('fa-IR', { useGrouping: false }); }
+function errText(e) { return engineText((e && e.message) || e || t('Unknown error')); }
+function num(n) { return Number(n || 0).toLocaleString(LOCALE, { useGrouping: false }); }
 function fmtN(n) {
   const v = Number(n || 0);
-  if (v <= 999) return faNum(v);
-  return (v / 1000).toLocaleString('fa-IR', { maximumFractionDigits: v < 10000 ? 1 : 0 }) + ' هزار';
+  if (v <= 999) return num(v);
+  return t('{0}k', (v / 1000).toLocaleString(LOCALE, { maximumFractionDigits: v < 10000 ? 1 : 0 }));
 }
 function fmtBytes(n) {
   const v = Number(n || 0);
@@ -77,25 +77,25 @@ function dayStart(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d
 // Whole calendar days between two moments. Rounded, because a day around a
 // clock change has 23 or 25 hours.
 function daysAgo(ts) { return Math.round((dayStart(Date.now()) - dayStart(ts)) / 86400000); }
-function clockText(ts) { return new Date(ts).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }); }
+function clockText(ts) { return new Date(ts).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }); }
 function whenText(ts) {
   if (!ts) return '';
   const days = daysAgo(ts);
   if (days <= 0) return clockText(ts);
-  if (days === 1) return 'دیروز ' + clockText(ts);
-  if (days < 7) return new Date(ts).toLocaleDateString('fa-IR', { weekday: 'long' });
-  return new Date(ts).toLocaleDateString('fa-IR');
+  if (days === 1) return t('Yesterday {0}', clockText(ts));
+  if (days < 7) return new Date(ts).toLocaleDateString(LOCALE, { weekday: 'long' });
+  return new Date(ts).toLocaleDateString(LOCALE, { dateStyle: LANG === 'fa' ? 'short' : 'medium' });
 }
 function fullDateText(ts) {
-  return ts ? new Date(ts).toLocaleString('fa-IR', { dateStyle: 'long', timeStyle: 'short' }) : '';
+  return ts ? new Date(ts).toLocaleString(LOCALE, { dateStyle: 'long', timeStyle: 'short' }) : '';
 }
 function agoText(ts) {
   const min = Math.floor((Date.now() - Number(ts || 0)) / 60000);
   if (!ts || min < 0) return '';
-  if (min < 1) return 'همین حالا';
-  if (min < 60) return faNum(min) + ' دقیقه پیش';
-  if (min < 1440) return faNum(Math.floor(min / 60)) + ' ساعت پیش';
-  return faNum(Math.floor(min / 1440)) + ' روز پیش';
+  if (min < 1) return t('Just now');
+  if (min < 60) return t('{0} min ago', num(min));
+  if (min < 1440) return t('{0} h ago', num(Math.floor(min / 60)));
+  return t('{0} day{s} ago', num(Math.floor(min / 1440)));
 }
 
 /* ---------------- clipboard ---------------- */
@@ -122,7 +122,7 @@ async function copyText(text) {
 // Shows the check mark only when the text really reached the clipboard.
 async function copyWithFeedback(button, text) {
   const done = await copyText(text);
-  if (!done) { toast('کپی نشد. متن را انتخاب کن و دستی کپی بگیر.', 'err'); return false; }
+  if (!done) { toast(t('Not copied. Select the text and copy it by hand.'), 'err'); return false; }
   if (button && button.classList) {
     button.classList.add('done');
     setTimeout(() => button.classList.remove('done'), 1400);
@@ -132,7 +132,7 @@ async function copyWithFeedback(button, text) {
 
 /* ---------------- toasts ---------------- */
 
-// opts.action = { label, run } adds one button (used for «بازگرداندن»).
+// opts.action = { label, run } adds one button (used for Undo).
 function toast(message, kind, opts) {
   if (!els.toasts) return null;
   const text = String(message);
@@ -148,7 +148,7 @@ function toast(message, kind, opts) {
     setTimeout(() => node.remove(), 220);
   };
   if (action) node.appendChild(h('button.toast-action', { text: action.label, onclick: () => { leave(); action.run(); } }));
-  if (long || action) node.appendChild(iconButton('close', 'بستن پیام', leave, 'toast-x'));
+  if (long || action) node.appendChild(iconButton('close', t('Dismiss'), leave, 'toast-x'));
   timer = setTimeout(leave, life);
   node.addEventListener('mouseenter', () => clearTimeout(timer));
   node.addEventListener('mouseleave', () => { clearTimeout(timer); timer = setTimeout(leave, 2000); });
@@ -205,8 +205,8 @@ function ask({ title, body, yes, no, danger }) {
   els.askTitle.textContent = title;
   els.askBody.textContent = body || '';
   setHidden(els.askBody, !body);
-  els.askYes.textContent = yes || 'ادامه';
-  els.askNo.textContent = no || 'انصراف';
+  els.askYes.textContent = yes || t('Continue');
+  els.askNo.textContent = no || t('Cancel');
   els.askYes.classList.toggle('danger', !!danger);
   els.askYes.classList.toggle('primary', !danger);
   return new Promise((resolve) => {
@@ -233,7 +233,8 @@ function placeMenu(menu, anchor) {
   const r = anchor.getBoundingClientRect();
   const w = Math.min(menu.offsetWidth || 300, window.innerWidth - 16);
   const box = Math.min(menu.offsetHeight || 320, window.innerHeight - 16);
-  const left = Math.min(Math.max(8, r.right - w), Math.max(8, window.innerWidth - w - 8));
+  const from = LANG === 'fa' ? r.right - w : r.left; // the edge where reading starts
+  const left = Math.min(Math.max(8, from), Math.max(8, window.innerWidth - w - 8));
   const above = r.top - box - 8;
   const top = above >= 8 ? above : Math.min(r.bottom + 8, window.innerHeight - box - 8);
   menu.style.left = left + 'px';
