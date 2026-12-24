@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Atria</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="themes.css">
   <link rel="stylesheet" href="theme-terminal.css">
+  <link rel="stylesheet" href="motion.css">
   <!-- before the first paint, or the other design or language would flash -->
-  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = s.theme === 'terminal' ? 'terminal' : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
+  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = ['day', 'midnight', 'aurora', 'terminal'].includes(s.theme) ? s.theme : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
 </head>
 <body>
   <!-- Icons: Lucide (ISC License, parts MIT from Feather); the notice is in icons/LICENSE.txt -->
@@ -157,7 +159,7 @@
               <span class="ctx-meter hidden" id="ctxMeter"></span>
               <span class="bar-gap"></span>
               <button class="model-pick" id="modelPick" type="button" aria-haspopup="dialog" aria-controls="modelMenu" aria-expanded="false">
-                <span class="mp-name" id="mpName" dir="ltr"></span><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>
+                <span class="mp-mark" id="mpMark" aria-hidden="true"></span><span class="mp-name" id="mpName" dir="ltr"></span><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>
               </button>
               <button class="send-btn" id="btnSend" type="button" title="Send (Enter)" aria-label="Send" disabled><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button>
               <button class="send-btn stop hidden" id="btnStop" type="button" title="Stop the answer" aria-label="Stop the answer"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg></button>
@@ -244,6 +246,8 @@
             <div class="cx-gallery-head">
               <h3>Choose a service</h3>
               <p>The address and API format are filled in for you; then you only enter the key.</p>
+              <label class="cx-find"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="connFind" dir="auto" autocomplete="off" spellcheck="false" aria-label="Search services" placeholder="Search services, for example Dahl"></label>
+              <div class="cx-kinds" id="connKinds" role="group" aria-label="Kinds of service"></div>
             </div>
             <div id="connPresets"></div>
           </section>
@@ -540,13 +544,28 @@
             <div class="looks" role="radiogroup" aria-label="App design">
               <label class="look" data-find="تم تاریک تیره dark theme dawn">
                 <input type="radio" name="theme" value="dawn">
-                <span class="look-shot shot-dawn" aria-hidden="true"><i class="s-side"></i><i class="s-sun"></i><i class="s-hi"></i><i class="s-box"></i></span>
-                <span class="look-copy"><b>Dawn</b><span>A window with a morning horizon, message bubbles and rounded cards.</span></span>
+                <span class="look-shot shot-dawn" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Dawn</b><span>A dark window with a morning horizon.</span></span>
+              </label>
+              <label class="look" data-find="تم روشن سفید روز light white theme day">
+                <input type="radio" name="theme" value="day">
+                <span class="look-shot shot-day" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Day</b><span>Light and airy, for bright rooms.</span></span>
+              </label>
+              <label class="look" data-find="تم سیاه مشکی شب black dark oled theme midnight">
+                <input type="radio" name="theme" value="midnight">
+                <span class="look-shot shot-midnight" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Midnight</b><span>Pure black under a crescent moon; easy on OLED screens.</span></span>
+              </label>
+              <label class="look" data-find="تم سبز شفق green dark theme aurora">
+                <input type="radio" name="theme" value="aurora">
+                <span class="look-shot shot-aurora" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Aurora</b><span>Deep green night with northern lights.</span></span>
               </label>
               <label class="look" data-find="تم تاریک تیره dark theme terminal">
                 <input type="radio" name="theme" value="terminal">
                 <span class="look-shot shot-term" aria-hidden="true"><i class="s-me"></i><i class="s-a"></i><i class="s-b"></i><i class="s-diff"></i><i class="s-c"></i><i class="s-ask"></i></span>
-                <span class="look-copy"><b>Terminal</b><span data-t="terminal">In the style of <bdi dir="ltr">Claude Code</bdi>: a prompt line, one line per action and its result right below it.</span></span>
+                <span class="look-copy"><b>Terminal</b><span data-t="terminal">In the style of <bdi dir="ltr">Claude Code</bdi>: one line per action, its result below.</span></span>
               </label>
             </div>
           </section>
@@ -856,7 +875,9 @@
   <script src="js/md.js"></script>
   <script src="js/bridge.js"></script>
   <script src="js/core.js"></script>
+  <script src="js/motion.js"></script>
   <script src="js/persona.js"></script>
+  <script src="js/provider-logos.js"></script>
   <script src="js/providers.js"></script>
   <script src="js/projects.js"></script>
   <script src="js/state.js"></script>

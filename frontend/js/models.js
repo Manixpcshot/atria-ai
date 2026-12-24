@@ -6,6 +6,7 @@ function updateModelPick() {
   const conn = activeConn();
   const problem = connProblem(conn);
   els.mpName.textContent = model || (conn && conn.kind === 'deepseek_web' ? 'DeepSeek' : t('Choose a model'));
+  els.mpMark.replaceChildren(...(conn ? connMark(conn).childNodes : []));
   els.modelPick.classList.toggle('needs-setup', !!problem);
   els.modelPick.title = conn ? `${model || kindLabel(conn.kind)} · ${conn.name}${problem ? '\n' + problem : ''}` : t('No connection yet');
   els.modelPick.setAttribute('aria-label', conn ? t('Model: {0}; connection: {1}', model || kindLabel(conn.kind), conn.name) : t('Choose a model'));
@@ -16,9 +17,9 @@ function modelCapabilities(conn, model) {
   const name = String(model || '');
   const saved = (conn && conn.capabilities && conn.capabilities[model]) || {};
   const guess = {
-    vision: /(vision|\bvl\b|gpt-4o|gpt-4\.1|gpt-5|gemini|claude-(3|opus|sonnet|haiku)|pixtral|llava|qwen.*vl)/i.test(name),
+    vision: /(vision|\bvl\b|gpt-4o|gpt-4\.1|gpt-[5-9]|gemini|gemma-?[3-9]|claude-(?!instant|2)|pixtral|llava|llama-4|grok-[4-9]|qwen.*vl)/i.test(name),
     tools: !!conn && conn.kind !== 'deepseek_web',
-    reasoning: /(reason|thinking|(^|[-_/])o[1-9]([-.]|$)|r1|qwq|deepseek.*reason)/i.test(name),
+    reasoning: /(reason|thinking|(^|[-_/])o[1-9]([-.]|$)|\br1\b|qwq|gpt-[5-9]|gpt-oss)/i.test(name),
   };
   const pick = (key) => (typeof saved[key] === 'boolean' ? saved[key] : guess[key]);
   return { vision: pick('vision'), tools: pick('tools'), reasoning: pick('reasoning') };
@@ -38,14 +39,19 @@ function isFavorite(conn, model) { return (conn.favorites || []).includes(model)
 
 function closeModelMenu() {
   setHidden(els.modelMenu, true);
+  els.modelMenu.inert = true; // it is still there while it fades
   els.modelPick.setAttribute('aria-expanded', 'false');
 }
 function openModelMenu() {
+  els.modelMenu.inert = false;
   renderModelMenu();
   placeMenu(els.modelMenu, els.modelPick);
   // The card belongs to the composer: it starts where the composer starts.
   const edge = els.input.closest('.composer').getBoundingClientRect().left;
-  els.modelMenu.style.left = Math.max(8, Math.min(edge, window.innerWidth - els.modelMenu.offsetWidth - 8)) + 'px';
+  const left = Math.max(8, Math.min(edge, window.innerWidth - els.modelMenu.offsetWidth - 8));
+  els.modelMenu.style.left = left + 'px';
+  const pick = els.modelPick.getBoundingClientRect();
+  els.modelMenu.style.transformOrigin = `${Math.round(pick.left + pick.width / 2 - left)}px ${els.modelMenu.offsetTop < pick.top ? '100%' : '0'}`;
   els.modelPick.setAttribute('aria-expanded', 'true');
   const current = els.modelMenu.querySelector('.mp-option.active');
   if (current) current.scrollIntoView({ block: 'nearest' });
@@ -57,6 +63,16 @@ function openModelMenu() {
 const TONES = [[0.2, t('Precise'), t('For code, translation and maths')], [0.7, t('Balanced'), t('For most things')], [1, t('Creative'), t('For ideas and stories')]];
 let modelView = 'all'; // 'all', 'fav' or the id of a connection
 
+// The last models that were chosen, newest first, without the one in use.
+const RECENT_MAX = 6;
+function recentModels() {
+  return (st.settings.recent_models || []).map((x) => ({ conn: st.conns.find((c) => c.id === x.c && c.enabled !== false), model: x.m }))
+    .filter((x) => x.conn && x.conn.models.includes(x.model) && !(x.conn === activeConn() && x.model === effModel())).slice(0, 3);
+}
+function rememberModel(connId, model) {
+  if (!model) return;
+  st.settings.recent_models = [{ c: connId, m: model }, ...(st.settings.recent_models || []).filter((x) => x.c !== connId || x.m !== model)].slice(0, RECENT_MAX);
+}
 function modelNameEl(model) {
   // «vendor/model»: the vendor is the same on many lines, the model is not.
   const at = model.lastIndexOf('/') + 1;
@@ -77,7 +93,7 @@ function renderModelMenu() {
   /* models */
   const groups = conns.map((conn) => {
     const problem = connProblem(conn);
-    const root = h('section.mp-group', null, h('div.mp-group-head', null,
+    const root = h('section.mp-group', null, h('div.mp-group-head', null, connMark(conn, 'sm'),
       h('bdi.mp-group-name', { text: conn.name || t('Unnamed connection') }), h('span.mp-group-meta', { text: kindLabel(conn.kind) })));
     const rows = conn.models.map((model) => {
       const current = conn === active && model === selected;
@@ -89,7 +105,7 @@ function renderModelMenu() {
         star.setAttribute('aria-label', star.title);
         star.setAttribute('aria-pressed', String(on));
       };
-      star.onclick = (e) => { if (e && e.stopPropagation) e.stopPropagation(); toggleModelFavorite(conn, model); paintStar(); paintSide(); filter(); };
+      star.onclick = (e) => { if (e && e.stopPropagation) e.stopPropagation(); toggleModelFavorite(conn, model); paintStar(); pop(star); paintSide(); filter(); };
       paintStar();
       const pick = h('button.mp-option', { cls: current ? 'active' : '', data: { model, connectionId: conn.id }, attrs: { 'aria-pressed': String(current) }, onclick: () => chooseModelFor(conn.id, model) },
         h('i.mp-dot', null, current ? iconEl('check') : null), modelNameEl(model), capsEl(conn, model));
@@ -106,21 +122,34 @@ function renderModelMenu() {
     results.appendChild(root);
     return { root, conn, rows, hint };
   });
+  // What was used lately is one click away, above the full list.
+  const lately = recentModels();
+  const recent = h('div.mp-recent', { attrs: { role: 'group', 'aria-label': t('Used recently') } }, h('span.mp-recent-title', { text: t('Recent') }),
+    lately.map((x) => h('button.mp-recent-item', { title: `${x.model} · ${x.conn.name}`, onclick: () => chooseModelFor(x.conn.id, x.model) }, connMark(x.conn, 'sm'), h('bdi', { text: x.model.slice(x.model.lastIndexOf('/') + 1), attrs: { dir: 'ltr' } }))));
+  results.prepend(recent);
+  // A service that is not connected yet can be found and added from here.
+  const more = h('section.mp-group.mp-more.hidden');
   const empty = h('div.mp-empty.hidden');
-  results.appendChild(empty);
+  results.append(empty, more);
 
   /* connections */
   function paintSide() {
     const item = (view, label, mark, count) => h('button.mp-side-item', {
       cls: modelView === view ? 'on' : '', attrs: { 'aria-pressed': String(modelView === view) },
-      onclick: () => { modelView = view; search.value = ''; paintSide(); filter(); results.scrollTop = 0; },
+      onclick: () => { slideLit(side, '.on', () => { modelView = view; search.value = ''; paintSide(); }); filter(); results.scrollTop = 0; freshen(results); },
     }, mark, h('bdi', { text: label, title: label }), h('small', { text: count ? num(count) : '' }));
     const stars = conns.reduce((n, c) => n + c.models.filter((m) => isFavorite(c, m)).length, 0);
     side.innerHTML = '';
     side.append(item('all', t('All'), iconEl('list'), conns.reduce((n, c) => n + c.models.length, 0)), item('fav', t('Starred'), iconEl('star'), stars));
     if (conns.length) side.appendChild(h('div.mp-side-title', { text: t('Connections') }));
-    for (const c of conns) side.appendChild(item(c.id, c.name || t('Unnamed connection'), h('i.mp-state', { cls: connProblem(c) ? 'warn' : 'ok', title: connProblem(c) || t('Ready') }), c.models.length));
+    for (const c of conns) side.appendChild(item(c.id, c.name || t('Unnamed connection'), sideMark(c), c.models.length));
     side.appendChild(h('button.mp-manage', { onclick: () => { closeModelMenu(); openConns(null); } }, iconEl('plus'), t('Add and manage')));
+  }
+
+  function sideMark(c) {
+    const mark = connMark(c, 'sm'), problem = connProblem(c);
+    mark.appendChild(h('i.mp-state', { cls: problem ? 'warn' : 'ok', title: problem || t('Ready') }));
+    return mark;
   }
 
   function filter() {
@@ -142,7 +171,13 @@ function renderModelMenu() {
       }
       setHidden(g.root, !any);
     }
-    setHidden(empty, shown > 0);
+    setHidden(recent, !!q || modelView !== 'all' || !lately.length);
+    const services = q.length > 1 ? findProviders(q).filter(([id, x]) => x.base && !st.conns.some((c) => matchingTemplate(c) === id)).slice(0, 6) : [];
+    more.replaceChildren(...(services.length ? [h('div.mp-group-head', null, h('span.mp-group-name', { text: t('Not connected yet') })),
+      ...services.map(([id, x]) => h('button.mp-service', { onclick: () => { closeModelMenu(); openConns(null); createConnFrom(id); } },
+        markEl(x, 'sm'), h('bdi.mp-service-name', { text: x.label }), h('small', { text: hostOf(x.base), attrs: { dir: 'ltr' } }), h('b', { text: t('Add') })))] : []));
+    setHidden(more, !services.length);
+    setHidden(empty, shown > 0 || services.length > 0);
     empty.textContent = !groups.length ? t('You have no connections yet.') : q ? t('No model matches this.') : t('Star the models you use most to collect them here.');
   }
 
@@ -156,7 +191,7 @@ function renderModelMenu() {
     const near = TONES.reduce((a, b) => (Math.abs(b[0] - temp) < Math.abs(a[0] - temp) ? b : a));
     [...tones.children].forEach((b, i) => { b.classList.toggle('on', TONES[i] === near); b.setAttribute('aria-pressed', String(TONES[i] === near)); });
   };
-  for (const [temp, label, use] of TONES) tones.appendChild(h('button', { text: label, title: t('{0} · temperature {1}', use, temp), onclick: () => { st.settings.temp = temp; saveSettings(); paintTones(); paintTemp(); } }));
+  for (const [temp, label, use] of TONES) tones.appendChild(h('button', { text: label, title: t('{0} · temperature {1}', use, temp), onclick: () => { st.settings.temp = temp; saveSettings(); slideLit(tones, '.on', paintTones); paintTemp(); } }));
   paintTones();
   menu.appendChild(h('div.mp-foot', null, tones, h('span.bar-gap'), think));
 
@@ -165,7 +200,7 @@ function renderModelMenu() {
   search.onkeydown = (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
-    const first = options()[0];
+    const first = options()[0] || more.querySelector('button');
     if (first) first.click();
   };
   // The arrows walk through the models only; Tab reaches everything else.
@@ -183,6 +218,8 @@ function renderModelMenu() {
 function chooseModelFor(connId, model) {
   const conn = st.conns.find((c) => c.id === connId);
   if (!conn) return;
+  rememberModel(st.activeConnId, effModel());
+  rememberModel(connId, model);
   conn.lastModel = model;
   st.settings.model = model;
   saveConns();

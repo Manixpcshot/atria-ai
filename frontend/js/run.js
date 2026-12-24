@@ -82,7 +82,7 @@ function closeGroup(run) {
   run.step = null;
   group.panel.classList.remove('live');
   paintGroup(group);
-  if (!group.panel._touched && !flowNeedsReview(group.items)) setPanelOpen(group.panel, false);
+  if (!group.panel._touched && !flowNeedsReview(group.items)) fold(group.panel.querySelector('.run-body'), () => setPanelOpen(group.panel, false));
 }
 
 /* ---------------- text ---------------- */
@@ -394,8 +394,11 @@ function startTurn(older) {
   st.run = newRun(chat);
   if (older && older.length) st.run.older = older.slice(-(MAX_VERSIONS - 1));
   setSending(true);
-  setHidden(els.empty, true);
-  if (els.frame) els.frame.classList.remove('home');
+  st.run.view.wrap.classList.add('fresh');
+  moveComposer(() => {
+    setHidden(els.empty, true);
+    if (els.frame) els.frame.classList.remove('home');
+  });
   els.messages.appendChild(st.run.view.wrap);
   forceScrollBottom(true);
   tickRun(st.run);

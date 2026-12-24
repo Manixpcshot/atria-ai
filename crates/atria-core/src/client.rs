@@ -735,9 +735,6 @@ pub fn models_url(kind: ApiKind, base: &str) -> String {
         let query = if is_host(base, "api.anthropic.com") { "?limit=1000" } else { "" };
         return format!("{root}/models{query}");
     }
-    if is_host(base, "models.github.ai") {
-        return "https://models.github.ai/catalog/models".to_string();
-    }
     let chat = crate::openai::chat_completions_url(base);
     let root = chat.trim_end_matches("/chat/completions");
     let after_scheme = root.split_once("://").map(|(_, r)| r).unwrap_or(root);
@@ -750,7 +747,7 @@ fn is_host(base: &str, host: &str) -> bool {
 }
 
 /// Model ids out of a catalog response: `{"data": [{"id": …}]}` (OpenAI,
-/// Anthropic) or a bare array (Together, GitHub Models). `None` means the
+/// Anthropic) or a bare array (Together). `None` means the
 /// body is not a model catalog at all; an empty catalog is a valid answer.
 fn parse_model_ids(text: &str) -> Option<Vec<String>> {
     let v: Value = serde_json::from_str(text).ok()?;
@@ -953,14 +950,14 @@ mod tests {
                 "https://generativelanguage.googleapis.com/v1beta/openai",
                 "https://generativelanguage.googleapis.com/v1beta/openai/models",
             ),
-            ("https://models.github.ai/inference", "https://models.github.ai/catalog/models"),
+            ("https://inference.dahl.global/v1", "https://inference.dahl.global/v1/models"),
         ] {
             assert_eq!(models_url(ApiKind::OpenAi, base), want, "{base}");
         }
         for (base, want) in [
             ("https://api.anthropic.com", "https://api.anthropic.com/v1/models?limit=1000"),
             ("https://api.atria-asi.ai/v1/messages", "https://api.atria-asi.ai/v1/models"),
-            ("https://opencode.ai/zen", "https://opencode.ai/zen/v1/models"),
+            ("https://opencode.ai/inference/anthropic/v1", "https://opencode.ai/inference/anthropic/v1/models"),
         ] {
             assert_eq!(models_url(ApiKind::Anthropic, base), want, "{base}");
         }

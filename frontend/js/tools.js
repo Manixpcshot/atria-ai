@@ -200,7 +200,7 @@ function planCardEl(steps) {
 // A line that says what was done. It opens to the command, the diff or the
 // output. `item` is the same object that is saved with the answer.
 function toolCardEl(item, pending) {
-  const toggle = () => { card.classList.toggle('open'); card._touched = true; };
+  const toggle = () => { fold(card.querySelector('.tool-io'), () => card.classList.toggle('open')); card._touched = true; };
   const card = h('div.tool-card', { cls: pending ? 'pending' : '', data: { tool: item.name || '' } },
     h('button.tool-head', { onclick: toggle },
       iconEl(toolIcon(item.name), 'tool-ic'),

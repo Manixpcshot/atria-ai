@@ -41,7 +41,9 @@ function send() {
   closeSearch();
   closeSnippetMenu();
   closeMention();
-  els.messages.appendChild(messageEl(message));
+  const sent = messageEl(message);
+  sent.classList.add('fresh');
+  els.messages.appendChild(sent);
   els.input.value = '';
   clearAttach();
   startTurn();
@@ -193,7 +195,7 @@ const SLASH = [
   ['chat', t('Normal chat'), () => setCodex(false)],
   ['project', t("Choose this chat's project"), () => openProjectMenu()],
   ['think', t("Show or hide the model's thinking"), () => { toggleThinking(); toast(st.settings.thinking ? t("The model's thinking is shown.") : t("The model's thinking is hidden."), 'ok'); }],
-  ['theme', t("Switch the app's design"), () => toggleTheme()],
+  ['theme', t('Next design: Dawn, Day, Midnight, Aurora, Terminal'), () => nextTheme()],
   ['memory', t('Long-term memory'), () => openMemory()],
   ['schedule', t('Schedule'), () => openSchedule()],
   ['snippets', t('Snippets'), () => openSnippets()],
@@ -431,8 +433,9 @@ function bindComposer() {
   els.btnChatSearch.onclick = openSearch;
   els.chipThink.onclick = toggleThinking;
   els.fullAccessIndicator.onclick = () => { closeMoreMenu(); setFullAccessMode(st.settings.full_access_mode !== true); };
-  els.codexChatBtn.onclick = () => setCodex(false);
-  els.codexCodeBtn.onclick = () => setCodex(true);
+  const modes = els.codexChatBtn.parentElement;
+  els.codexChatBtn.onclick = () => slideLit(modes, '.on', () => setCodex(false));
+  els.codexCodeBtn.onclick = () => slideLit(modes, '.on', () => setCodex(true));
   els.projectChip.onclick = (e) => {
     e.stopPropagation();
     if (els.projectMenu.classList.contains('hidden')) openProjectMenu(); else closeProjectMenu();

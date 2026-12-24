@@ -19,10 +19,17 @@ function normConn(c) {
     lastHealth: c.lastHealth && typeof c.lastHealth === 'object' ? c.lastHealth : null,
   };
 }
+// A service that moved keeps working: the saved address follows it.
+function followMove(c) {
+  const here = normEndpoint(chatEndpoint(c.kind, c.base));
+  const moved = Object.values(CONN_TEMPLATES).find((x) => x.was && x.kind === c.kind && normEndpoint(chatEndpoint(x.kind, x.was)) === here);
+  if (moved && here) { c.base = moved.base; c.lastHealth = null; }
+  return c;
+}
 function loadConns() {
   try {
     const a = JSON.parse(localStorage.getItem(LS_CONNS) || '[]');
-    if (Array.isArray(a)) return a.map(normConn).filter(Boolean);
+    if (Array.isArray(a)) return a.map(normConn).filter(Boolean).map(followMove);
   } catch {}
   return [];
 }
@@ -201,6 +208,7 @@ function connHasAccess(c) {
 function connProblem(c) {
   if (!c) return t('No connection yet');
   if (c.kind === 'openai' && !String(c.base || '').trim()) return t('No address yet');
+  if (CLOSED_SERVICES[hostOf(c.base)]) return t('This service has closed');
   if (!connHasAccess(c)) return c.kind === 'deepseek_web' ? t('No token yet') : t('No API key yet');
   if (c.kind !== 'deepseek_web' && !(c.models || []).length) return t('No model chosen');
   return '';
@@ -234,6 +242,8 @@ function chatEndpoint(kind, base) {
 function explainConnError(raw, c) {
   const text = String(raw || '');
   const code = Number((/api error \((\d{3})\)/.exec(text) || [])[1] || 0);
+  if (code === 403 && /(^|\.)opencode\.ai$/.test(hostOf(c && c.base))) return t('OpenCode answers its free models only in its own app. Choose one of the paid models.');
+  if (code === 402 && c && matchingTemplate(c) === 'dahl') return CONN_TEMPLATES.dahl.note;
   if (code === 401 || code === 403) return t('The server rejected the key. Copy it again and check that it has not expired.');
   if (code === 402) return t("This account has run out of credit. Top it up on the provider's site.");
   if (code === 404) return t('The server did not find this address or model. Check the base URL, the API format and the model name.');
@@ -257,10 +267,12 @@ let connSrvRequest = 0;
 function editConn() { return st.conns.find((c) => c.id === connEditId) || null; }
 // Show one connection in the detail pane; null shows the provider gallery.
 function selectConn(id) {
+  const moved = connEditId !== id;
   connEditId = id;
   resetConnServerModels();
   renderConnsModal();
   els.connForm.scrollTop = 0;
+  if (moved) freshen(id ? els.connForm : els.connGallery);
 }
 function renderConnsModal() {
   renderConnList();
@@ -295,7 +307,7 @@ function paintConnHead() {
   els.cfSetActive.disabled = live;
   els.cfSetActive.textContent = live ? t('The chat uses this one') : t('Use in chat');
   els.cfSetActive.classList.toggle('primary', !live && state.tone !== 'warn');
-  els.cfMark.textContent = connMark(c);
+  els.cfMark.replaceChildren(...connMark(c).childNodes);
   els.cfEndpoint.textContent = chatEndpoint(c.kind, c.base) || t('Known once you enter the address');
 }
 
@@ -307,9 +319,17 @@ function matchingTemplate(conn) {
     x.kind === conn.kind && base && canon(x.base) === base);
   return entry ? entry[0] : '';
 }
-function connMark(c) {
-  const template = CONN_TEMPLATES[matchingTemplate(c)];
-  return template ? template.mark : [...String(c.name || '').trim()][0] || t('?');
+// The mark of a service: its logo, or letters when it has none.
+function markEl(x, cls) {
+  const box = h('span.cx-mark', { cls, attrs: { 'aria-hidden': 'true' } });
+  const logo = PROVIDER_LOGOS[x.logo];
+  if (x.logo === 'atria') box.appendChild(h('img', { src: 'logo.svg', alt: '' }));
+  else if (logo) box.innerHTML = `<svg viewBox="${logo[0]}" ${logo[1]}>${logo[2]}</svg>`;
+  else box.textContent = x.mark;
+  return box;
+}
+function connMark(c, cls) {
+  return markEl(CONN_TEMPLATES[matchingTemplate(c)] || { mark: [...String(c.name || '').trim()][0] || t('?') }, cls);
 }
 function hostOf(base) { return String(base || '').replace(/^https?:\/\//i, '').split('/')[0]; }
 function renderConnList() {
@@ -324,7 +344,7 @@ function renderConnList() {
       const state = connState(c);
       const it = mk('button', 'conn-card' + (c.id === connEditId ? ' active' : ''));
       it.type = 'button';
-      it.appendChild(mk('span', 'cx-mark', connMark(c)));
+      it.appendChild(connMark(c));
       const copy = mk('span', 'cc-copy');
       const top = mk('span', 'cc-top');
       top.appendChild(mk('bdi', 'cc-name', c.name || t('Unnamed connection')));
@@ -344,44 +364,42 @@ function renderConnList() {
   }
 }
 
-const PROVIDER_GROUPS = [
-  ['main', t('Popular')],
-  ['local', t('On this computer, no key needed')],
-  ['more', t('Other services')],
-  ['own', t('Your own server')],
-];
+/* the gallery: every service, with a search and one filter per kind */
+let galleryGroup = '';
+function providerWords(id, x) { return [x.label, id, hostOf(x.base), x.find || ''].join(' '); }
+function findProviders(query) {
+  return Object.entries(CONN_TEMPLATES).filter(([id, x]) => findMatches(providerWords(id, x), query).length > 0);
+}
+function providerChip(id, x) {
+  const added = !!x.base && st.conns.some((c) => matchingTemplate(c) === id);
+  const place = x.base ? hostOf(x.base) : t('Enter the address yourself');
+  return h('button.preset-chip', { onclick: () => createConnFrom(id) }, markEl(x),
+    h('span.cc-copy', null, h('bdi.cc-name', { text: x.label, title: x.label }),
+      h(x.base ? 'bdi.cc-sub' : 'span.cc-sub', { text: place, title: place, attrs: x.base ? { dir: 'ltr' } : {} })),
+    added ? h('span.cx-added', { title: t('You already have a connection to this service') }, iconEl('check')) : null);
+}
 function renderProviderGallery() {
   const box = els.connPresets;
   if (!box) return;
-  box.innerHTML = '';
-  for (const [group, title] of PROVIDER_GROUPS) {
-    const sec = mk('div', 'cx-group');
-    sec.appendChild(mk('h4', '', title));
-    const grid = mk('div', 'cx-grid');
-    for (const [id, x] of Object.entries(CONN_TEMPLATES)) {
-      if ((x.group || 'more') !== group) continue;
-      const b = mk('button', 'preset-chip');
-      b.type = 'button';
-      b.appendChild(mk('span', 'cx-mark', x.mark));
-      const copy = mk('span', 'cc-copy');
-      const name = copy.appendChild(mk('bdi', 'cc-name', x.label));
-      name.title = x.label;
-      const sub = mk(x.base ? 'bdi' : 'span', 'cc-sub', x.base ? hostOf(x.base) : t('Enter the address yourself'));
-      sub.title = sub.textContent;
-      if (x.base) sub.dir = 'ltr';
-      copy.appendChild(sub);
-      b.appendChild(copy);
-      b.onclick = () => createConnFrom(id);
-      grid.appendChild(b);
-    }
-    sec.appendChild(grid);
-    box.appendChild(sec);
+  const q = els.connFind.value.trim();
+  const found = q ? findProviders(q) : Object.entries(CONN_TEMPLATES);
+  const groups = PROVIDER_GROUPS.map(([group, title, short]) => [group, short, found.filter(([, x]) => x.group === group), title]);
+  els.connKinds.replaceChildren(...[['', t('All'), found], ...groups.filter((x) => x[2].length)].map(([group, title, list]) => h('button.cx-kind', {
+    cls: group === galleryGroup ? 'on' : '', attrs: { 'aria-pressed': String(group === galleryGroup) },
+    onclick: () => { slideLit(els.connKinds, '.on', () => { galleryGroup = group; renderProviderGallery(); }); els.connGallery.scrollTop = 0; freshen(box); },
+  }, title, h('small', { text: num(list.length) }))));
+  const shown = groups.filter(([group, , list]) => list.length && (!galleryGroup || group === galleryGroup));
+  box.replaceChildren(...shown.map(([, , list, title]) => h('div.cx-group', null, h('h4', { text: title }), h('div.cx-grid', null, list.map(([id, x]) => providerChip(id, x))))));
+  if (!shown.length) {
+    box.appendChild(h('div.cx-none', null, h('p', { text: t('No service matches “{0}”.', q) }),
+      h('button.btn', { text: t('Add it with its address'), onclick: () => createConnFrom('custom', q) })));
   }
 }
-function createConnFrom(templateId) {
+function searchProviders() { galleryGroup = ''; renderProviderGallery(); els.connGallery.scrollTop = 0; }
+function createConnFrom(templateId, givenName) {
   const template = CONN_TEMPLATES[templateId];
   if (!template) return;
-  const base = template.base ? template.label : t('New connection');
+  const base = givenName || (template.base ? template.label : t('New connection'));
   let name = base;
   for (let n = 2; st.conns.some((c) => c.name === name); n++) name = base + ' ' + n;
   const c = normConn({ name, kind: template.kind, base: template.base, key: '', models: template.model ? [template.model] : [] });
@@ -403,7 +421,8 @@ function createConnFrom(templateId) {
 function loadConnForm() {
   const c = editConn();
   els.connForm.classList.toggle('hidden', !c);
-  if (els.connGallery) els.connGallery.classList.toggle('hidden', !!c);
+  els.connGallery.classList.toggle('hidden', !!c);
+  if (!c) renderProviderGallery();
   if (els.connAdd) els.connAdd.classList.toggle('current', !c);
   els.cfKey.type = 'password';
   els.cfKeyEye.innerHTML = icon('eye');
@@ -463,9 +482,11 @@ function updateConnFormHints() {
   // The web account has no model list; the site itself picks the model.
   els.cfFetchModels.classList.toggle('hidden', isDs);
   let hint = '';
-  if (isDs) hint = t('This route is unofficial and DeepSeek may restrict the account. Use it at your own risk.');
+  const closed = CLOSED_SERVICES[hostOf(c.base)];
+  if (closed) hint = closed;
+  else if (isDs) hint = t('This route is unofficial and DeepSeek may restrict the account. Use it at your own risk.');
   else if (c.base.includes('20128') || /omniroute/i.test(c.name)) hint = t('Run OmniRoute (npm i -g omniroute) and create the key under Dashboard → Endpoint → Registered Keys.');
-  else if (template.keyFrom && !local) hint = t('Get a key at {0}.', template.keyFrom);
+  else if (template.keyFrom && !local) hint = t('Get a key at {0}.', ltr(template.keyFrom)) + (template.note ? ' ' + template.note : '');
   els.cfHint.textContent = hint;
   els.cfHint.classList.toggle('hidden', !hint);
 }
@@ -675,10 +696,16 @@ function secretPlace() {
 }
 function bindConns() {
   document.querySelectorAll('.secret-place').forEach((x) => { x.textContent = secretPlace(); });
-  els.cfTemplate.replaceChildren(h('option', { value: '', text: t('Custom') }),
-    ...Object.entries(CONN_TEMPLATES).filter(([, x]) => x.base).map(([id, x]) => h('option', { value: id, text: x.label })));
-  renderProviderGallery();
-  els.connAdd.onclick = () => selectConn(null);
+  els.cfTemplate.replaceChildren(h('option', { value: '', text: t('Custom') }), ...PROVIDER_GROUPS.map(([group, title]) => h('optgroup', { label: title },
+    Object.entries(CONN_TEMPLATES).filter(([, x]) => x.base && x.group === group).map(([id, x]) => h('option', { value: id, text: x.label })))));
+  els.connFind.oninput = searchProviders;
+  els.connFind.onkeydown = (e) => {
+    if (e.isComposing || e.key !== 'Enter') return;
+    e.preventDefault();
+    const first = els.connPresets.querySelector('button');
+    if (first && els.connFind.value.trim()) first.click();
+  };
+  els.connAdd.onclick = () => { els.connFind.value = ''; galleryGroup = ''; selectConn(null); els.connFind.focus(); };
   const nextOnEnter = (from, to) => {
     from.onkeydown = (e) => {
       if (e.isComposing || e.keyCode === 229 || e.key !== 'Enter') return;

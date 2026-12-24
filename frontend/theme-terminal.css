@@ -30,7 +30,7 @@
   --indigo: #e08a63; --rose: #eca583; --amber: #e8b768; --amber-rgb: 232, 183, 104;
   --ok: #8fc48a; --ok-rgb: 143, 196, 138; --ok-text: #c4e3bf; --warn: #e8b768; --warn-rgb: 232, 183, 104; --warn-text: #f0d3a0;
   --bad: #ef7f7a; --bad-rgb: 239, 127, 122; --bad-text: #f7c3bf; --danger: #ef7f7a; --danger-hover: #f59a95;
-  --link: #9fb8e8; --code-ink: #9fc3e6; --teal: #7fbfb2;
+  --link: #9fb8e8; --code-ink: #9fc3e6; --teal: #7fbfb2; --drop: none; --link-hover: #c3d3f2;
   --shadow: 0 14px 40px rgba(0, 0, 0, .5);
   --round: .3;
   --term: "Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", Menlo, "JetBrains Mono", "DejaVu Sans Mono", monospace;
@@ -291,7 +291,8 @@
 [data-theme="terminal"] .composer-bar > .icon-btn svg.ic, [data-theme="terminal"] .more-wrap > .icon-btn svg.ic { width: 16px; height: 16px; }
 [data-theme="terminal"] .codex-switch { margin-inline: 2px; padding: 0; border: 0; background: none; }
 [data-theme="terminal"] .cs-btn { padding: 2px 8px; font-weight: 400; }
-[data-theme="terminal"] .cs-btn.on { background: none; color: var(--accent-text); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+[data-theme="terminal"] .cs-btn.on::before { opacity: 0; }
+[data-theme="terminal"] .cs-btn.on { color: var(--accent-text); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
 [data-theme="terminal"] :is(.access-pick, .project-chip, .model-pick) { height: 28px; padding-inline: 8px; }
 [data-theme="terminal"] .access-pick[data-access="auto"], [data-theme="terminal"] .access-pick[data-access="auto"] svg.ic { color: var(--warn); }
 [data-theme="terminal"] .access-pick[data-access="read"], [data-theme="terminal"] .access-pick[data-access="read"] svg.ic { color: var(--teal); }

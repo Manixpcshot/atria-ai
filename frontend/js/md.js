@@ -438,10 +438,42 @@
   }
 
   // A message that grows. push(delta) adds text; done() is called once at the end.
+  const FADE_MS = 420;
   function createLiveStream(parent) {
     let text = '';
     let from = 0;      // where the last block starts
     let last = null;   // that block's { t, node, update, lang }
+    let ages = [];     // [when, how long the block's text was before it]
+    let shown = 0;
+    // What was written in the last moment fades in. The block is drawn anew with
+    // every piece, so each piece goes on from where its fade had come.
+    function fadeNew(node, isNew) {
+      if (calm()) return;
+      const now = performance.now();
+      const all = node.textContent.length;
+      ages = isNew ? [] : ages.filter(([at]) => now - at < FADE_MS);
+      const start = isNew ? 0 : shown;
+      shown = all;
+      if (all > start) ages.push([now, start]);
+      if (!ages.length) return;
+      const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const texts = [];
+      for (let pos = 0; walk.nextNode(); pos += walk.currentNode.length) texts.push([walk.currentNode, pos]);
+      for (const [text, pos] of texts.reverse()) {
+        if (pos + text.length <= ages[0][1]) break;
+        for (let i = ages.length - 1; i >= 0; i--) {
+          const at = ages[i][1] - pos;
+          if (at >= text.length) continue;
+          const part = at > 0 ? text.splitText(at) : text;
+          const span = document.createElement('span');
+          span.className = 'ink';
+          span.style.animationDelay = Math.round(ages[i][0] - now) + 'ms';
+          part.replaceWith(span);
+          span.appendChild(part);
+          if (at <= 0) break;
+        }
+      }
+    }
     function push(delta) {
       text += delta;
       const blocks = parse(text.slice(from));
@@ -450,11 +482,13 @@
         if (i === 0 && last) {
           if (b.t === 'code' && last.update && last.lang === b.lang) { last.update(b.lines, true); return; }
           const node = b.t === 'code' ? codeBlock(b, true) : { node: renderBlock(b) };
+          if (b.t !== 'code') fadeNew(node.node, false);
           parent.replaceChild(node.node, last.node);
           last = { ...node, lang: b.lang };
           return;
         }
         const made = b.t === 'code' ? codeBlock(b, true) : { node: renderBlock(b) };
+        if (b.t !== 'code') fadeNew(made.node, true);
         parent.appendChild(made.node);
         last = { ...made, lang: b.lang };
       });

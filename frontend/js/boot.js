@@ -186,6 +186,7 @@ async function boot() {
     paintUsage();
     autosize();
   });
+  part('motion', bindMotion);
   part('events', listenEvents);
   part('version', async () => {
     const meta = await window.__atria.app_meta();
