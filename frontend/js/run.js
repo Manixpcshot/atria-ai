@@ -71,7 +71,7 @@ function addStep(run, node, item) {
   paintGroup(run.group);
 }
 function paintGroup(group) {
-  if (group) group.panel.querySelector('.run-title').textContent = flowSummary(group.items);
+  if (group) setPanelTitle(group.panel, group.items);
 }
 // Text follows: the finished group folds into one line, unless the reader
 // opened it or something in it still waits for them.

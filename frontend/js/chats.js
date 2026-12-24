@@ -15,7 +15,7 @@ function chatPreview(c) {
   const last = c.messages[c.messages.length - 1];
   if (!last) return t('No messages yet');
   // The start of the message without its Markdown signs.
-  const text = msgText(last).slice(0, 400).replace(/```\w*|[*`>|]|^#+ /gm, ' ').replace(/\s+/g, ' ').trim();
+  const text = msgText(last).slice(0, 400).replace(/```\w*|[*`>|]|^#+ /gm, ' ').replace(/\s+/g, ' ').replace(/ (?=[.,:;!?،؛؟](?:\s|$))/g, '').trim();
   if (text) return clip(text, 80);
   return last.error || last.failed ? t('Answer not finished') : last.stopped ? t('Stopped') : t('Attachment');
 }
@@ -238,7 +238,7 @@ function renderCmdkList(q) {
   if (chats.length) section(t('Chats'));
   for (const { c, note } of chats) {
     add(h('button.cmdk-item', { cls: c.id === st.currentId ? 'active' : '' }, iconEl('chat'),
-      h('span.cmdk-title', { text: c.title, attrs: { dir: 'auto' } }), h('span.cmdk-note', { text: note, title: note, attrs: { dir: 'auto' } })), () => switchChat(c.id));
+      h('span.cmdk-title', { text: c.title, title: c.title, attrs: { dir: 'auto' } }), h('span.cmdk-note', { text: note, title: note, attrs: { dir: 'auto' } })), () => switchChat(c.id));
   }
   if (!cmdkRows.length) els.cmdkList.appendChild(h('div.empty-note', { text: t('No chat or action matches this.') }));
   paintCmdk(0);

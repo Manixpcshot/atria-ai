@@ -107,7 +107,7 @@ svg.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor
 textarea { resize: vertical; }
 :is(.modal, .settings-page) textarea { line-height: 1.9; }
 :is(.modal, .settings-page) select {
-  appearance: none; padding-inline-end: 32px; cursor: pointer; background-repeat: no-repeat; background-position: left 11px center; background-size: 14px;
+  appearance: none; padding-inline-end: 32px; cursor: pointer; background-repeat: no-repeat; background-position: var(--to) 11px center; background-size: 14px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239ba7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
 select option { background: var(--raise); color: var(--bright); }
@@ -140,7 +140,8 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .maxed .frame, .maxed .settings-page { border-radius: 0; }
 .maxed .frame::after { display: none; }
 .titlebar { position: relative; z-index: 58; display: flex; align-items: center; gap: 14px; height: var(--tb); flex: none; padding-inline: 6px 10px; border-bottom: 1px solid var(--line); background: var(--side); }
-.win-controls { display: flex; direction: ltr; }
+/* On the right in both languages, where Windows has them. */
+.win-controls { display: flex; order: calc(var(--in-ltr)); direction: ltr; margin-inline-end: calc(-4px * var(--in-ltr)); }
 .wc { display: grid; place-items: center; width: 40px; height: 34px; border: 0; border-radius: calc(8px * var(--round)); background: transparent; color: var(--soft); cursor: pointer; }
 .wc svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; }
 .wc:hover { background: var(--press); color: var(--bright); }

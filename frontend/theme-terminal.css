@@ -41,6 +41,10 @@
   --m-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-8 -8 16 16' stroke='%23000' stroke-width='1.9' stroke-linecap='round'%3E%3Cpath d='M0-6.6V6.6M-6.6 0H6.6M-4.5-4.5L4.5 4.5M4.5-4.5L-4.5 4.5'/%3E%3C/svg%3E");
 }
 
+/* An English page keeps the code font whole, spaces and marks too; only Persian text in it takes those from Vazirmatn. */
+:root[data-theme="terminal"][dir="ltr"] { --font: var(--mono); }
+[data-theme="terminal"][dir="ltr"] :dir(rtl):not(code, pre, bdi) { font-family: "Vazirmatn Text", var(--term); }
+
 /* ================= window and sidebar ================= */
 [data-theme="terminal"] .titlebar { background: var(--side); }
 [data-theme="terminal"] .brand-logo { width: 20px; height: 20px; }
@@ -190,7 +194,7 @@
 [data-theme="terminal"] .tool-desc::before { content: "("; color: var(--dim); }
 [data-theme="terminal"] .tool-desc::after { content: ")"; color: var(--dim); }
 [data-theme="terminal"] .tool-desc:empty { display: none; }
-[data-theme="terminal"] .tool-sum { position: relative; display: block; overflow: hidden; padding-right: calc((var(--gut) + 18px) * var(--in-rtl)); padding-left: calc((var(--gut) + 18px) * var(--in-ltr)); color: var(--soft); font-size: 12.5px; line-height: 1.8; text-align: right; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+[data-theme="terminal"] .tool-sum { position: relative; display: block; overflow: hidden; padding-right: calc((var(--gut) + 18px) * var(--in-rtl)); padding-left: calc((var(--gut) + 18px) * var(--in-ltr)); color: var(--soft); font-size: 12.5px; line-height: 1.8; text-align: var(--from); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 [data-theme="terminal"] .tool-sum::before, [data-theme="terminal"] .live-now::before { content: ""; position: absolute; top: 2px; width: 8px; height: 9px; border: solid var(--edge); border-width: 0 calc(1px * var(--in-rtl)) 1px calc(1px * var(--in-ltr)); }
 [data-theme="terminal"][dir="rtl"] :is(.tool-sum, .live-now)::before { right: calc(var(--gut) + 3px); }
 [data-theme="terminal"][dir="ltr"] :is(.tool-sum, .live-now)::before { left: calc(var(--gut) + 3px); }

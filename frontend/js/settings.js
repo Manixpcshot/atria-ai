@@ -397,7 +397,7 @@ function mcpRender() {
       h('div.mcp-head', null,
         h('span.mcp-name', { text: sv.name }),
         h('button.btn.tiny', { text: t('Test'), disabled: sv._status === MCP_BUSY, onclick: () => mcpTestServer(i) }),
-        h('button.btn.tiny.danger', { text: t('Delete it'), onclick: () => mcpRemoveServer(i) })),
+        h('button.btn.tiny.danger', { text: t('Delete'), onclick: () => mcpRemoveServer(i) })),
       h('div.mcp-cmd', { text: command, dir: 'ltr' }));
     if (Array.isArray(sv._tools) && sv._tools.length) card.appendChild(h('div.mcp-tools', { text: t('Tools: {0}', sv._tools.map((x) => x.name).join(t(', '))) }));
     if (sv._status) card.appendChild(h('div.mcp-status', { cls: sv._ok ? 'ok' : sv._status === MCP_BUSY ? '' : 'err', text: sv._status }));

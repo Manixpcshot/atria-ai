@@ -280,7 +280,7 @@ function revealConnNote() {
   if (els.cfTestBox && els.cfTestBox.scrollIntoView) els.cfTestBox.scrollIntoView({ block: 'nearest' });
 }
 function paintConnFailure(raw, c) {
-  paintConnNote('bad', explainConnError(raw, c), String(raw || '').slice(0, 220),
+  paintConnNote('bad', explainConnError(raw, c), engineText(String(raw || '')).slice(0, 220),
     /network error/i.test(String(raw || '')) && !isLocalBase(c && c.base));
 }
 // Header line of the open connection: state, and whether the chat uses it.

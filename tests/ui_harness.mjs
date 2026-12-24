@@ -295,7 +295,7 @@ await section('یک پاسخ کامل', async () => {
   eq('پاسخ ذخیره شد', answer.text, 'همه‌چیز درست **است**.');
   eq('فکر و ابزار با پاسخ ذخیره شد', answer.flow.map((x) => x.k).filter((k) => k !== 'r'), ['t', 'p']);
   eq('عنوان از پیام اول آمد', chat.title, 'فایل را بررسی کن');
-  eq('پیش‌نمایش فهرست نشانهٔ مارک‌داون ندارد', a.$('.conv.active .conv-sub').textContent, 'همه‌چیز درست است .');
+  eq('پیش‌نمایش فهرست نشانهٔ مارک‌داون ندارد', a.$('.conv.active .conv-sub').textContent, 'همه‌چیز درست است.');
   eq('مصرف توکن', answer.usage, { in: 10, out: 5 });
   ok('مصرف کل ثبت شد', a.$('#usageTotal').textContent.includes('ورودی'));
   ok('نمای زنده جای خود را به پیام داد', !a.$('.live') && a.$$('#messages .msg').length === 2);
@@ -1547,18 +1547,19 @@ await section('ابزارهای کامپیوتر و وب', async () => {
     { k: 'p', name: 'web_search', in: '{"query":"rust","site":"docs.rs","recency":"week"}', ok: true, out: 'Web search results for “rust”\n\n1. A\n   URL: https://a.com\n\n2. B\n   URL: https://b.com\n' },
     { k: 'p', name: 'open_web_page', in: '{"url":"https://a.com/","find":"price"}', ok: true, out: 'Text extracted from the public page https://a.com/\nTitle: A shop\n\nx' },
     { k: 'p', name: 'media_control', in: '{"action":"set_volume","level":30}', ok: true, out: 'The volume was set to about 30%.' },
+    { k: 'p', name: 'window_action', in: '{"id":"66114","action":"focus"}', ok: true, out: 'The window “main.rs - Code” (Code) is in front.' },
   ] })] }], engine: { screenshot_read: ({ name }) => (name === 'shot-5.png' ? 'QQ==' : Promise.reject('gone')) } });
   await sleep(10);
   const cards = a.$$('.tool-card');
   const line = (n) => cards[n].querySelector('.tool-label').textContent + ' | ' + cards[n].querySelector('.tool-desc').textContent;
-  eq('هر ابزار نام و شرح دارد', [0, 2, 3, 4, 5].map(line), ['Screenshot | ', 'Clipboard | Copy text', 'Web search | rust · docs.rs · last week', 'Read web page | https://a.com/ · look for “price”', 'Media keys | Volume 30%']);
+  eq('هر ابزار نام و شرح دارد', [0, 2, 3, 4, 5, 6].map(line), ['Screenshot | ', 'Clipboard | Copy text', 'Web search | rust · docs.rs · last week', 'Read web page | https://a.com/ · look for “price”', 'Media keys | Volume 30%', 'Switch window | Bring to front · main.rs - Code']);
   eq('عکس صفحه در کارت است', [cards[0].querySelector('.tool-shot img').src, a.of('screenshot_read')], ['data:image/png;base64,QQ==', [{ name: 'shot-5.png' }]]);
   ok('نشانهٔ عکس در متن نیست', !cards[0].textContent.includes('ATRIA_SCREENSHOT'));
   ok('متن یک فایل نمی‌تواند عکسی را نشان دهد', !cards[1].querySelector('.tool-shot'));
   eq('متن کلیپ‌بورد پیداست', cards[2].querySelector('.tool-in').textContent, 'hello there');
   const result = (n) => a.ev(`resultText(currentChat().messages[1].flow[${n}])`);
   eq('نتیجه در چند کلمه', [3, 4, 5].map(result), ['2 results', 'A shop', 'The volume was set to about 30%.']);
-  ok('خلاصهٔ گروه', /2 web actions/.test(a.$('.run-title').textContent) && /3 computer actions/.test(a.$('.run-title').textContent), a.$('.run-title').textContent);
+  ok('خلاصهٔ گروه', /2 web actions/.test(a.$('.run-title').textContent) && /4 computer actions/.test(a.$('.run-title').textContent), a.$('.run-title').textContent);
   a.close();
   const gone = await launch({ chats: [{ id: 'c1', title: 'T', createdAt: NOW, messages: [user('q', NOW), ai('a', NOW, { flow: [{ k: 'p', name: 'screenshot', in: '{}', ok: true, out: shot }] })] }],
     engine: { screenshot_read: () => { throw 'This screenshot was deleted; only the last ones are kept'; } } });

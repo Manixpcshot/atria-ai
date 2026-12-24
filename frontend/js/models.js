@@ -114,7 +114,7 @@ function renderModelMenu() {
     const item = (view, label, mark, count) => h('button.mp-side-item', {
       cls: modelView === view ? 'on' : '', attrs: { 'aria-pressed': String(modelView === view) },
       onclick: () => { modelView = view; search.value = ''; paintSide(); filter(); results.scrollTop = 0; },
-    }, mark, h('bdi', { text: label }), h('small', { text: count ? num(count) : '' }));
+    }, mark, h('bdi', { text: label, title: label }), h('small', { text: count ? num(count) : '' }));
     const stars = conns.reduce((n, c) => n + c.models.filter((m) => isFavorite(c, m)).length, 0);
     side.innerHTML = '';
     side.append(item('all', t('All'), iconEl('list'), conns.reduce((n, c) => n + c.models.length, 0)), item('fav', t('Starred'), iconEl('star'), stars));

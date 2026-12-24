@@ -273,6 +273,14 @@ function setToolOutput(card, text) {
   setHidden(node, !text);
 }
 // Shows a finished call. Used for live results and for saved ones.
+// These calls name a window by a number; the result knows its title.
+function paintWindowName(card, item) {
+  const m = item.ok && /^(window_action|screenshot)$/.test(item.name) && / window “([^\n]+)” \(/.exec(String(item.out || ''));
+  if (!m) return;
+  const action = /"action"\s*:\s*"(\w+)"/.exec(String(item.in || ''));
+  const line = card.querySelector('.tool-desc');
+  line.textContent = line.title = [action && toolWord(action[1]), m[1]].filter(Boolean).join(' · ');
+}
 function paintToolResult(card, item) {
   card._item = item;
   card.classList.remove('pending', 'needs-approval');
@@ -287,6 +295,7 @@ function paintToolResult(card, item) {
   if (run) setToolOutput(card, cleanTerminal(run.text).trim() || t('No output'));
   else setToolOutput(card, saidByEngine(item, stagedText(diffAt >= 0 ? raw.slice(0, diffAt) : raw)));
   paintShot(card, item);
+  paintWindowName(card, item);
   if (diffAt >= 0) {
     renderDiff(card, raw);
     setHidden(card.querySelector('.tool-in'), true); // the diff already shows the content

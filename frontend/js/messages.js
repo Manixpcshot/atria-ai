@@ -99,7 +99,8 @@ function flowSummary(flow) {
   if (calls.length > known) parts.push(known ? t('{0} more tool{s}', num(calls.length - known)) : t('{0} tool{s}', num(calls.length)));
   const failed = calls.filter(stepFailed).length;
   if (failed) parts.push(t('{0} failed', num(failed)));
-  if (parts.length) return parts.join(t(', '));
+  // One sentence: only its first word starts with a capital.
+  if (parts.length) return parts.map((x, i) => (i && LANG === 'en' ? x[0].toLowerCase() + x.slice(1) : x)).join(t(', '));
   return flow.some((x) => x.k === 't') ? t('Thought') : t('{0} step{s}', num(flow.length));
 }
 // One group of steps between two pieces of text.
@@ -116,9 +117,13 @@ function setPanelOpen(box, open) {
   box.classList.toggle('open', open);
   box.querySelector('.run-head').setAttribute('aria-expanded', String(open));
 }
+function setPanelTitle(box, items) {
+  const title = box.querySelector('.run-title');
+  title.textContent = title.title = flowSummary(items); // a narrow column cuts it
+}
 function historyPanelEl(flow) {
   const box = runPanelEl();
-  box.querySelector('.run-title').textContent = flowSummary(flow);
+  setPanelTitle(box, flow);
   const list = box.querySelector('.flow');
   for (const item of flow) list.appendChild(flowItemEl(item));
   // Something still waits for the user: it must not hide in a closed panel.

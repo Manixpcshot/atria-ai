@@ -119,7 +119,7 @@ function paintJobs() {
         h('span.sj-when', { text: t('{0} · next run: {1}', everyText(j.every_minutes), fullDateText(Date.parse(j.next_run))) }),
         h('p.sj-prompt', { text: j.prompt, attrs: { dir: 'auto' } })),
       iconButton('edit', t('Edit'), () => { editJob(j); els.schedLabel.focus(); }),
-      iconButton('trash', t('Delete it'), () => deleteJob(j), 'sj-del')));
+      iconButton('trash', t('Delete'), () => deleteJob(j), 'sj-del')));
   }
 }
 async function saveJob() {
