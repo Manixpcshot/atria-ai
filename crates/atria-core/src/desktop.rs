@@ -1363,20 +1363,47 @@ mod tests {
     }
 
     /// The parts that need a real Windows session. A test machine may have no
-    /// desktop, so a refusal is fine; a crash or a wrong answer is not.
+    /// desktop, so a refusal is fine there; the machine that builds a release
+    /// has one, and on it every call must work.
     #[cfg(windows)]
     #[test]
     fn windows_answers_the_calls() {
+        let real = std::env::var_os("GITHUB_ACTIONS").is_some();
         assert!(!installed_apps().unwrap().is_empty());
         for window in os::windows().unwrap() {
             assert!(!window.title.is_empty() && !window.app.is_empty());
         }
-        if os::set_clipboard_text("سلام\nAtria").is_ok() {
+        let copied = os::set_clipboard_text("سلام\nAtria");
+        assert!(copied.is_ok() || !real, "{copied:?}");
+        if copied.is_ok() {
             assert_eq!(os::clipboard_text().unwrap(), "سلام\r\nAtria");
         }
         let dir = temp("windows");
-        if let Ok(out) = run("screenshot", &json!({}), &dir, &dir) {
-            assert!(picture(&out, &dir).unwrap().starts_with("iVBORw0KGgo"), "{out}");
+        let look = |input: Value| run("screenshot", &input, &dir, &dir).map(|out| picture(&out, &dir).expect("the picture is there"));
+        let screen = look(json!({}));
+        assert!(screen.as_ref().map_or(!real, |png| png.starts_with("iVBORw0KGgo")), "{screen:?}");
+        if real {
+            let mut notepad = std::process::Command::new("notepad.exe").spawn().unwrap();
+            let find = |ready: &dyn Fn(&Window) -> bool| {
+                (0..60).find_map(|_| {
+                    std::thread::sleep(Duration::from_millis(250));
+                    os::windows().unwrap().into_iter().find(|w| w.app.eq_ignore_ascii_case("notepad") && ready(w))
+                })
+            };
+            let id = find(&|_| true).expect("the new window is listed").id.to_string();
+            call("window_action", json!({ "id": id, "action": "minimize" })).unwrap();
+            assert!(find(&|w| w.minimized).is_some(), "the window was not minimized");
+            call("window_action", json!({ "id": id, "action": "restore" })).unwrap();
+            assert!(find(&|w| !w.minimized).is_some(), "the window was not restored");
+            // An empty black picture of this size takes about 3,000 characters.
+            let screen = look(json!({})).unwrap();
+            assert!(screen.len() > 4_500, "the picture shows nothing: {} characters", screen.len());
+            // Windows may refuse to change the window in front; then it is said.
+            match look(json!({ "window": id })) {
+                Ok(png) => assert!(png.starts_with("iVBORw0KGgo")),
+                Err(e) => assert!(e.contains("come to the front"), "{e}"),
+            }
+            let _ = notepad.kill();
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
