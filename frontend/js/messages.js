@@ -24,7 +24,7 @@ function nearBottom() {
 }
 function forceScrollBottom(instant) {
   if (instant) els.messages.scrollTop = els.messages.scrollHeight;
-  else els.messages.scrollTo({ top: els.messages.scrollHeight, behavior: 'smooth' });
+  else els.messages.scrollTo({ top: els.messages.scrollHeight, behavior: glide() });
 }
 // Follows new content only while the reader is at the bottom. `stick` is that
 // answer from before the content was added, when the caller knows it.
@@ -165,7 +165,7 @@ function showStep(from, item) {
   if (!card) return;
   setPanelOpen(card.closest('.run-panel'), true);
   card.classList.add('open');
-  card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  card.scrollIntoView({ block: 'center', behavior: glide() });
   card.classList.add('flash');
   setTimeout(() => card.classList.remove('flash'), 1200);
 }

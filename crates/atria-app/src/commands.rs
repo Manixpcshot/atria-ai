@@ -792,6 +792,14 @@ pub fn minimize_win(app: AppHandle) {
     }
 }
 
+/// The size of everything in the window, for people who want larger text. The
+/// webview scales itself, so the page lays itself out again at the new size.
+#[tauri::command]
+pub fn ui_zoom(app: AppHandle, factor: f64) -> Result<(), String> {
+    let window = app.get_webview_window("main").ok_or("the main window is gone")?;
+    window.set_zoom(factor.clamp(0.8, 1.6)).map_err(|e| format!("cannot change the text size: {e}"))
+}
+
 #[tauri::command]
 pub fn maximize_win(app: AppHandle) {
     if let Some(w) = app.get_webview_window("main") {

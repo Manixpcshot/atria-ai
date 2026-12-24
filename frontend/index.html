@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="theme-terminal.css">
   <!-- before the first paint, or the other design would flash -->
-  <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}').theme === 'terminal' ? 'terminal' : 'dawn'; } catch { /* dawn */ }</script>
+  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), d = document.documentElement.dataset; d.theme = s.theme === 'terminal' ? 'terminal' : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
 </head>
 <body>
   <svg class="ic-sprite" aria-hidden="true">
@@ -187,21 +187,34 @@
   </div>
 
   <!-- settings: a full page under the title bar -->
-  <div class="settings-page hidden" id="settingsModal" role="dialog" aria-label="تنظیمات">
-    <aside class="sp-side">
-      <button class="sp-back" id="settingsX" type="button" data-close><svg class="ic"><use href="#i-back"/></svg><span>بازگشت به گفتگو</span></button>
-      <nav class="sp-nav" aria-label="بخش‌های تنظیمات">
-        <button class="stab active" type="button" data-tab="conn"><svg class="ic"><use href="#i-conn"/></svg><span>اتصال‌ها و مدل‌ها</span><i class="stab-flag hidden" id="navConnFlag"></i></button>
-        <button class="stab" type="button" data-tab="behavior"><svg class="ic"><use href="#i-tune"/></svg><span>رفتار و پاسخ‌گویی</span></button>
-        <button class="stab" type="button" data-tab="look"><svg class="ic"><use href="#i-look"/></svg><span>ظاهر</span></button>
-        <button class="stab" type="button" data-tab="access"><svg class="ic"><use href="#i-shield"/></svg><span>دسترسی و ابزارها</span><i class="stab-flag hidden" id="navAccessFlag"></i></button>
-        <button class="stab" type="button" data-tab="integrations"><svg class="ic"><use href="#i-link"/></svg><span>GitHub و MCP</span></button>
-        <button class="stab" type="button" data-tab="sys"><svg class="ic"><use href="#i-system"/></svg><span>سیستم</span><i class="stab-flag hidden" id="navSysFlag"></i></button>
-      </nav>
-      <p class="sp-save-note">تغییرات خودکار ذخیره می‌شوند.</p>
-    </aside>
+  <div class="settings-page hidden" id="settingsModal">
+    <section class="sp-window" role="dialog" aria-modal="true" aria-labelledby="settingsName">
+      <header class="sp-top">
+        <h1 id="settingsName">تنظیمات</h1>
+        <button class="icon-btn" id="settingsX" type="button" data-close title="بستن" aria-label="بستن"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </header>
 
-    <main class="sp-main">
+      <aside class="sp-side">
+        <div class="sp-find">
+          <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+          <input type="search" id="settingsFind" dir="auto" autocomplete="off" spellcheck="false" placeholder="جست‌وجو" aria-label="جست‌وجو در تنظیمات">
+        </div>
+        <div class="sp-hits hidden" id="settingsHits" aria-live="polite"></div>
+        <nav class="sp-nav" id="settingsNav" aria-label="بخش‌های تنظیمات">
+          <i class="sp-pill" id="settingsPill" aria-hidden="true"></i>
+          <button class="stab active" type="button" data-tab="conn"><svg class="ic" aria-hidden="true"><use href="#i-conn"/></svg><span>اتصال‌ها و مدل‌ها</span><i class="stab-flag hidden" id="navConnFlag"></i></button>
+          <button class="stab" type="button" data-tab="behavior"><svg class="ic" aria-hidden="true"><use href="#i-tune"/></svg><span>رفتار و پاسخ‌گویی</span></button>
+          <button class="stab" type="button" data-tab="look"><svg class="ic" aria-hidden="true"><use href="#i-look"/></svg><span>ظاهر</span></button>
+          <hr>
+          <button class="stab" type="button" data-tab="access"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>دسترسی و ابزارها</span><i class="stab-flag hidden" id="navAccessFlag"></i></button>
+          <button class="stab" type="button" data-tab="integrations"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg><span>GitHub و MCP</span></button>
+          <hr>
+          <button class="stab" type="button" data-tab="sys"><svg class="ic" aria-hidden="true"><use href="#i-system"/></svg><span>سیستم</span><i class="stab-flag hidden" id="navSysFlag"></i></button>
+        </nav>
+        <p class="sp-save-note">تغییرات خودکار ذخیره می‌شوند.</p>
+      </aside>
+
+      <main class="sp-main">
       <header class="sp-head">
         <div class="sp-head-copy">
           <h2 id="settingsTitle">اتصال‌ها و مدل‌ها</h2>
@@ -265,7 +278,7 @@
             <section class="cx-sec">
               <h3>کلید</h3>
               <div class="cx-sec-body">
-                <div class="field">
+                <div class="field" data-find="api key توکن">
                   <label class="flabel" for="cfKey" id="cfKeyLabel">کلید API</label>
                   <div class="key-row">
                     <div class="key-box">
@@ -365,7 +378,7 @@
 
           <section class="set-group">
             <h3>شخصیت و متن‌های آماده</h3>
-            <div class="field">
+            <div class="field whole" data-find="system prompt پرامپت لحن">
               <div class="flabel-row"><label class="flabel" for="sysVal">دستور سیستمی</label><button class="linkish" id="sysReset" type="button">بازگرداندن متن پیش‌فرض</button></div>
               <textarea id="sysVal" rows="8" dir="auto" spellcheck="false" placeholder="بگو آتریا چطور باشد و چه قاعده‌هایی را رعایت کند. خالی یعنی بدون دستور اضافه."></textarea>
             </div>
@@ -500,19 +513,58 @@
 
         <!-- ===== the two designs ===== -->
         <div class="stab-body" data-tab="look">
-          <div class="looks" role="radiogroup" aria-label="طراحی برنامه">
-            <label class="look">
-              <input type="radio" name="theme" value="dawn">
-              <span class="look-shot shot-dawn" aria-hidden="true"><i class="s-side"></i><i class="s-sun"></i><i class="s-hi"></i><i class="s-box"></i></span>
-              <span class="look-copy"><b>سپیده‌دم</b><span>پنجره‌ای با افق صبح، حباب پیام و کارت‌های گرد.</span></span>
+          <section class="set-group">
+            <h3>طراحی برنامه</h3>
+            <div class="looks" role="radiogroup" aria-label="طراحی برنامه">
+              <label class="look">
+                <input type="radio" name="theme" value="dawn">
+                <span class="look-shot shot-dawn" aria-hidden="true"><i class="s-side"></i><i class="s-sun"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>سپیده‌دم</b><span>پنجره‌ای با افق صبح، حباب پیام و کارت‌های گرد.</span></span>
+              </label>
+              <label class="look">
+                <input type="radio" name="theme" value="terminal">
+                <span class="look-shot shot-term" aria-hidden="true"><i class="s-me"></i><i class="s-a"></i><i class="s-b"></i><i class="s-diff"></i><i class="s-c"></i><i class="s-ask"></i></span>
+                <span class="look-copy"><b>ترمینال</b><span>به سبک <bdi dir="ltr">Claude Code</bdi>: خط فرمان، هر کار در یک خط و نتیجه‌اش زیر همان خط.</span></span>
+              </label>
+            </div>
+          </section>
+
+          <section class="set-group">
+            <h3>دسترسی‌پذیری</h3>
+            <div class="set-row" data-find="فونت بزرگ‌نمایی زوم zoom font size">
+              <div class="set-row-text">
+                <div class="set-label" id="zoomLabel">اندازهٔ نوشته‌ها</div>
+                <div class="set-desc">همهٔ برنامه با هم بزرگ یا کوچک می‌شود. با <kbd>Ctrl +</kbd> و <kbd>Ctrl −</kbd> هم کار می‌کند.</div>
+              </div>
+              <div class="seg" role="radiogroup" aria-labelledby="zoomLabel">
+                <label><input type="radio" name="zoom" value="0.9"><span>کوچک</span></label>
+                <label><input type="radio" name="zoom" value="1"><span>معمولی</span></label>
+                <label><input type="radio" name="zoom" value="1.15"><span>بزرگ</span></label>
+                <label><input type="radio" name="zoom" value="1.3"><span>خیلی بزرگ</span></label>
+              </div>
+            </div>
+            <label class="set-row" data-find="contrast رنگ خوانایی">
+              <span class="set-row-text"><span class="set-label">کنتراست بیشتر</span><span class="set-desc">نوشته‌های کم‌رنگ و خط‌های جداکننده پررنگ‌تر می‌شوند.</span></span>
+              <span class="switch-field sm"><input type="checkbox" id="contrastVal"><span class="switch"></span></span>
             </label>
-            <label class="look">
-              <input type="radio" name="theme" value="terminal">
-              <span class="look-shot shot-term" aria-hidden="true"><i class="s-me"></i><i class="s-a"></i><i class="s-b"></i><i class="s-diff"></i><i class="s-c"></i><i class="s-ask"></i></span>
-              <span class="look-copy"><b>ترمینال</b><span>به سبک <bdi dir="ltr">Claude Code</bdi>: خط فرمان، هر کار در یک خط و نتیجه‌اش زیر همان خط.</span></span>
+            <label class="set-row" data-find="انیمیشن motion animation">
+              <span class="set-row-text"><span class="set-label">حرکت کمتر</span><span class="set-desc">انیمیشن‌ها کنار می‌روند. اگر در خود ویندوز هم خاموششان کرده باشی، همین‌طور است.</span></span>
+              <span class="switch-field sm"><input type="checkbox" id="motionVal"><span class="switch"></span></span>
             </label>
-          </div>
-          <p class="fhint">در طراحی ترمینال چند کلید هم کار می‌کند: <bdi dir="ltr">Shift+Tab</bdi> دسترسی کدکس را عوض می‌کند، <bdi dir="ltr">Esc</bdi> پاسخ را متوقف می‌کند و <bdi dir="ltr">1</bdi>، <bdi dir="ltr">2</bdi> و <bdi dir="ltr">3</bdi> به سؤال اجازه جواب می‌دهند. ظاهر را با دستور <bdi dir="ltr">/theme</bdi> هم می‌شود عوض کرد.</p>
+          </section>
+
+          <section class="set-group">
+            <h3>کلیدها</h3>
+            <dl class="keys">
+              <div><dt>جست‌وجو و کارها</dt><dd><kbd>Ctrl K</kbd></dd></div>
+              <div><dt>گفتگوی جدید</dt><dd><kbd>Ctrl N</kbd></dd></div>
+              <div><dt>جست‌وجو در همین صفحه</dt><dd><kbd>Ctrl F</kbd></dd></div>
+              <div><dt>تنظیمات</dt><dd><kbd>Ctrl ,</kbd></dd></div>
+              <div><dt>دستورها در جعبهٔ نوشتن</dt><dd><kbd>/</kbd></dd></div>
+              <div><dt>عوض کردن ظاهر</dt><dd><kbd>/theme</kbd></dd></div>
+            </dl>
+            <p class="fhint">در طراحی ترمینال این‌ها هم هست: <kbd>Shift Tab</kbd> دسترسی کدکس را عوض می‌کند، <kbd>Esc</kbd> پاسخ را متوقف می‌کند و <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> به سؤال اجازه جواب می‌دهد.</p>
+          </section>
         </div>
 
         <!-- ===== system ===== -->
@@ -534,7 +586,7 @@
 
           <section class="set-group">
             <h3>شبکه</h3>
-            <div class="field">
+            <div class="field" data-find="proxy vpn فیلترشکن وی‌پی‌ان اینترنت">
               <label class="flabel" for="netProxy">پروکسی (اختیاری)</label>
               <div class="key-row">
                 <input type="text" id="netProxy" dir="ltr" placeholder="http://127.0.0.1:7890" spellcheck="false" autocomplete="off">
@@ -573,7 +625,8 @@
           </section>
         </div>
       </div>
-    </main>
+      </main>
+    </section>
   </div>
 
   <!-- projects: notes, tasks, checkpoints -->

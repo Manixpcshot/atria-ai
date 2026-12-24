@@ -18,6 +18,7 @@
 @font-face { font-family: "Vazirmatn Code"; font-weight: 400; font-display: block; src: url("fonts/Vazirmatn-Regular.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFF; }
 @font-face { font-family: "Vazirmatn Code"; font-weight: 600; font-display: block; src: url("fonts/Vazirmatn-SemiBold.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFF; }
 
+:root[data-theme="terminal"][data-contrast="more"] { --line: rgba(var(--tint), .26); --line-strong: rgba(var(--tint), .46); --line-hover: rgba(var(--tint), .64); --soft: #d2cab9; --dim: #bfb7a6; --faint: #b0a898; --mid: #e6dfd0; --edge: #b0a898; --text: #f1ebdf; --ink: #f8f3e9; }
 :root[data-theme="terminal"] {
   --bg: #1b1a17; --side: #161512; --field: #141310; --raise: #22201c; --float: #25231f;
   --sheet: #1b1a17; --me: #2b2924; --pop: #312e28; --ask: #1b1a17; --chip: transparent; --well: transparent; --veil: rgba(10, 9, 7, .7); --code-bg: #141310;
@@ -330,8 +331,9 @@
 [data-theme="terminal"] :is(.modal, .settings-page) select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a59e8f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
 [data-theme="terminal"] :is(.modal, .menu, .cmdk) { box-shadow: var(--shadow); }
 [data-theme="terminal"] .modal h2 { font-size: 15px; }
-[data-theme="terminal"] .sp-head h2 { color: var(--accent-text); font-size: 16px; }
-[data-theme="terminal"] .stab.active { border-radius: 0; background: none; box-shadow: inset -2px 0 var(--accent); color: var(--accent-text); }
+/* Settings are not a session in the terminal: like the desktop app beside
+   Claude Code they are a soft window, round and in the text font. */
+[data-theme="terminal"] .settings-page { --round: 1; --font: "Vazirmatn", "Segoe UI", Tahoma, sans-serif; --sheet: #211f1c; --card: rgba(240, 230, 210, .035); --shade: rgba(0, 0, 0, .14); --field: #191815; }
 [data-theme="terminal"] :is(.menu-item, .pm-option, .pm-manage, .mp-row, .mp-option, .mp-side-item, .mp-manage, .access-option, .cmdk-item) { border-radius: 0; }
 [data-theme="terminal"] .cmdk-item.sel { color: var(--accent-text); }
 [data-theme="terminal"] .menu-item.full.on .tick { background: var(--warn); }
