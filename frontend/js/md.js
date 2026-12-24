@@ -392,6 +392,14 @@
     const copy = head.appendChild(el('button', 'code-copy'));
     copy.type = 'button';
     copy.textContent = t('Copy');
+    // In Codex a shell block can go to the terminal, where the user runs it.
+    if (/^(bash|sh|shell|zsh|console|terminal|cmd|bat|batch)$/i.test(b.lang || '')) {
+      const run = el('button', 'code-copy code-run');
+      run.type = 'button';
+      run.textContent = t('To the terminal');
+      run.addEventListener('click', () => openTerminal(shellLine(source.join('\n'))));
+      head.insertBefore(run, copy);
+    }
     const box = node.appendChild(el('div', 'code-lines'));
     let source = [];
     const states = [];

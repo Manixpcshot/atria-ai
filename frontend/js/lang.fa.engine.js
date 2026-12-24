@@ -417,4 +417,10 @@ const LANG_FA_ENGINE = {
   'The page answered HTTP {0}. The page does not exist (any more); search for its title': 'صفحه با HTTP {0} پاسخ داد. این صفحه (دیگر) وجود ندارد؛ عنوانش را جست‌وجو کن',
   'The PDF could not be read: {0}': 'PDF خوانده نشد: {0}',
   'This tool reads only text, HTML, JSON and PDF, not other binary files': 'این ابزار فقط متن، HTML، JSON و PDF می‌خواند، نه فایل‌های باینری دیگر',
+  'This command is no longer in the list': 'این دستور دیگر در فهرست نیست',
+  'This command has already ended': 'این دستور تمام شده است',
+  'The answer is longer than {0} characters': 'پاسخ از {0} نویسه بلندتر است',
+  'This command does not take any input': 'این دستور ورودی نمی‌گیرد',
+  'The command did not take the input: {0}': 'دستور ورودی را نگرفت: {0}',
+  'The folder was not found: {0}': 'پوشه پیدا نشد: {0}',
 };

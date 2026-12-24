@@ -57,6 +57,9 @@ function onShortcut(e) {
     openSettings();
   } else if (ctrl && zoomKey(e)) {
     // done
+  } else if (ctrl && e.code === 'Backquote' && !topModal()) {
+    e.preventDefault();
+    toggleTerminal();
   } else if (ctrl && e.code === 'KeyN' && !topModal()) {
     e.preventDefault();
     newChat();

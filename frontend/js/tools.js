@@ -5,7 +5,7 @@
 const TOOL_META = {
   calculator: [t('Calculator'), 'calc'],
   current_time: [t('Time and date'), 'clock'],
-  remember: [t('Save to memory'), 'memory'],
+  remember: [t('Save to memory'), 'save'],
   recall: [t('Search memory'), 'memory'],
   list_files: [t('List files'), 'folder'],
   read_file: [t('Read file'), 'file'],
@@ -136,9 +136,19 @@ function commandResult(name, output) {
 }
 // Terminal text as it looks at the end: without colour codes, and with only the
 // last state of a line that was redrawn (progress bars).
-function cleanTerminal(text) {
-  return String(text || '').replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, '').replace(/\u001b(?:\[[0-?]*[ -/]*[@-~]|[()][A-Z0-9]|[=>78cDEHM])/g, '')
-    .replace(/\r\n/g, '\n').split('\n').map((line) => (line.includes('\r') ? line.split('\r').filter(Boolean).pop() || '' : line)).join('\n');
+// last state of a line that was redrawn (progress bars). `colours` keeps the
+// colour codes for paintTerminal().
+const COLOUR_CODE = /\u001b\[[\d;]*m/g;
+function cleanTerminal(text, colours) {
+  const lastState = (line) => {
+    const states = line.split('\r');
+    let i = states.length - 1;
+    while (i > 0 && !states[i].replace(COLOUR_CODE, '')) i--;
+    return colours ? (states.slice(0, i).join('').match(COLOUR_CODE) || []).join('') + states.slice(i).join('') : states[i];
+  };
+  return String(text || '').replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, '')
+    .replace(/\u001b(?:\[[0-?]*[ -/]*[@-~]|[()][A-Z0-9]|[=>78cDEHM])/g, (code) => (colours && /^\u001b\[[\d;]*m$/.test(code) ? code : ''))
+    .replace(/\r\n/g, '\n').split('\n').map((line) => (line.includes('\r') ? lastState(line) : line)).join('\n');
 }
 const REJECTED = '[ATRIA_REJECTED]';
 function wasRejected(item) { return item.state === 'rejected' || String(item.out || '').startsWith(REJECTED); }
@@ -272,6 +282,21 @@ function setToolOutput(card, text) {
   node.textContent = text || '';
   setHidden(node, !text);
 }
+// What a command printed, with its colours and a button that copies it.
+function setCommandOutput(card, text) {
+  const node = card.querySelector('.tool-out');
+  node.dir = 'ltr';
+  const shown = paintTerminal(node, text);
+  setHidden(node, !shown);
+  let copy = card.querySelector('.out-copy');
+  if (!copy) {
+    copy = iconButton('copy', t('Copy output'), (e) => { e.stopPropagation(); copyWithFeedback(e.currentTarget, node.textContent); }, 'out-copy act-copy');
+    copy.appendChild(iconEl('check', 'done-ic'));
+    node.after(copy);
+  }
+  setHidden(copy, !shown);
+  return shown;
+}
 // Shows a finished call. Used for live results and for saved ones.
 // These calls name a window by a number; the result knows its title.
 function paintWindowName(card, item) {
@@ -292,7 +317,7 @@ function paintToolResult(card, item) {
   const diffAt = raw.indexOf(DIFF_HEAD);
   const run = commandResult(item.name, raw);
   setToolTail(card, run ? run.text : '');
-  if (run) setToolOutput(card, cleanTerminal(run.text).trim() || t('No output'));
+  if (run) { if (!setCommandOutput(card, run.text)) setToolOutput(card, t('No output')); }
   else setToolOutput(card, saidByEngine(item, stagedText(diffAt >= 0 ? raw.slice(0, diffAt) : raw)));
   paintShot(card, item);
   paintWindowName(card, item);
@@ -509,7 +534,7 @@ function paintDecision(card, item) {
   if (String(item.out || '').includes(DIFF_HEAD)) return;
   const run = commandResult(item.name, item.out);
   setToolTail(card, run ? run.text : '');
-  setToolOutput(card, run ? cleanTerminal(run.text).trim() || t('No output') : clearMarkerOutput(item.out));
+  if (!run || !setCommandOutput(card, run.text)) setToolOutput(card, run ? t('No output') : clearMarkerOutput(item.out));
 }
 async function undoEdit(item) {
   const backup = /\[ATRIA_BACKUP:([A-Za-z0-9_-]+)\]/.exec(item.out || '');

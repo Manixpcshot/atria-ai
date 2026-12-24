@@ -98,7 +98,7 @@ function workFolder() { return projectFolder() || st.settings.workspace || ''; }
 /* ---------------- the workbench ---------------- */
 
 const LS_BENCH = 'atria.bench.v1';
-const BENCH_TABS = [['changes', t('Changes')], ['files', t('Files')], ['procs', t('Processes')]];
+const BENCH_TABS = [['changes', t('Changes')], ['files', t('Files')], ['procs', t('Terminal')]];
 const bench = {
   open: null,        // null: the user has not decided, so the window's width does
   width: 380,
@@ -112,8 +112,6 @@ const bench = {
   query: '',         // the file filter
   found: null,       // file names that match it
   file: null,        // { path, text | error }
-  proc: '',          // the process whose output is open
-  output: '',
   seq: 0,
   timer: 0,
   poll: 0,
@@ -140,6 +138,7 @@ function syncBench() {
   const shown = benchShown();
   setHidden(els.bench, !shown);
   setHidden(els.btnBench, !codexOn());
+  document.documentElement.classList.toggle('codex', codexOn());
   els.btnBench.classList.toggle('on', shown);
   els.btnBench.setAttribute('aria-expanded', String(shown));
   paintSide();
@@ -206,21 +205,14 @@ async function loadFile(path) {
   catch (e) { file = { path, error: errText(e) }; }
   if (root === bench.key && bench.file && bench.file.path === path) bench.file = file;
 }
-// Only while a process runs or its output is on screen.
+// Only while a process runs or its last lines are on their way.
 function watchProcesses() {
   clearTimeout(bench.poll);
   bench.poll = 0;
-  const reading = bench.tab === 'procs' && !!bench.proc;
-  if (!benchShown() || (!reading && !bench.procs.some((p) => p.running))) return;
-  bench.poll = setTimeout(async () => {
-    const before = JSON.stringify([bench.procs, bench.output]);
-    try {
-      bench.procs = await window.__atria.code_processes() || [];
-      if (reading) bench.output = String(await window.__atria.code_process_output({ id: bench.proc }) || '');
-    } catch { bench.proc = ''; }
-    if (benchShown() && JSON.stringify([bench.procs, bench.output]) !== before) paintBench();
-    watchProcesses();
-  }, reading ? 1500 : 4000);
+  const reading = bench.tab === 'procs' && termBusy();
+  if (!benchShown() || (!reading && !runningCount())) return;
+  const typed = [...term.blocks.values()].some((b) => b.p.mine && b.p.running);
+  bench.poll = setTimeout(async () => { await readTerm(); watchProcesses(); }, reading ? (typed ? 400 : 1200) : 4000);
 }
 
 /* view */
@@ -267,8 +259,13 @@ function paintBench() {
   const body = !info ? h('div.empty-note', { text: t('Reading the folder…') })
     : info.error ? h('div.empty-note', { text: t('Could not read the folder: {0}', errText(info.error)) })
       : !info.exists ? h('div.empty-note', null, projectFolder() ? t('This folder was not found. It may have been moved or deleted.') : t('The workspace is still empty.'))
-        : { changes: changesPane, files: filesPane, procs: procsPane }[bench.tab]();
-  pane.replaceChildren(bench.tab === 'procs' && info ? procsPane() : body);
+        : bench.tab === 'files' ? filesPane() : bench.tab === 'changes' ? changesPane() : null;
+  const terminal = bench.tab === 'procs';
+  pane.classList.toggle('term-pane', terminal);
+  // The terminal stays where it is, so the caret and the selection survive.
+  if (terminal) { if (pane.firstChild !== procsPane() || pane.childElementCount !== 1) pane.replaceChildren(term.el); }
+  else pane.replaceChildren(body);
+  if (terminal && term.log.scrollTop === 0) term.log.scrollTop = term.log.scrollHeight;
   pane.scrollTop = top;
   if (typing) { const again = pane.querySelector('.bench-find'); if (again) { again.focus(); again.setSelectionRange(caret, caret); } }
 }
@@ -277,7 +274,7 @@ function openBenchTab(tab) {
   els.benchPane.scrollTop = 0;
   paintBench();
   if (tab === 'files' && !bench.tree.has('')) loadFolder('').then(paintBench);
-  watchProcesses();
+  if (tab === 'procs') readTerm().then(watchProcesses); else watchProcesses();
 }
 // The plan stays in sight while the answer that follows it is being written.
 function paintBenchPlan() {
@@ -384,36 +381,7 @@ function filesPane() {
   return box;
 }
 
-function procsPane() {
-  if (!bench.procs.length) return h('div.empty-note', { text: t('Nothing is running in the background. When Atria starts a dev server or a watcher, its output and stop button appear here.') });
-  const box = h('div.bench-list');
-  // Someone reading further up stays there when new output arrives.
-  const old = els.benchPane.querySelector('.proc-out');
-  const reading = old && old.dataset.id === bench.proc && old.scrollHeight - old.scrollTop - old.clientHeight > 40 ? old.scrollTop : -1;
-  for (const p of [...bench.procs].reverse()) {
-    const open = bench.proc === p.id;
-    const state = p.running ? t('Running, {0}', agoText(p.started_at * 1000)) : p.exit === null ? t('Stopped') : t('Ended, exit code {0}', num(p.exit));
-    box.appendChild(h('div.proc', { cls: (p.running ? 'running' : '') + (open ? ' open' : '') },
-      h('button.bench-row', { title: p.command, attrs: { 'aria-expanded': String(open) }, onclick: async () => {
-        bench.proc = open ? '' : p.id;
-        bench.output = '';
-        if (bench.proc) bench.output = String(await window.__atria.code_process_output({ id: p.id }).catch(errText) || '');
-        paintBench();
-        watchProcesses();
-      } }, h('i.proc-dot'), h('span.proc-copy', null, h('bdi', { text: p.name, attrs: { dir: 'ltr' } }), h('small', { text: state }))),
-      p.running ? h('button.btn.tiny', { text: t('Stop'), onclick: async (e) => {
-        e.target.disabled = true;
-        try { await window.__atria.code_process_stop({ id: p.id }); } catch (err) { toast(t('Not stopped: {0}', errText(err)), 'err'); }
-        refreshBench();
-      } }) : null));
-    if (open) {
-      const out = h('pre.proc-out', { text: cleanTerminal(bench.output).trimEnd() || t('Nothing printed yet.'), data: { id: p.id }, attrs: { dir: 'ltr' } });
-      box.appendChild(out);
-      setTimeout(() => { out.scrollTop = reading >= 0 ? reading : out.scrollHeight; }, 0);
-    }
-  }
-  return box;
-}
+function procsPane() { paintTerm(); return term.el; }
 
 function bindBench() {
   loadBench();

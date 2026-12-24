@@ -258,7 +258,7 @@ function messageFoot(m, text) {
     // The stylesheet shows this one only under the last answer.
     if (!m.error && !m.stopped && !m.failed) add('retry', t('Try another answer'), () => regenerate(m), 'act-again');
     if (st.settings.speech_out !== false) add('speaker', t('Read the answer aloud'), (b) => speak(text, b), 'act-speak');
-    add('memory', t('Save notes from this answer to memory'), (b) => extractMemory(text, b), 'act-memory');
+    add('save', t('Save notes from this answer to memory'), (b) => extractMemory(text, b), 'act-memory');
   }
   if (m.versions && m.versions.length > 1) foot.appendChild(versionsEl(m));
   const meta = [m.ts ? whenText(m.ts) : '', m.role === 'user' ? '' : tookText(m.took)];

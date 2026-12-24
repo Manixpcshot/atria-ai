@@ -1109,7 +1109,7 @@ await section('کدکس: میز کار', async () => {
   await a.click('.bench-tab[data-tab="procs"]');
   await a.click('.proc .bench-row');
   eq('خروجی فرایند', [a.last('code_process_output').id, a.$('.proc-out').textContent], ['p1', 'ready']);
-  await a.click('.proc > .btn');
+  await a.click('.proc .tb-acts .btn');
   eq('توقف فرایند', a.last('code_process_stop'), { id: 'p1' });
   const before = a.of('project_overview').length;
   await a.say('x');
@@ -1467,6 +1467,85 @@ async function wholeApp(app) {
   return [...texts];
 }
 const PERSIAN = /[\u0600-\u06ff]/;
+
+await section('ترمینال', async () => {
+  const running = [];
+  const said = {};
+  const make = (command, cwd, more) => ({ id: 'm' + (running.length + 1), name: command, command, cwd, started_at: Math.floor(Date.now() / 1000), running: true, exit: null, mine: true, ...more });
+  const engine = {
+    code_processes: () => running.map((p) => ({ ...p })),
+    code_process_output: ({ id }) => said[id] || '',
+    code_process_stop: ({ id }) => { Object.assign(running.find((p) => p.id === id), { running: false, exit: 1 }); return 'stopped'; },
+    terminal_run: ({ root, cwd, command }) => {
+      if (command === 'cd src') return { cwd: root + '/src', process: null };
+      if (command === 'cd nowhere') throw 'The folder was not found: nowhere';
+      const p = make(command, cwd || root);
+      running.push(p);
+      return { cwd: p.cwd, process: { ...p } };
+    },
+    terminal_answer: () => null,
+  };
+  const a = await launch({ settings: { codex: true }, engine });
+  const key = (target, name, more) => target.dispatchEvent(new a.w.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more }));
+  const line = () => a.$('.term-line .term-input');
+  const run = async (text) => { line().value = text; key(line(), 'Enter'); await sleep(260); };
+  await a.click('#btnBench');
+  await a.click('.bench-tab[data-tab="procs"]');
+  ok('ترمینال خالی راهنما دارد', !!a.$('.term-empty') && !!line());
+  await run('npm test');
+  eq('دستور تایپ‌شده اجرا می‌شود', [a.last('terminal_run').command, a.last('terminal_run').cwd, line().value, a.$('.term-empty')], ['npm test', '', '', null]);
+  said.m1 = '\u001b[31mFAIL\u001b[0m a.test\n see http://localhost:5173/.\n';
+  Object.assign(running[0], { running: false, exit: 1 });
+  await sleep(1400);
+  eq('خروجی رنگ دارد', [a.$('.proc-out').textContent, a.$('.proc-out .tc-red').textContent], ['FAIL a.test\n see http://localhost:5173/.', 'FAIL']);
+  eq('نشانی در خروجی پیوند است', a.$('.proc-out a').getAttribute('href'), 'http://localhost:5173/');
+  ok('دستور ناموفق دیده می‌شود', a.$('.tb').classList.contains('bad'));
+  await run('cd src');
+  await run('ls');
+  ok('پوشهٔ بعد از cd می‌ماند', a.last('terminal_run').cwd.endsWith('/src') && a.$('.term-where').textContent.endsWith('/src'));
+  await run('cd nowhere');
+  ok('پوشهٔ غلط خطا می‌دهد', /پوشه پیدا نشد/.test(a.$('.tb.note.bad').textContent));
+  key(line(), 'ArrowUp'); key(line(), 'ArrowUp');
+  eq('دستورهای قبلی با کلید بالا', line().value, 'ls');
+  key(line(), 'ArrowDown'); key(line(), 'ArrowDown');
+  eq('برگشت به خط خالی', line().value, '');
+  // a question
+  await run('npm init');
+  said.m3 = 'package name: ';
+  await sleep(700);
+  const block = a.$('.tb[data-id="m3"]');
+  ok('سؤال دستور جای پاسخ دارد', !block.querySelector('.tb-answer').classList.contains('hidden'));
+  const answer = block.querySelector('.tb-answer input');
+  answer.value = 'shop';
+  key(answer, 'Enter');
+  await sleep(30);
+  eq('پاسخ به دستور می‌رسد', a.last('terminal_answer'), { id: 'm3', text: 'shop' });
+  said.m3 += 'shop\n';
+  await sleep(700);
+  ok('بعد از پاسخ جایش بسته می‌شود', block.querySelector('.tb-answer').classList.contains('hidden'));
+  key(line(), 'c', { code: 'KeyC', ctrlKey: true });
+  await sleep(700);
+  eq('Ctrl+C دستور را متوقف می‌کند', [a.last('code_process_stop').id, block.querySelector('.tb-state').textContent], ['m3', 'متوقف شد']);
+  await a.click(a.$('.tb[data-id="m1"] [aria-label="پرسیدن از آتریا دربارهٔ این"]'));
+  ok('خروجی به پیام می‌رود و فرستاده نمی‌شود', /npm test[\s\S]*FAIL a\.test/.test(a.$('#input').value) && !a.of('chat_send').length);
+  key(line(), 'l', { code: 'KeyL', ctrlKey: true });
+  eq('Ctrl+L تمام‌شده‌ها را پاک می‌کند', a.$$('.tb').map((x) => x.dataset.id), ['m2']);
+  a.$('#input').focus();
+  key(a.w.document, '`', { code: 'Backquote', ctrlKey: true });
+  eq('Ctrl+` به ترمینال می‌رود', a.w.document.activeElement, line());
+  a.emit('atria:stopped', {});
+});
+
+await section('رنگ‌های خروجی', async () => {
+  const a = await launch({});
+  const paint = (text) => { const node = a.w.document.createElement('pre'); a.w.eval('paintTerminal')(node, text); return node; };
+  eq('بدون رنگ، خطا و موفقیت پیدا است', [...paint('ok line\nerror: bad\n  ✓ works\nwarning: old').querySelectorAll('span')].map((x) => [x.className, x.textContent.trim()]), [['tc-red', 'error: bad'], ['tc-green', '✓ works'], ['tc-yellow', 'warning: old']]);
+  eq('رنگ پیش از بازگشت خط می‌ماند', paint('\u001b[32m10%\r100%\u001b[0m end').innerHTML, '<span class="tc-green">100%</span> end');
+  eq('رنگ ۲۵۶تایی', paint('\u001b[38;5;208mhot\u001b[39m').innerHTML, '<span style="color: rgb(255, 135, 0);">hot</span>');
+  eq('متن خروجی کد نمی‌شود', paint('<img src=x>').innerHTML, '&lt;img src=x&gt;');
+  eq('فاصلهٔ خط اول می‌ماند', paint('\n\n  a\n b\n').textContent, '  a\n b');
+  eq('بلوک پوسته یک دستور می‌شود', a.w.eval('shellLine')('# build\n$ cd app\nnpm install \\\n  --silent\n'), 'cd app && npm install --silent');
+});
 
 await section('زبان', async () => {
   const engine = { code_process_output: () => 'ready', files_stash: ({ name }) => ({ path: '/h/' + name, text: null }), net_test_conn: () => ({ ok: true, message: 'Connected ✓ The network reaches your server (12 ms)' }) };

@@ -145,7 +145,7 @@ function paintHints() {
   if (!els.keyHints || !terminalOn()) return;
   const codex = codexOn();
   const cycle = codex && st.settings.full_access_mode !== true;
-  const list = [['/', t('Commands')], codex ? ['@', t('Files')] : null, cycle ? ['Shift+Tab', t('Access')] : null, st.sending ? ['Esc', t('Stop')] : ['Ctrl+K', t('Search')]];
+  const list = [['/', t('Commands')], codex ? ['@', t('Files')] : null, cycle ? ['Shift+Tab', t('Access')] : null, codex ? ['Ctrl+`', t('Terminal')] : null, st.sending ? ['Esc', t('Stop')] : ['Ctrl+K', t('Search')]];
   els.keyHints.replaceChildren(...list.filter(Boolean).map(([k, text]) => h('span', null, h('kbd', { text: k, attrs: { dir: 'ltr' } }), text)));
 }
 const ACCESS_CYCLE = ['ask', 'auto', 'read'];
@@ -228,9 +228,10 @@ function setToolSum(card, text, tone) {
 // The end of what a command printed; the card opens to all of it.
 function setToolTail(card, output) {
   const node = card.querySelector('.tool-tail');
-  const lines = cleanTerminal(output).split('\n').map((x) => x.trimEnd()).filter(Boolean);
+  const lines = cleanTerminal(output, true).split('\n').filter((x) => x.replace(COLOUR_CODE, '').trim());
   const hidden = lines.length - TAIL_LINES;
-  node.textContent = lines.slice(-TAIL_LINES).join('\n');
+  // A colour that began in a line above still counts.
+  paintTerminal(node, (lines.slice(0, -TAIL_LINES).join('').match(COLOUR_CODE) || []).join('') + lines.slice(-TAIL_LINES).join('\n'));
   node.dataset.more = hidden > 0 ? t('… {0} line{s} before this', num(hidden)) : '';
   setHidden(node, !lines.length);
 }
