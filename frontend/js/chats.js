@@ -199,6 +199,7 @@ const PALETTE_COMMANDS = [
   ['folder', t('Projects'), () => openProjects()],
   ['clock', t('Schedule'), () => openSchedule()],
   ['memory', t('Long-term memory'), () => openMemory()],
+  ['terminal', t('Terminal'), () => openTerminal()],
   ['snippet', t('Snippets'), () => openSnippets()],
   ['look', t('Switch design'), () => toggleTheme()],
   ['gear', t('Settings'), () => openSettings()],

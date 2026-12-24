@@ -244,7 +244,7 @@ function onToolOutput(id, text) {
     const card = findCard(run, id);
     if (!card || cardDone(card) || !text) return;
     card._live = ((card._live || '') + text).slice(-LIVE_OUTPUT_MAX);
-    setToolOutput(card, cleanTerminal(card._live).trimEnd());
+    setCommandOutput(card, card._live);
     setToolTail(card, card._live);
     if (!terminalOn() && !card._touched && !card._auto && Date.now() - card._t0 > 1000) { card._auto = true; card.classList.add('open'); }
     const out = card.querySelector('.tool-out');

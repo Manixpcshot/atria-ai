@@ -428,7 +428,26 @@ pub async fn code_process_output(id: String) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn code_process_stop(id: String) -> Result<String, String> {
-    off_thread(move || atria_core::code::stop_process(&id)).await?
+    off_thread(move || atria_core::code::stop_any_process(&id)).await?
+}
+
+/// Run one line the user typed in the terminal of the workbench.
+#[tauri::command]
+pub async fn terminal_run(root: String, cwd: String, command: String) -> Result<atria_core::code::TerminalStep, String> {
+    off_thread(move || {
+        let folder = work_dir(&root);
+        if root.trim().is_empty() {
+            std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        }
+        atria_core::code::terminal_run(&folder, &cwd, &command)
+    })
+    .await?
+}
+
+/// The user's answer to a running command; without a text its input ends.
+#[tauri::command]
+pub async fn terminal_answer(id: String, text: Option<String>) -> Result<(), String> {
+    off_thread(move || atria_core::code::terminal_answer(&id, text.as_deref())).await?
 }
 
 /// Check the latest public release after verifying its Ed25519 signature.

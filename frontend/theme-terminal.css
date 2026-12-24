@@ -202,7 +202,7 @@
 [data-theme="terminal"] .tool-sum[data-tone="warn"] { color: var(--warn); }
 [data-theme="terminal"] .tool-tail, [data-theme="terminal"] .tool-io { margin-right: calc((var(--gut) + 18px) * var(--in-rtl)); margin-left: calc((var(--gut) + 18px) * var(--in-ltr)); }
 [data-theme="terminal"] .tool-tail { display: block; overflow: hidden; margin-top: 3px; padding: 6px 11px; border-radius: 2px; background: var(--field); color: var(--mid); font: 12px/1.7 var(--mono); white-space: pre; cursor: pointer; }
-[data-theme="terminal"] .tool-tail::before { content: attr(data-more); display: block; color: var(--dim); direction: var(--page); text-align: left; }
+[data-theme="terminal"] .tool-tail::before { content: attr(data-more); display: block; color: var(--dim); direction: var(--page); text-align: var(--from); }
 [data-theme="terminal"] .tool-tail[data-more=""]::before, [data-theme="terminal"] .tool-tail:not([data-more])::before { display: none; }
 [data-theme="terminal"] .tool-card.open > .tool-tail { display: none; }
 [data-theme="terminal"] .tool-io { gap: 3px; padding: 3px 0 0; }
@@ -339,6 +339,14 @@
 [data-theme="terminal"] .bench-row { border-radius: 0; }
 [data-theme="terminal"] .bench-list > .diff-lines { padding-block: 0; border-radius: 0; background: none; }
 [data-theme="terminal"] .running .proc-dot { box-shadow: none; }
+[data-theme="terminal"] .tb { border-radius: 0; }
+[data-theme="terminal"] .tb.open { border-color: transparent; background: none; }
+[data-theme="terminal"] .tb-by { padding: 0; border: 0; color: var(--dim); }
+[data-theme="terminal"] .proc-out { padding: 3px 9px 6px 27px; }
+[data-theme="terminal"] .term-line { padding-left: 4px; border-width: 1px 0; background: none; }
+[data-theme="terminal"] .term-line:focus-within { border-color: var(--line-hover); }
+[data-theme="terminal"] .tb-answer { margin-left: 27px; border-width: 0 0 1px; background: none; padding-inline: 0; }
+[data-theme="terminal"] .out-copy { right: 6px; bottom: 6px; border-radius: 3px; }
 [data-theme="terminal"] .code-block .ln { background: var(--code-bg); }
 
 /* ================= dialogs, menus, settings ================= */

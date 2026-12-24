@@ -273,3 +273,81 @@ fn a_letter_cut_in_half_waits_for_its_other_half() {
     assert_eq!(whole_letters(b""), 0);
     assert_eq!(whole_letters(b"ok\xff"), 3, "bytes that are no text at all do not wait for ever");
 }
+
+/// The output once it holds `part` and, if asked, the command has ended.
+fn output_with(id: &str, part: &str, ended: bool) -> String {
+    let begun = Instant::now();
+    loop {
+        let text = process_tail(id).unwrap().replace('\r', "");
+        let over = list_processes().iter().any(|p| p.id == id && !p.running);
+        if text.contains(part) && (over || !ended) {
+            return text;
+        }
+        assert!(begun.elapsed() < Duration::from_secs(20), "waited for {part:?}, got {text:?}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn the_user_can_type_commands_and_change_the_folder() {
+    let root = temp("terminal");
+    put(&root, "inner folder/a.txt", "hello");
+    let here = root.to_string_lossy().to_string();
+    let run = |cwd: &str, line: &str| terminal_run(&root, cwd, line);
+
+    let step = run("", "cd inner folder").or_else(|_| run("", "cd \"inner folder\"")).unwrap();
+    assert!(step.process.is_none() && Path::new(&step.cwd).ends_with("inner folder"), "{}", step.cwd);
+    let show = if cfg!(windows) { "type a.txt" } else { "cat a.txt" };
+    let shown = run(&step.cwd, show).unwrap().process.unwrap();
+    assert!(shown.mine && shown.command == show);
+    assert!(output_with(&shown.id, "hello", true).contains("hello"));
+    assert!(Path::new(&run(&step.cwd, "cd ..").unwrap().cwd).join("inner folder/a.txt").is_file());
+    assert_eq!(run(&step.cwd, "cd").unwrap().cwd, here, "a bare cd goes back to the project");
+    assert!(run("", "cd not-there").unwrap_err().contains("not-there"));
+    assert!(run("", "  ").is_err());
+    assert!(run(&here, "cd . && echo two").unwrap().process.is_some(), "more than a cd is a command");
+
+    // The model has no way to what the user typed.
+    assert!(process_news(&shown.id, 0).is_err() && stop_process(&shown.id).is_err());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_running_command_takes_an_answer_and_stops() {
+    let root = temp("answer");
+    let ask = if cfg!(windows) { "set /p name=who? & call echo hello %^name%" } else { "printf 'who? '; read name; echo hello $name" };
+    let asked = terminal_run(&root, "", ask).unwrap().process.unwrap();
+    output_with(&asked.id, "who?", false);
+    terminal_answer(&asked.id, Some("Sara")).unwrap();
+    let text = output_with(&asked.id, "hello Sara", true);
+    assert!(text.contains("Sara\n"), "the typed answer is part of the log: {text:?}");
+    assert!(terminal_answer(&asked.id, Some("late")).is_err());
+
+    // This one reads until its input ends.
+    let reader = terminal_run(&root, "", if cfg!(windows) { "findstr /n ." } else { "grep -n ." }).unwrap().process.unwrap();
+    for line in ["pear", "apple"] {
+        terminal_answer(&reader.id, Some(line)).unwrap();
+    }
+    terminal_answer(&reader.id, None).unwrap();
+    assert!(output_with(&reader.id, "2:apple", true).contains("1:pear"));
+
+    let wait = if cfg!(windows) { "ping -n 60 127.0.0.1" } else { "sleep 60" };
+    let long = terminal_run(&root, "", wait).unwrap().process.unwrap();
+    assert!(long.running);
+    stop_any_process(&long.id).unwrap();
+    assert!(list_processes().iter().any(|p| p.id == long.id && !p.running));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn only_a_plain_cd_changes_the_folder() {
+    assert_eq!(folder_change("cd src"), Some("src"));
+    assert_eq!(folder_change(" CD  \"a b\" "), Some("\"a b\""));
+    assert_eq!(folder_change("cd.."), Some(".."));
+    assert_eq!(folder_change("cd"), Some(""));
+    for other in ["cdk deploy", "cd src && npm test", "cd a; ls", "echo cd", "c", ""] {
+        assert_eq!(folder_change(other), None, "{other}");
+    }
+    assert_eq!(folder_change("cd /d D:\\work"), Some(if cfg!(windows) { "D:\\work" } else { "/d D:\\work" }));
+    assert!(searches_its_input("rg todo src") && !searches_its_input("npm init"));
+}
