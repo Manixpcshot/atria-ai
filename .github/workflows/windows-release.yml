@@ -41,12 +41,19 @@ jobs:
           # change together with the manifests.
           key: atria-rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'crates/**/Cargo.toml') }}
 
+      - name: Install Node (UI tests only)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Syntax-check frontend
-        run: node --check frontend/app.js
-      - name: Syntax-check UI harness
-        run: node --check tests/ui_harness.mjs
+        shell: bash
+        run: for f in frontend/js/*.js tests/ui_harness.mjs; do node --check "$f" || exit 1; done
       - name: Run UI harness
-        run: node tests/ui_harness.mjs
+        shell: bash
+        run: |
+          npm ci --prefix tests --ignore-scripts --no-audit --no-fund
+          node tests/ui_harness.mjs
 
       - name: Build Atria (release)
         run: cargo build --release --locked -p atria-app
@@ -54,12 +61,10 @@ jobs:
       - name: Build atria-cli (release)
         run: cargo build --release --locked -p atria-cli
 
-      - name: Test atria-core
-        run: cargo test --release --locked -p atria-core
-      - name: Test atria-app
-        run: cargo test --release --locked -p atria-app
-      - name: Test atria-cli
-        run: cargo test --release --locked -p atria-cli
+      # Failures are also shown as an annotation, readable without the log.
+      - name: Run all tests
+        shell: bash
+        run: bash scripts/ci-test.sh
 
       - name: Stage files
         shell: pwsh
@@ -164,8 +169,9 @@ jobs:
       - name: Install Tauri CLI v2
         run: npm install -g @tauri-apps/cli@^2
 
+      # Failures are also shown as an annotation, readable without the log.
       - name: Run all tests
-        run: cargo test --release --locked --workspace
+        run: bash scripts/ci-test.sh
 
       - name: Build atria-cli (release)
         run: cargo build --release --locked -p atria-cli

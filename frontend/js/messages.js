@@ -1,0 +1,379 @@
+/* Atria UI · the conversation: messages, their actions and scrolling */
+'use strict';
+
+/* ---------------- text of a message ---------------- */
+
+// Works for a stored message ({ plain | text }) and for one from the engine
+// ({ content: [{ type: 'text', … }] }).
+function msgText(m) {
+  if (!m) return '';
+  if (typeof m === 'string') return m;
+  if (typeof m.plain === 'string' && m.plain) return m.plain;
+  if (typeof m.text === 'string' && m.text) return m.text;
+  if (Array.isArray(m.content)) {
+    return m.content.filter((b) => b && b.type === 'text').map((b) => b.text || '').join('\n');
+  }
+  return '';
+}
+
+/* ---------------- scrolling ---------------- */
+
+function nearBottom() {
+  const m = els.messages;
+  return (m.scrollHeight - m.scrollTop - m.clientHeight) < 90;
+}
+function forceScrollBottom(instant) {
+  if (instant) els.messages.scrollTop = els.messages.scrollHeight;
+  else els.messages.scrollTo({ top: els.messages.scrollHeight, behavior: 'smooth' });
+}
+// Follows new content only while the reader is at the bottom. `stick` is that
+// answer from before the content was added, when the caller knows it.
+function scrollBottom(instant, stick) {
+  if (stick === undefined ? nearBottom() : stick) forceScrollBottom(instant);
+}
+function updateScrollButton() {
+  const m = els.messages;
+  setHidden(els.btnScroll, m.scrollHeight - m.scrollTop - m.clientHeight <= 240);
+}
+
+/* ---------------- steps of an answer (thinking + tools) ---------------- */
+
+function thinkStepEl(item) {
+  // The terminal design shows the first lines of a thought; a click shows the rest.
+  const step = h('div.step', null, h('div.step-text', { text: item.text || item.title || '', attrs: { dir: 'auto' }, onclick: () => { if (!String(window.getSelection() || '')) step.classList.toggle('open'); } }));
+  return step;
+}
+function roundChipEl(text) { return h('div.round-chip', { text }); }
+
+function flowItemEl(item) {
+  if (item.k === 't') return thinkStepEl(item);
+  if (item.k !== 'p') return roundChipEl(item.text || 'مرحلهٔ بعد');
+  const card = toolCardEl(item, false);
+  paintToolResult(card, item);
+  return card;
+}
+function tookText(ms) {
+  const sec = Math.round(Number(ms || 0) / 1000);
+  if (sec < 1) return '';
+  return sec < 60 ? faNum(sec) + ' ثانیه' : `${faNum(Math.floor(sec / 60))} دقیقه` + (sec % 60 ? ` و ${faNum(sec % 60)} ثانیه` : '');
+}
+
+// What a group of steps did, in words: «ویرایش ۲ فایل، اجرای ۱ دستور».
+const STEP_KINDS = [
+  ['edit', ['write_file', 'edit_file'], (n) => `ویرایش ${n} فایل`],
+  ['run', ['run_command', 'run_code', 'bash', 'start_process'], (n) => `اجرای ${n} دستور`],
+  ['read', ['read_file', 'extract_text'], (n) => `خواندن ${n} فایل`],
+  ['find', ['search_files', 'find_files', 'list_files', 'git_changes'], (n) => `${n} نگاه به پروژه`],
+  ['web', ['web_search', 'multi_search', 'open_web_page'], (n) => `${n} کار در وب`],
+];
+function flowSummary(flow) {
+  const calls = flow.filter((x) => x.k === 'p' && x.name !== 'update_plan');
+  const parts = [];
+  let known = 0;
+  for (const [key, names, say] of STEP_KINDS) {
+    const hits = calls.filter((x) => names.includes(x.name));
+    known += hits.length;
+    // The same file read or edited twice is one file.
+    const n = key === 'edit' || key === 'read' ? new Set(hits.map((x) => String(x.desc || '').split(' · ')[0] || x)).size : hits.length;
+    if (n) parts.push(say(faNum(n)));
+  }
+  if (calls.length > known) parts.push(known ? `${faNum(calls.length - known)} ابزار دیگر` : `${faNum(calls.length)} ابزار`);
+  const failed = calls.filter(stepFailed).length;
+  if (failed) parts.push(`${faNum(failed)} ناموفق`);
+  if (parts.length) return parts.join('، ');
+  return flow.some((x) => x.k === 't') ? 'فکر کرد' : faNum(flow.length) + ' گام';
+}
+// One group of steps between two pieces of text.
+function runPanelEl() {
+  const box = h('div.run-panel', null,
+    h('button.run-head', { attrs: { 'aria-expanded': 'false' }, onclick: () => setPanelOpen(box, !box.classList.contains('open')) },
+      h('span.run-orb'),
+      h('span.run-title'),
+      iconEl('chev', 'chev')),
+    h('div.run-body', null, h('div.flow')));
+  return box;
+}
+function setPanelOpen(box, open) {
+  box.classList.toggle('open', open);
+  box.querySelector('.run-head').setAttribute('aria-expanded', String(open));
+}
+function historyPanelEl(flow) {
+  const box = runPanelEl();
+  box.querySelector('.run-title').textContent = flowSummary(flow);
+  const list = box.querySelector('.flow');
+  for (const item of flow) list.appendChild(flowItemEl(item));
+  // Something still waits for the user: it must not hide in a closed panel.
+  setPanelOpen(box, flowNeedsReview(flow));
+  return box;
+}
+
+// An answer in the order it happened: steps, text, steps, text. Answers from
+// older versions keep only their steps and one text after them.
+function answerParts(m) {
+  const parts = [];
+  const flow = m.flow || [];
+  const ordered = flow.some((x) => x.k === 'x');
+  let steps = null;
+  for (const item of flow) {
+    if (item.k === 'x') { parts.push({ text: item.text }); steps = null; continue; }
+    if (item.name === 'update_plan') {
+      let plan = [];
+      try { plan = planSteps(JSON.parse(item.in)); } catch { /* cut */ }
+      if (plan.length) { parts.push({ plan }); steps = null; }
+      continue;
+    }
+    if (!steps) { steps = []; parts.push({ steps }); }
+    steps.push(item);
+  }
+  if (!ordered && msgText(m)) parts.push({ text: msgText(m) });
+  return parts;
+}
+
+/* ---------------- files changed by an answer ---------------- */
+
+function appliedEdits(flow) {
+  return (flow || []).filter((x) => x.k === 'p' && reviewKind(x.name) === 'edit' && x.ok && x.state !== 'undone' && x.state !== 'rejected'
+    && (x.state === 'applied' || /\[ATRIA_BACKUP:/.test(x.out || '')));
+}
+function changesEl(m) {
+  const files = new Map();
+  for (const item of appliedEdits(m.flow)) {
+    const path = item.desc || 'فایل';
+    const file = files.get(path) || { items: [], added: 0, removed: 0 };
+    const stat = diffStat(item.out) || { added: 0, removed: 0 };
+    file.items.push(item);
+    file.added += stat.added;
+    file.removed += stat.removed;
+    files.set(path, file);
+  }
+  if (!files.size) return null;
+  const all = [...files.values()];
+  const box = h('div.changes');
+  const sum = { added: all.reduce((n, f) => n + f.added, 0), removed: all.reduce((n, f) => n + f.removed, 0) };
+  const undo = appliedEdits(m.flow).filter(canUndo).length
+    ? h('button.linkish.changes-undo', { text: 'برگرداندن همه', onclick: () => undoAnswer(m, undo) }) : null;
+  box.appendChild(h('div.changes-head', null, iconEl('edit'), h('b', { text: `${faNum(files.size)} فایل تغییر کرد` }), statEl(sum), h('span.bar-gap'), undo));
+  for (const [path, file] of files) {
+    box.appendChild(h('button.change-row', { title: 'دیدن تغییر', onclick: () => showStep(box, file.items[file.items.length - 1]) },
+      h('bdi.change-path', { text: path, attrs: { dir: 'ltr' } }), statEl(file)));
+  }
+  return box;
+}
+// Opens the card of one step and brings it into view.
+function showStep(from, item) {
+  const card = [...from.closest('.msg').querySelectorAll('.tool-card')].find((c) => c._item === item);
+  if (!card) return;
+  setPanelOpen(card.closest('.run-panel'), true);
+  card.classList.add('open');
+  card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  card.classList.add('flash');
+  setTimeout(() => card.classList.remove('flash'), 1200);
+}
+async function undoAnswer(m, button) {
+  const edits = appliedEdits(m.flow).filter(canUndo).reverse(); // the last change comes off first
+  if (!await ask({ title: 'همهٔ تغییرهای این پاسخ برگردد؟', body: `${faNum(edits.length)} ویرایش برمی‌گردد و فایل‌ها به حالت پیش از این پاسخ می‌روند.`, yes: 'برگرداندن', danger: true })) return;
+  button.disabled = true;
+  const failed = [];
+  for (const item of edits) {
+    try { await undoEdit(item); } catch (e) { failed.push(`${ltr(item.desc)}: ${errText(e)}`); }
+  }
+  renderHistory('keep');
+  codeChanged();
+  if (failed.length) toast('برگردانده نشد: ' + failed.join('؛ '), 'err');
+  else toast('تغییرهای این پاسخ برگردانده شد.', 'ok');
+}
+
+/* ---------------- one message ---------------- */
+
+function imageStrip(images) {
+  const shown = (images || []).filter((im) => im && im.data);
+  if (!shown.length) return null;
+  return h('div.msg-imgs', null, shown.map((im) =>
+    h('img.msg-img', { alt: im.name || 'تصویر پیوست', src: 'data:' + im.media + ';base64,' + im.data })));
+}
+function fileStrip(files) {
+  if (!files || !files.length) return null;
+  return h('div.msg-files', null, files.map((fl) =>
+    h('span.msg-file', { title: fl.path || fl.name }, iconEl('file'), h('span', { text: fl.name, attrs: { dir: 'auto' } }),
+      fl.size ? h('small', { text: fmtBytes(fl.size) }) : null)));
+}
+function markdownEl(text) {
+  const box = h('div.md');
+  window.md.renderAll(box, text || '');
+  return box;
+}
+function aiMark() { return h('div.avatar', { attrs: { 'aria-hidden': 'true' } }, h('img', { src: 'logo.svg', alt: '' })); }
+
+function messageEl(m) {
+  const text = msgText(m);
+  if (m.role === 'user') {
+    return h('div.msg.user', null, h('div.stack', null,
+      imageStrip(m.images),
+      fileStrip(m.files),
+      text ? h('div.bubble', null, markdownEl(text)) : null,
+      messageFoot(m, text)));
+  }
+  return h('div.msg.ai', null, aiMark(), h('div.stack', null,
+    answerParts(m).map((part) => (part.plan ? planCardEl(part.plan) : part.steps ? historyPanelEl(part.steps) : h('div.bubble', null, markdownEl(part.text)))),
+    imageStrip(m.images),
+    changesEl(m),
+    m.error || m.failed || m.stopped ? endCardEl(m) : null,
+    messageFoot(m, text)));
+}
+// Actions under a message. They stay visible for the last answer and appear on
+// hover or keyboard focus for the others.
+function messageFoot(m, text) {
+  const foot = h('div.msg-actions');
+  const add = (name, title, run, cls) => { const b = iconButton(name, title, () => run(b), 'msg-act ' + cls); foot.appendChild(b); return b; };
+  if (text) {
+    const copy = add('copy', m.role === 'user' ? 'کپی پیام' : 'کپی پاسخ', (b) => copyWithFeedback(b, text), 'act-copy');
+    copy.appendChild(iconEl('check', 'done-ic'));
+  }
+  if (m.role === 'user') add('edit', 'ویرایش و ارسال دوباره', () => startEdit(m), 'act-edit');
+  else if (text) {
+    // The stylesheet shows this one only under the last answer.
+    if (!m.error && !m.stopped && !m.failed) add('retry', 'پاسخ دیگری بده', () => regenerate(m), 'act-again');
+    if (st.settings.speech_out !== false) add('speaker', 'خواندن پاسخ با صدا', (b) => speak(text, b), 'act-speak');
+    add('memory', 'سپردن نکته‌های این پاسخ به حافظه', (b) => extractMemory(text, b), 'act-memory');
+  }
+  if (m.versions && m.versions.length > 1) foot.appendChild(versionsEl(m));
+  const meta = [m.ts ? whenText(m.ts) : '', m.role === 'user' ? '' : tookText(m.took)];
+  if (m.usage && (m.usage.in || m.usage.out)) meta.push(`${fmtN(m.usage.in)} توکن ورودی، ${fmtN(m.usage.out)} خروجی`);
+  foot.appendChild(h('span.msg-meta', { text: meta.filter(Boolean).join('، '), title: fullDateText(m.ts) }));
+  return foot;
+}
+
+/* ---------------- changing a question ---------------- */
+
+// The message becomes a small editor in its own place. Sending it starts the
+// conversation again from there.
+function startEdit(m) {
+  const chat = currentChat();
+  const at = chat ? chat.messages.indexOf(m) : -1;
+  if (at < 0) return;
+  if (st.sending) return toast('پاسخ قبلی هنوز تمام نشده است.', 'warn');
+  const row = els.messages.children[at];
+  const later = chat.messages.length - at - 1;
+  const text = h('textarea.edit-text', { rows: 1, value: msgText(m), attrs: { dir: 'auto', 'aria-label': 'ویرایش پیام' } });
+  const size = () => { text.style.height = 'auto'; text.style.height = Math.min(320, text.scrollHeight) + 'px'; };
+  const cancel = () => { if (box.isConnected) box.replaceWith(messageEl(m)); };
+  const submit = () => {
+    const value = text.value.trim();
+    if (!value && !(m.images || []).length && !(m.files || []).length) return toast('پیام خالی است.', 'warn');
+    if (st.sending || currentChat() !== chat || chat.messages[at] !== m || !readyToSend()) return;
+    chat.messages.splice(at, chat.messages.length, { ...m, text: value, plain: value, ts: Date.now() });
+    delete chat.dsSession; // the provider's own copy still has the old turns
+    saveChats(chat.id);
+    renderHistory();
+    startTurn();
+  };
+  text.oninput = size;
+  text.onkeydown = (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
+  };
+  const box = h('div.msg.user.editing', null, h('div.stack', null, imageStrip(m.images), fileStrip(m.files), h('div.edit-box', null, text,
+    h('div.edit-foot', null, h('span.review-note', { text: later > 1 ? `${faNum(later)} پیام بعدی جایش را به پاسخ تازه می‌دهد.` : '' }),
+      h('button.btn.tiny', { text: 'انصراف', onclick: cancel }), h('button.btn.tiny.primary', { text: 'ارسال', onclick: submit })))));
+  row.replaceWith(box);
+  size();
+  text.focus();
+}
+
+/* ---------------- other answers to the same question ---------------- */
+
+const MAX_VERSIONS = 5;
+// `versions` lists every answer to one question, the shown one too. The others
+// are kept without their own list.
+function bareAnswer(m) { const { versions, ...rest } = m; return rest; }
+function versionIndex(m) { return Math.max(0, m.versions.findIndex((x) => x.ts === m.ts)); }
+function versionsEl(m) {
+  const at = versionIndex(m);
+  const step = (name, title, to) => {
+    const b = iconButton(name, title, () => showVersion(m, to), 'msg-act');
+    b.disabled = to < 0 || to >= m.versions.length || st.sending;
+    return b;
+  };
+  return h('span.versions', null, step('back', 'پاسخ قبلی', at - 1), h('span', { text: `${faNum(at + 1)} از ${faNum(m.versions.length)}` }), step('forward', 'پاسخ بعدی', at + 1));
+}
+function showVersion(m, to) {
+  const chat = currentChat();
+  const at = chat ? chat.messages.indexOf(m) : -1;
+  if (at < 0 || st.sending || !m.versions[to]) return;
+  const versions = m.versions.slice();
+  versions[versionIndex(m)] = bareAnswer(m); // it may have been reviewed or undone since
+  chat.messages[at] = { ...versions[to], versions };
+  saveChats(chat.id);
+  renderHistory('keep');
+  renderConvList();
+}
+
+// How an unfinished answer ended, and the way to run it again. The stylesheet
+// shows that button only under the last message. A scheduled run (`failed`)
+// has none: it runs again at its own time.
+function endCardEl(m) {
+  const reason = m.error || m.failed;
+  const card = h('div.end-card', { cls: reason ? 'err' : '', attrs: { role: 'status' } });
+  const copy = h('div.end-copy');
+  if (reason) {
+    copy.appendChild(h('b', { text: explainRunError(reason) }));
+    copy.appendChild(h('code', { text: clip(reason, 600), attrs: { dir: 'auto' } }));
+  } else copy.appendChild(h('b', { text: 'پاسخ را متوقف کردی.' }));
+  card.appendChild(copy);
+  if (!m.failed) card.appendChild(h('button.btn.retry-btn', { onclick: retryLast }, iconEl('retry'), m.error ? 'تلاش دوباره' : 'پاسخ از نو'));
+  return card;
+}
+function explainRunError(raw) {
+  const text = String(raw || '');
+  const code = Number((/api error \((\d{3})\)/i.exec(text) || [])[1] || 0);
+  if (code === 508) return 'کار به سقف ۶۴ مرحله رسید. آن را به چند پیام کوچک‌تر بشکن.';
+  if (code === 422 && /output limit/i.test(text)) return 'پاسخ به سقف طول رسید. سقف را در تنظیمات بالاتر ببر یا ادامه‌اش را بخواه.';
+  if (code || /network error/i.test(text)) return explainConnError(text, activeConn());
+  return 'پاسخ کامل نشد.';
+}
+
+/* ---------------- the whole conversation ---------------- */
+
+// scroll: 'force' jumps to the end; 'keep' leaves the reader where they are,
+// and follows only if they were already at the end.
+function renderHistory(scroll = 'force') {
+  const chat = currentChat();
+  const top = els.messages.scrollTop;
+  const stick = nearBottom();
+  closeSearch(); // its hits belong to the nodes that go away now
+  els.messages.innerHTML = '';
+  const live = st.run && chat && st.run.chatId === chat.id ? st.run.view : null;
+  const filled = !!(chat && (chat.messages.length || live));
+  setHidden(els.empty, filled);
+  if (els.frame) els.frame.classList.toggle('home', !filled);
+  if (!chat) return;
+  for (const m of chat.messages) els.messages.appendChild(messageEl(m));
+  if (live) els.messages.appendChild(live.wrap);
+  if (scroll === 'force' || stick) forceScrollBottom(true);
+  else els.messages.scrollTop = top;
+  updateScrollButton();
+  renderContextMeter(chat.messages.length ? buildHistory(chat, promptOverhead(chat)) : null);
+}
+
+/* ---------------- speech ---------------- */
+
+function speak(text, btn) {
+  if (!('speechSynthesis' in window)) return toast('این سیستم صدای خواندن متن ندارد.', 'warn');
+  const synth = window.speechSynthesis;
+  const again = btn && btn.classList.contains('on');
+  synth.cancel();
+  document.querySelectorAll('.act-speak.on').forEach((b) => b.classList.remove('on'));
+  if (again) return;
+  try {
+    // Code blocks and Markdown signs are noise when read out loud.
+    const plain = String(text).replace(/```[\s\S]*?(```|$)/g, ' ').replace(/[#*`>|_~]/g, ' ').replace(/https?:\/\/\S+/g, ' ');
+    const u = new SpeechSynthesisUtterance(plain);
+    u.lang = /[\u0600-\u06FF]/.test(plain) ? 'fa-IR' : 'en-US';
+    const off = () => btn && btn.classList.remove('on');
+    u.onend = off;
+    u.onerror = off;
+    if (btn) btn.classList.add('on');
+    synth.speak(u);
+  } catch (e) { toast('خواندن با صدا ممکن نشد: ' + errText(e), 'err'); }
+}

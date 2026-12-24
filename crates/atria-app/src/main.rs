@@ -74,6 +74,8 @@ fn main() {
             .title("آتریا — دستیار هوشمند")
             .inner_size(1280.0, 840.0)
             .min_inner_size(900.0, 620.0)
+            // Small laptop screens: never larger than the space beside the taskbar.
+            .prevent_overflow()
             .decorations(false)
             .transparent(transparent)
             .shadow(true)
@@ -109,6 +111,7 @@ fn main() {
             commands::reject_pending_url,
             commands::command_apply_command,
             commands::command_reject_command,
+            commands::command_stop_command,
             commands::dirs_info,
             commands::downloads_root_info,
             commands::chats_load,
@@ -116,11 +119,23 @@ fn main() {
             commands::conv_export,
             commands::reveal_dir,
             commands::reveal_path,
+            commands::open_link,
             commands::chat_send,
             commands::chat_stop,
+            commands::code_decide,
+            commands::project_overview,
+            commands::project_entries,
+            commands::project_file,
+            commands::project_diff,
+            commands::project_suggest,
+            commands::code_processes,
+            commands::code_process_output,
+            commands::code_process_stop,
             commands::mcp_test_server,
             commands::files_stash,
             commands::memory_list,
+            commands::memory_add,
+            commands::memory_delete,
             commands::memory_clear,
             commands::app_meta,
             commands::close_win,
@@ -146,5 +161,11 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Atria app")
-        .run(|_app_handle, _event| {});
+        .run(|_app, event| {
+            // A dev server the model started must not outlive the app.
+            if let tauri::RunEvent::Exit = event {
+                atria_core::code::stop_all_processes();
+                atria_core::tools::end_running_commands();
+            }
+        });
 }

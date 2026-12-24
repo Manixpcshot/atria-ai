@@ -1,6 +1,5 @@
-//! v0.28.0: network settings — the optional HTTP proxy moved here from the
-//! (removed) models page. It is used by the auto-updater, so the setting
-//! stays reachable in «⚙ تنظیمات».
+//! Network settings: the optional proxy. Chat, web tools, GitHub and the
+//! updater all go through it.
 
 use std::time::Duration;
 
@@ -32,10 +31,8 @@ pub async fn net_test_conn(base_url: String) -> Result<serde_json::Value, String
     let mut b = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
         .connect_timeout(Duration::from_secs(10));
-    if let Some(p) = atria_core::proxy::current() {
-        if let Ok(pr) = reqwest::Proxy::all(&p) {
-            b = b.proxy(pr);
-        }
+    if let Some(proxy) = atria_core::client::current_proxy() {
+        b = b.proxy(proxy);
     }
     let client = b.build().map_err(|e| format!("cannot build client: {e}"))?;
     let started = std::time::Instant::now();

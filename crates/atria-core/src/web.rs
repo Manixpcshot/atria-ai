@@ -147,8 +147,8 @@ pub fn open_pending_url(id: &str, data_root: &Path) -> Result<String, String> {
         },
         Err(error) => { let _ = std::fs::remove_file(&claimed); return Err(format!("پیش‌نمایش پیوند پیدا نشد: {error}")); }
     };
-    let url = validate_public_url(&pending.url)?;
     std::fs::remove_file(claimed).map_err(|e| format!("مصرف امن پیش‌نمایش پیوند ناموفق بود: {e}"))?;
+    let url = validate_public_url(&pending.url)?;
     launch_public_url(&url)?;
     Ok(format!("مرورگر پیش‌فرض با نشانی عمومی باز شد: {}", url))
 }
@@ -163,6 +163,23 @@ pub fn reject_pending_url(id: &str, data_root: &Path) -> Result<(), String> {
     }
 }
 
+/// Open a link the user clicked. It goes to their own browser, so a site on
+/// this computer (a dev server the agent just started) is fine too.
+pub fn open_clicked_link(raw: &str) -> Result<(), String> {
+    launch_public_url(&clicked_link(raw)?)
+}
+
+fn clicked_link(raw: &str) -> Result<Url, String> {
+    let url = Url::parse(raw.trim()).map_err(|_| "URL معتبر نیست".to_string())?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err("فقط نشانی‌های HTTP یا HTTPS باز می‌شوند".into());
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("نشانی دارای نام‌کاربری/گذرواژه پذیرفته نمی‌شود".into());
+    }
+    Ok(url)
+}
+
 /// Open a public URL without invoking a shell. Only used in the explicit
 /// autonomous mode; the default path is the approval flow above.
 pub fn open_external_url(raw: &str) -> Result<String, String> {
@@ -174,7 +191,8 @@ pub fn open_external_url(raw: &str) -> Result<String, String> {
 fn launch_public_url(url: &Url) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        return Command::new("explorer.exe").arg(url.as_str()).spawn()
+        // `explorer.exe <url>` splits the address at commas.
+        return Command::new("rundll32.exe").arg("url.dll,FileProtocolHandler").arg(url.as_str()).spawn()
             .map(|_| ()).map_err(|e| format!("بازکردن مرورگر ناموفق بود: {e}"));
     }
     #[cfg(target_os = "macos")]
@@ -193,6 +211,11 @@ fn launch_public_url(url: &Url) -> Result<(), String> {
     }
 }
 
+/// The address that filtered networks in Iran answer with for a blocked site.
+fn is_filter_page(ip: IpAddr) -> bool {
+    matches!(ip, IpAddr::V4(ip) if ip.octets()[..3] == [10, 10, 34] && (34..=36).contains(&ip.octets()[3]))
+}
+
 fn validate_resolved_addresses(addrs: &[SocketAddr]) -> Result<(), String> {
     if addrs.is_empty() || addrs.iter().any(|addr| blocked_ip(addr.ip())) {
         return Err("DNS for this host includes an empty or non-public address; request blocked".into());
@@ -204,14 +227,20 @@ async fn public_client_for(url: &Url, user_agent: &str, total_timeout: Duration)
     validate_public_url(url.as_str())?;
     let host = url.host_str().ok_or_else(|| "URL میزبان ندارد".to_string())?;
     let port = url.port_or_known_default().ok_or_else(|| "درگاه URL معتبر نیست".to_string())?;
-    let mut builder = Client::builder()
+    // Environment proxies may resolve the destination themselves and bypass our
+    // checked/pinned DNS addresses. The proxy from the settings is the user's
+    // own choice: on a filtered network nothing opens without it.
+    let proxy = crate::client::current_proxy();
+    let through_proxy = proxy.is_some();
+    let builder = Client::builder()
         .user_agent(user_agent)
-        .connect_timeout(Duration::from_secs(8))
+        .connect_timeout(Duration::from_secs(if through_proxy { 15 } else { 8 }))
         .timeout(total_timeout)
-        // Environment proxies may resolve the destination themselves and
-        // bypass our checked/pinned DNS addresses.
-        .no_proxy()
         .redirect(redirect::Policy::none());
+    let mut builder = match proxy {
+        Some(proxy) => builder.proxy(proxy),
+        None => builder.no_proxy(),
+    };
 
     let ip_host = host.trim_start_matches('[').trim_end_matches(']');
     if ip_host.parse::<IpAddr>().is_err() {
@@ -222,9 +251,19 @@ async fn public_client_for(url: &Url, user_agent: &str, total_timeout: Duration)
                 (lookup_host.as_str(), port).to_socket_addrs()
                     .map(|addrs| addrs.collect::<Vec<SocketAddr>>())
             }),
-        ).await.map_err(|_| "DNS lookup timed out".to_string())?
-            .map_err(|e| format!("DNS worker failed: {e}"))?
-            .map_err(|e| format!("DNS lookup failed for public host: {e}"))?;
+        ).await.map_err(|_| "DNS lookup timed out".to_string())
+            .and_then(|done| done.map_err(|e| format!("DNS worker failed: {e}")))
+            .and_then(|found| found.map_err(|e| format!("DNS lookup failed for public host: {e}")));
+        if through_proxy {
+            // The proxy looks the name up. A local answer still counts when it
+            // says that the name belongs to the private network.
+            let own = |addr: &SocketAddr| blocked_ip(addr.ip()) && !is_filter_page(addr.ip());
+            if addrs.is_ok_and(|addrs| addrs.iter().any(own)) {
+                return Err("DNS for this host includes a non-public address; request blocked".into());
+            }
+            return builder.build().map_err(|e| format!("ساخت کلاینت وب ناموفق بود: {e}"));
+        }
+        let addrs = addrs?;
         validate_resolved_addresses(&addrs)?;
         let domain = host.trim_end_matches('.').to_ascii_lowercase();
         builder = builder.resolve_to_addrs(&domain, &addrs);
@@ -454,6 +493,16 @@ fn engine_challenge_note(html: &str) -> String {
     }
 }
 
+/// The nearest place at or before `at` where `text` may be cut. A Persian
+/// letter takes two bytes, and cutting inside one is a crash.
+fn char_floor(text: &str, at: usize) -> usize {
+    let mut at = at.min(text.len());
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
+}
+
 /// Brave Search results: each organic result lives in a
 /// `<div class="snippet ... data-type="web">` block whose anchor holds the
 /// site name and a `search-snippet-title` div, followed by a `generic-snippet`
@@ -470,8 +519,8 @@ fn parse_brave_results(html: &str, count: usize) -> Vec<SearchResult> {
             Some(n) => start + 1 + n,
             None => html.len(),
         }
-        .min(start + 20_000)
-        .min(html.len());
+        .min(start + 20_000);
+        let end = char_floor(html, end);
         let block = &html[start..end];
         // The result anchor is the first <a href="http..."> in the block
         // (favicons use src=, so href= marks real links).
@@ -511,7 +560,7 @@ fn parse_brave_results(html: &str, count: usize) -> Vec<SearchResult> {
                 let oe = section.find('>')?;
                 let body = &section[oe + 1..];
                 let end = body.find("</div>").unwrap_or(600);
-                Some(html_to_text(&body[..end.min(body.len())]))
+                Some(html_to_text(&body[..char_floor(body, end)]))
             })
             .unwrap_or_default();
         results.push(SearchResult {
@@ -538,8 +587,8 @@ fn parse_bing_results(html: &str, count: usize) -> Vec<SearchResult> {
             Some(n) => start + 1 + n,
             None => html.len(),
         }
-        .min(start + 20_000)
-        .min(html.len());
+        .min(start + 20_000);
+        let end = char_floor(html, end);
         let block = &html[start..end];
         let Some(h2_rel) = block.find("<h2>") else { cursor = end; continue };
         let rest = &block[h2_rel..];
@@ -562,20 +611,20 @@ fn parse_bing_results(html: &str, count: usize) -> Vec<SearchResult> {
         let Some(url) = validate_public_url(&target).ok() else { cursor = end; continue };
         let after_a = &rest[tag_end + 1..];
         let h2_close = after_a.find("</h2>").unwrap_or(500);
-        let h2_close = h2_close.min(after_a.len());
+        let h2_close = char_floor(after_a, h2_close);
         let title = html_to_text(&after_a[..h2_close]);
         if title.trim().is_empty() {
             cursor = end;
             continue;
         }
-        let after_h2 = &after_a[h2_close + 5..];
+        let after_h2 = &after_a[h2_close..];
         let snippet = after_h2
             .find("<p")
             .and_then(|p| {
                 let pe = after_h2[p..].find('>')?;
                 let body = &after_h2[p + pe + 1..];
                 let end = body.find("</p>").unwrap_or(600);
-                Some(html_to_text(&body[..end.min(body.len())]))
+                Some(html_to_text(&body[..char_floor(body, end)]))
             })
             .unwrap_or_default();
         results.push(SearchResult {
@@ -627,9 +676,9 @@ pub async fn open_page(raw_url: &str) -> Result<String, String> {
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !(content_type.contains("text/html")
-        || content_type.contains("text/plain")
-        || content_type.contains("application/json")
+    if !(content_type.starts_with("text/")
+        || content_type.contains("json")
+        || content_type.contains("xml")
         || content_type.is_empty())
     {
         return Err("این ابزار فقط متن/HTML/JSON می‌خواند و فایل باینری را دریافت نمی‌کند".into());
@@ -637,8 +686,8 @@ pub async fn open_page(raw_url: &str) -> Result<String, String> {
     let final_url = response.url().to_string();
     let body = read_public_body(response, MAX_PAGE_BODY).await?;
     let text = String::from_utf8_lossy(&body);
-    let readable = if content_type.contains("text/html") || text.trim_start().starts_with('<') {
-        html_to_text(&text)
+    let readable = if content_type.contains("html") || text.trim_start().starts_with('<') {
+        page_text(&text)
     } else {
         text.to_string()
     };
@@ -745,8 +794,11 @@ fn normalize_search_url(raw: &str) -> Option<String> {
         raw.clone()
     };
     let parsed = Url::parse(&absolute).ok()?;
-    if parsed.host_str().is_some_and(|h| h.eq_ignore_ascii_case("duckduckgo.com") || h.to_ascii_lowercase().ends_with(".duckduckgo.com")) && parsed.path().starts_with("/l/") {
-        if let Some((_, target)) = parsed.query_pairs().find(|(k, _)| k == "uddg") {
+    if parsed.host_str().is_some_and(|h| h.eq_ignore_ascii_case("duckduckgo.com") || h.to_ascii_lowercase().ends_with(".duckduckgo.com")) {
+        if parsed.path() == "/y.js" {
+            return None; // an advertisement
+        }
+        if let Some((_, target)) = parsed.query_pairs().find(|(k, _)| k == "uddg" && parsed.path().starts_with("/l/")) {
             let target = target.into_owned();
             return validate_public_url(&target).ok().map(|u| u.to_string());
         }
@@ -788,42 +840,112 @@ fn attr(tag: &str, name: &str) -> Option<String> {
     None
 }
 
+/// Text of a small piece of HTML in one line.
 fn html_to_text(input: &str) -> String {
-    let mut out = String::new();
-    let mut in_tag = false;
-    let mut skip_depth = 0u8;
-    let mut tag = String::new();
-    let mut chars = input.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '<' {
-            in_tag = true;
-            tag.clear();
-            continue;
-        }
-        if in_tag {
-            if c == '>' {
-                in_tag = false;
-                let name = tag.trim().trim_start_matches('/').split(|x: char| x.is_ascii_whitespace() || x == '/').next().unwrap_or("").to_ascii_lowercase();
-                if matches!(name.as_str(), "script" | "style" | "noscript") {
-                    if tag.trim_start().starts_with('/') { skip_depth = skip_depth.saturating_sub(1); }
-                    else { skip_depth = skip_depth.saturating_add(1); }
-                }
-                if skip_depth == 0 && matches!(name.as_str(), "p" | "div" | "br" | "li" | "h1" | "h2" | "h3" | "h4" | "tr" | "section") {
-                    push_space(&mut out);
-                }
-            } else if tag.len() < 64 { tag.push(c); }
-            continue;
-        }
-        if skip_depth == 0 {
-            out.push(c);
-        }
-    }
-    let decoded = decode_entities(&out);
-    decoded.split_whitespace().collect::<Vec<_>>().join(" ")
+    page_text(input).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn push_space(out: &mut String) {
-    if !out.ends_with(' ') && !out.is_empty() { out.push(' '); }
+/// Readable text of a page: one line per block, cells apart, `<pre>` as it is.
+fn page_text(html: &str) -> String {
+    let mut out = String::new();
+    let mut pre = 0usize;
+    let mut rest = html;
+    while let Some(at) = rest.find('<') {
+        push_text(&mut out, &rest[..at], pre > 0);
+        let tail = &rest[at..];
+        if let Some(comment) = tail.strip_prefix("<!--") {
+            rest = comment.find("-->").map_or("", |end| &comment[end + 3..]);
+            continue;
+        }
+        let closing = tail[1..].starts_with('/');
+        let inner = &tail[1 + usize::from(closing)..];
+        if !inner.starts_with(|c: char| c.is_ascii_alphabetic() || matches!(c, '!' | '?')) {
+            push_text(&mut out, "<", pre > 0); // "a < b" is text
+            rest = &tail[1..];
+            continue;
+        }
+        let Some(end) = tag_end(inner) else { return finish_text(out) };
+        let name = inner.split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or("").to_ascii_lowercase();
+        rest = &inner[end + 1..];
+        match name.as_str() {
+            // No text for the reader inside. A script may contain tags as
+            // strings, so only its own closing tag counts.
+            "script" | "style" | "noscript" | "template" | "svg" if !closing && !inner[..end].ends_with('/') => {
+                rest = match after_closing(rest, &name) {
+                    Some(after) => after,
+                    None if matches!(name.as_str(), "script" | "style") => "",
+                    None => rest,
+                };
+            }
+            "pre" => {
+                new_line(&mut out);
+                pre = if closing { pre.saturating_sub(1) } else { pre + 1 };
+            }
+            "td" | "th" if !closing && !out.is_empty() && !out.ends_with('\n') => out.push_str(" | "),
+            "address" | "article" | "aside" | "blockquote" | "br" | "button" | "dd" | "div" | "dl" | "dt" | "fieldset"
+            | "figcaption" | "figure" | "footer" | "form" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "header" | "hr"
+            | "li" | "main" | "nav" | "ol" | "option" | "p" | "section" | "table" | "title" | "tr" | "ul" => new_line(&mut out),
+            _ => {}
+        }
+    }
+    push_text(&mut out, rest, pre > 0);
+    finish_text(out)
+}
+
+/// Where a tag ends; a `>` inside a quoted attribute does not count.
+fn tag_end(inner: &str) -> Option<usize> {
+    let mut quote = None;
+    let mut before = b' ';
+    for (at, b) in inner.bytes().enumerate() {
+        match quote {
+            Some(q) if b == q => quote = None,
+            Some(_) => {}
+            None if b == b'>' => return Some(at),
+            None if matches!(b, b'"' | b'\'') && before == b'=' => quote = Some(b),
+            None => {}
+        }
+        if !b.is_ascii_whitespace() {
+            before = b;
+        }
+    }
+    inner.find('>') // a quote that never closes
+}
+
+/// What follows `</name>`.
+fn after_closing<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    text.match_indices("</").find_map(|(at, _)| {
+        let tag = &text[at + 2..];
+        let same = tag.as_bytes().get(..name.len()).is_some_and(|t| t.eq_ignore_ascii_case(name.as_bytes()));
+        let ends = tag.as_bytes().get(name.len()).is_none_or(|b| !b.is_ascii_alphanumeric());
+        (same && ends).then(|| tag.find('>').map_or("", |end| &tag[end + 1..]))
+    })
+}
+
+fn push_text(out: &mut String, raw: &str, pre: bool) {
+    let text = decode_entities(raw);
+    if pre {
+        out.extend(text.chars().filter(|&c| c != '\r'));
+        return;
+    }
+    for c in text.chars() {
+        if !c.is_whitespace() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with([' ', '\n']) {
+            out.push(' ');
+        }
+    }
+}
+
+fn new_line(out: &mut String) {
+    out.truncate(out.trim_end_matches(' ').len());
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+}
+
+fn finish_text(mut out: String) -> String {
+    out.truncate(out.trim_end().len());
+    out
 }
 
 fn decode_entities(s: &str) -> String {
@@ -832,29 +954,48 @@ fn decode_entities(s: &str) -> String {
     while let Some(pos) = rest.find('&') {
         out.push_str(&rest[..pos]);
         let tail = &rest[pos + 1..];
-        let Some(end) = tail.find(';').filter(|&n| n <= 12) else {
-            out.push('&');
-            rest = tail;
-            continue;
-        };
-        let entity = &tail[..end];
-        let decoded = match entity {
-            "amp" => Some('&'), "quot" => Some('"'), "apos" | "#39" | "#x27" | "#X27" => Some('\''),
-            "lt" => Some('<'), "gt" => Some('>'), "nbsp" | "#160" => Some(' '),
-            _ if entity.starts_with("#x") || entity.starts_with("#X") => u32::from_str_radix(&entity[2..], 16).ok().and_then(char::from_u32),
-            _ if entity.starts_with('#') => entity[1..].parse::<u32>().ok().and_then(char::from_u32),
-            _ => None,
-        };
-        if let Some(ch) = decoded {
-            out.push(ch);
-            rest = &tail[end + 1..];
-        } else {
-            out.push('&');
-            rest = tail;
+        let end = tail.bytes().take(12).position(|b| b == b';');
+        let decoded = end.and_then(|end| entity(&tail[..end]));
+        match (decoded, end) {
+            (Some(c), Some(end)) => {
+                out.push(c);
+                rest = &tail[end + 1..];
+            }
+            _ => {
+                out.push('&');
+                rest = tail;
+            }
         }
     }
     out.push_str(rest);
     out
+}
+
+fn entity(name: &str) -> Option<char> {
+    if let Some(number) = name.strip_prefix('#') {
+        let code = match number.strip_prefix(['x', 'X']) {
+            Some(hex) => u32::from_str_radix(hex, 16),
+            None => number.parse(),
+        };
+        return code.ok().and_then(char::from_u32).map(|c| if c == '\u{a0}' { ' ' } else { c });
+    }
+    Some(match name {
+        "amp" => '&', "quot" => '"', "apos" => '\'', "lt" => '<', "gt" => '>', "nbsp" => ' ',
+        "zwnj" => '\u{200c}', "zwj" => '\u{200d}', "lrm" => '\u{200e}', "rlm" => '\u{200f}', "shy" => '\u{ad}',
+        "ensp" | "emsp" | "thinsp" => ' ',
+        "ndash" => '–', "mdash" => '—', "hellip" => '…', "bull" => '•', "middot" => '·',
+        "lsquo" => '‘', "rsquo" => '’', "sbquo" => '‚', "ldquo" => '“', "rdquo" => '”', "bdquo" => '„', "laquo" => '«', "raquo" => '»',
+        "lsaquo" => '‹', "rsaquo" => '›',
+        "copy" => '©', "reg" => '®', "trade" => '™', "deg" => '°', "plusmn" => '±', "times" => '×', "divide" => '÷', "minus" => '−',
+        "le" => '≤', "ge" => '≥', "ne" => '≠', "frac12" => '½', "sup2" => '²', "micro" => 'µ', "infin" => '∞',
+        "euro" => '€', "pound" => '£', "yen" => '¥', "cent" => '¢', "sect" => '§', "para" => '¶',
+        "larr" => '←', "rarr" => '→', "uarr" => '↑', "darr" => '↓', "harr" => '↔',
+        "aacute" => 'á', "agrave" => 'à', "acirc" => 'â', "atilde" => 'ã', "auml" => 'ä', "aring" => 'å', "aelig" => 'æ', "ccedil" => 'ç',
+        "eacute" => 'é', "egrave" => 'è', "ecirc" => 'ê', "euml" => 'ë', "iacute" => 'í', "icirc" => 'î', "iuml" => 'ï', "ntilde" => 'ñ',
+        "oacute" => 'ó', "ocirc" => 'ô', "otilde" => 'õ', "ouml" => 'ö', "oslash" => 'ø', "uacute" => 'ú', "ugrave" => 'ù', "ucirc" => 'û', "uuml" => 'ü',
+        "szlig" => 'ß', "Auml" => 'Ä', "Ouml" => 'Ö', "Uuml" => 'Ü', "Eacute" => 'É', "iexcl" => '¡', "iquest" => '¿',
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -927,6 +1068,22 @@ mod tests {
     }
 
     #[test]
+    fn long_persian_results_do_not_crash_the_parsers() {
+        // One more byte in front moves every cut to the other half of a letter.
+        for pad in ["", "x"] {
+            let text = format!("{pad}{}", "آب".repeat(8_000));
+            let bing = format!("<li class=\"b_algo\"><h2><a href=\"https://example.com/\">{pad}عنوان</a></h2><p>{text}");
+            assert_eq!(parse_bing_results(&bing, 3).len(), 1);
+            let unclosed = format!("<li class=\"b_algo\"><h2><a href=\"https://example.com/\">{text}");
+            assert_eq!(parse_bing_results(&unclosed, 3).len(), 1);
+            let brave = format!(
+                "<div data-type=\"web\"><a href=\"https://example.com/\"><div class=\"search-snippet-title\">عنوان</div></a><div class=\"content\">{text}"
+            );
+            assert_eq!(parse_brave_results(&brave, 3).len(), 1);
+        }
+    }
+
+    #[test]
     fn brave_parser_extracts_titles_urls_and_snippets() {
         let html = "<html><body><div class=\"snippet svelte-jmfu5f\" data-pos=\"1\" data-type=\"web\" data-keynav=\"true\"><div class=\"result-body svelte-1rq4ngz\"><div class=\"result-content svelte-1rq4ngz\"><a href=\"https://www.daneshchi.ir/oloom-8/\" target=\"_self\" class=\"svelte-14r20fy l1\"><div class=\"favicon\"><img src=\"https://imgs.search.brave.com/abc\" alt=\"🌐\"/></div><div class=\"site-name-content svelte-on1hvy\"><div class=\"desktop-small-semibold t-secondary\">Daneshchi</div><cite class=\"snippet-url\">daneshchi.ir</cite></div><div class=\"title search-snippet-title line-clamp-1 svelte-14r20fy\" title=\"کتاب علوم تجربی هشتم (PDF) - دانشچی\">کتاب علوم تجربی هشتم (PDF) - دانشچی</div></a><div class=\"generic-snippet svelte-1cwdgg3\"><div class=\"content desktop-default-regular t-primary line-clamp-dynamic svelte-1cwdgg3\"><span class=\"t-secondary\">December 13, 2025 -</span> دانلود پی دی اف کتاب درسی علوم هشتم</div></div></div></div></div><div class=\"snippet svelte-jmfu5f\" data-pos=\"2\" data-type=\"web\" data-keynav=\"true\"><div class=\"result-body svelte-1rq4ngz\"><div class=\"result-content svelte-1rq4ngz\"><a href=\"https://chap.sch.ir/books/8132\" target=\"_self\" class=\"svelte-14r20fy l1\"><div class=\"favicon\"><img src=\"https://imgs.search.brave.com/def\"/></div><div class=\"site-name-content svelte-on1hvy\"><div>chap</div></div><div class=\"title search-snippet-title line-clamp-1 svelte-14r20fy\">کتاب‌های درسی ششم تا نهم</div></a><div class=\"generic-snippet svelte-1cwdgg3\"><div class=\"content desktop-default-regular t-primary line-clamp-dynamic svelte-1cwdgg3\">سایت رسمی کتاب‌های درسی</div></div></div></div></div></body></html>";
         let results = parse_brave_results(html, 10);
@@ -996,6 +1153,41 @@ mod tests {
     #[test]
     fn strips_active_html_and_decodes_common_entities() {
         assert_eq!(html_to_text("<h1>Hi&nbsp;there</h1><script>alert(1)</script><p>A &lt; B</p>"), "Hi there A < B");
+    }
+
+    #[test]
+    fn a_page_keeps_its_lines_cells_and_everything_after_a_script() {
+        let page = r#"<!doctype html><title>عنوان</title><!-- <p>hidden</p> -->
+<script>document.write("<script src='x'><\/script>"); if (a<b) run("</p>");</SCRIPT >
+<nav title="a > b">خانه</nav><p>می&zwnj;شود
+  دید &mdash; ۱ < ۲</p><table><tr><th>نام</th><th>قیمت</th></tr><tr><td>سیب</td><td>۱۰</td></tr></table>
+<pre>fn main() {
+    run();
+}</pre><svg><title>icon</title></svg>AT&T <a href="/x">پایان</a>"#;
+        assert_eq!(
+            page_text(page),
+            "عنوان\nخانه\nمی\u{200c}شود دید — ۱ < ۲\nنام | قیمت\nسیب | ۱۰\nfn main() {\n    run();\n}\nAT&T پایان"
+        );
+        assert_eq!(page_text("<p>one<p title='never closed>two</p>"), "one\ntwo");
+        assert_eq!(page_text("text <unfinished"), "text");
+        assert_eq!(page_text("<script>never closed <p>x</p>"), "");
+    }
+
+    #[test]
+    fn a_user_may_open_a_site_on_this_computer_but_the_agent_may_not() {
+        assert!(clicked_link("http://localhost:5173/a,b?c=1").is_ok());
+        assert!(clicked_link("http://127.0.0.1:8000/").is_ok());
+        assert!(clicked_link("file:///C:/Windows/win.ini").is_err());
+        assert!(clicked_link("javascript:alert(1)").is_err());
+        assert!(clicked_link("https://user:pass@example.com/").is_err());
+        assert!(open_external_url("http://localhost:5173/").is_err());
+    }
+
+    #[test]
+    fn advertisements_are_not_search_results() {
+        let html = r#"<a class="result__a" href="https://duckduckgo.com/y.js?ad_domain=shop.example">Ad</a><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa&amp;rut=1">Real</a>"#;
+        let got = parse_results(html, 5);
+        assert_eq!(got.iter().map(|r| r.url.as_str()).collect::<Vec<_>>(), ["https://example.com/a"]);
     }
 
     #[test]

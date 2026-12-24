@@ -1,0 +1,507 @@
+/* Atria UI · tool cards: what the assistant did, and the review of anything
+ * that needs the user's approval (file edits, commands, GitHub changes, links) */
+'use strict';
+
+const TOOL_META = {
+  calculator: ['ماشین‌حساب', 'calc'],
+  current_time: ['ساعت و تاریخ', 'clock'],
+  remember: ['ذخیره در حافظه', 'memory'],
+  recall: ['جست‌وجوی حافظه', 'memory'],
+  list_files: ['فهرست فایل‌ها', 'folder'],
+  read_file: ['خواندن فایل', 'file'],
+  write_file: ['نوشتن فایل', 'edit'],
+  edit_file: ['ویرایش فایل', 'edit'],
+  extract_text: ['بازیافت متن از فایل', 'file'],
+  run_command: ['اجرای دستور', 'terminal'],
+  run_code: ['اجرای کد', 'terminal'],
+  bash: ['اجرای دستور', 'terminal'],
+  start_process: ['اجرا در پس‌زمینه', 'terminal'],
+  process_output: ['خروجی فرایند', 'terminal'],
+  stop_process: ['توقف فرایند', 'stop'],
+  search_files: ['جست‌وجو در کد', 'search'],
+  find_files: ['پیدا کردن فایل', 'folder'],
+  git_changes: ['تغییرهای git', 'branch'],
+  update_plan: ['نقشهٔ کار', 'plan'],
+  system_info: ['اطلاعات سیستم', 'system'],
+  open_windows_settings: ['بازکردن تنظیمات ویندوز', 'system'],
+  web_search: ['جست‌وجوی وب', 'search'],
+  multi_search: ['چند جست‌وجوی وب', 'search'],
+  open_web_page: ['خواندن صفحهٔ وب', 'globe'],
+  open_url: ['بازکردن در مرورگر', 'globe'],
+  download_web_file: ['دانلود فایل وب', 'download'],
+  pinterest_tag_images: ['دانلود تصاویر پینترست', 'download'],
+  github_search: ['جست‌وجوی GitHub', 'branch'],
+  github_get_repository: ['اطلاعات مخزن GitHub', 'branch'],
+  github_list_issues: ['فهرست issueهای GitHub', 'branch'],
+  github_list_pull_requests: ['فهرست pull requestها', 'branch'],
+  github_read_file: ['خواندن فایل GitHub', 'branch'],
+  github_propose_change: ['پیش‌نویس تغییر GitHub', 'branch'],
+};
+function isMcpTool(name) { return String(name || '').startsWith('mcp__'); }
+function toolLabel(name) { return isMcpTool(name) ? 'ابزار MCP' : (TOOL_META[name] || ['ابزار'])[0]; }
+function toolIcon(name) { return isMcpTool(name) ? 'conn' : (TOOL_META[name] || ['', 'tool'])[1]; }
+
+// The one thing worth reading about a call: the command, path, query or link.
+function toolDesc(name, input) {
+  const v = (k) => (input && input[k] !== undefined && input[k] !== null ? String(input[k]) : '');
+  switch (name) {
+    case 'start_process':
+    case 'run_command': return v('command');
+    case 'run_code': return (v('lang') ? v('lang') + ': ' : '') + clip(v('code').trim().split('\n')[0], 120);
+    case 'multi_search': return Array.isArray(input && input.queries) ? input.queries.join(' + ') : '';
+    case 'web_search':
+    case 'recall': return v('query');
+    case 'open_web_page':
+    case 'open_url': return v('url');
+    case 'download_web_file': return v('url') || v('path');
+    case 'search_files': return v('query') + (v('glob') || v('path') ? ' · ' + [v('path'), v('glob')].filter(Boolean).join('/') : '');
+    case 'find_files': return v('pattern') || v('path') || 'همهٔ پروژه';
+    case 'git_changes': return v('path');
+    case 'process_output':
+    case 'stop_process': return v('id');
+    case 'update_plan': return planSummary(planSteps(input));
+    case 'read_file': return v('path') + (v('offset') ? ' · از خط ' + faNum(v('offset')) : '');
+    case 'extract_text':
+    case 'write_file':
+    case 'edit_file': return v('path');
+    case 'list_files': return v('path') || 'ورک‌اسپیس';
+    case 'calculator': return v('expression');
+    case 'remember': return v('title') || v('text') || v('content');
+    case 'open_windows_settings': return v('area');
+    case 'current_time':
+    case 'system_info': return '';
+    default: {
+      const first = input && typeof input === 'object'
+        ? Object.values(input).find((x) => typeof x === 'string' && x && x.length <= 200) || '' : '';
+      if (isMcpTool(name)) return String(name).split('__').slice(1).join(' / ') + (first ? ' · ' + first : '');
+      return first;
+    }
+  }
+}
+function fmtInput(input, name) {
+  let s;
+  try { s = JSON.stringify(input ?? {}, null, 2); } catch { s = String(input); }
+  // A GitHub change is approved from this text, so it must be complete.
+  const limit = name === 'github_propose_change' ? 36000 : name === 'update_plan' ? 14000 : 4000;
+  return s.length > limit ? s.slice(0, limit) + '\n… (' + faNum(s.length) + ' نویسه؛ پیش‌نمایش ناقص است)' : s;
+}
+// Long output is cut before it is saved, but never its markers: the one that
+// allows undoing an automatic edit comes last.
+function clipOutput(name, output) {
+  const text = String(output || '');
+  const limit = name === 'github_propose_change' ? 36000 : 12000;
+  if (text.length <= limit) return text;
+  const lost = reviewKind(name) ? (text.slice(limit).match(MARKERS) || []) : [];
+  return text.slice(0, limit) + '\n…' + (lost.length ? '\n' + lost.join('\n') : '');
+}
+
+/* ---------------- what a finished call says ---------------- */
+
+const COMMAND_TOOLS = ['run_command', 'run_code', 'bash'];
+// The engine's report of a command: its exit code, folder and output.
+function commandResult(name, output) {
+  if (!COMMAND_TOOLS.includes(name)) return null;
+  const m = /کد خروجی: (-?\d+)(?:\nپوشهٔ اجرا: ([^\n]*))?\nخروجی:\n?([\s\S]*)$/.exec(String(output || ''));
+  return m ? { exit: Number(m[1]), cwd: m[2] || '', text: m[3] } : null;
+}
+// Terminal text as it looks at the end: without colour codes, and with only the
+// last state of a line that was redrawn (progress bars).
+function cleanTerminal(text) {
+  return String(text || '').replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, '').replace(/\u001b(?:\[[0-?]*[ -/]*[@-~]|[()][A-Z0-9]|[=>78cDEHM])/g, '')
+    .replace(/\r\n/g, '\n').split('\n').map((line) => (line.includes('\r') ? line.split('\r').filter(Boolean).pop() || '' : line)).join('\n');
+}
+const REJECTED = '[ATRIA_REJECTED]';
+function wasRejected(item) { return item.state === 'rejected' || String(item.out || '').startsWith(REJECTED); }
+function stepFailed(item) {
+  if (item.k !== 'p' || wasRejected(item)) return false;
+  const run = commandResult(item.name, item.out);
+  return item.ok === false || !!(run && run.exit);
+}
+// Lines added and removed by an edit: { added, removed }, or null.
+function diffStat(output) {
+  const raw = String(output || '');
+  const m = /\[ATRIA_DIFF_STAT:(\d+)-(\d+)\]/.exec(raw);
+  if (m) return { added: Number(m[1]), removed: Number(m[2]) };
+  const at = raw.indexOf(DIFF_HEAD);
+  if (at < 0) return null;
+  const lines = raw.slice(at + DIFF_HEAD.length).split('\n');
+  return { added: lines.filter((x) => x[0] === '+').length, removed: lines.filter((x) => x[0] === '-').length };
+}
+function statEl(stat) {
+  return h('span.diff-stat', { attrs: { dir: 'ltr' } },
+    stat && stat.added ? h('b.st-add', { text: '+' + stat.added }) : null,
+    stat && stat.removed ? h('b.st-del', { text: '−' + stat.removed }) : null);
+}
+
+/* ---------------- the plan ---------------- */
+
+function planSteps(input) {
+  return (Array.isArray(input && input.steps) ? input.steps : []).filter((x) => x && x.title)
+    .map((x) => ({ title: String(x.title), status: ['active', 'done'].includes(x.status) ? x.status : 'pending' }));
+}
+function planSummary(steps) {
+  if (!steps.length) return '';
+  const now = steps.find((x) => x.status === 'active');
+  return `${faNum(steps.filter((x) => x.status === 'done').length)} از ${faNum(steps.length)}` + (now ? ' · ' + now.title : '');
+}
+const PLAN_STATE = { done: 'انجام شد', active: 'در حال انجام', pending: 'مانده' };
+function planEl(steps) {
+  return h('ol.plan', null, steps.map((x) => h('li.plan-step', { cls: x.status, title: PLAN_STATE[x.status] },
+    h('i.plan-dot', null, x.status === 'done' ? iconEl('check') : null), h('span', { text: x.title, attrs: { dir: 'auto' } }))));
+}
+
+function planCardEl(steps) {
+  return h('div.plan-card', null, h('div.plan-head', null, iconEl('plan'), h('b', { text: toolLabel('update_plan') }),
+    h('span', { text: `${faNum(steps.filter((x) => x.status === 'done').length)} از ${faNum(steps.length)}` })), planEl(steps));
+}
+
+/* ---------------- the card ---------------- */
+
+// A line that says what was done. It opens to the command, the diff or the
+// output. `item` is the same object that is saved with the answer.
+function toolCardEl(item, pending) {
+  const toggle = () => { card.classList.toggle('open'); card._touched = true; };
+  const card = h('div.tool-card', { cls: pending ? 'pending' : '', data: { tool: item.name || '' } },
+    h('button.tool-head', { onclick: toggle },
+      iconEl(toolIcon(item.name), 'tool-ic'),
+      h('span.tool-label', { text: item.title || toolLabel(item.name) }),
+      h('span.tool-desc', { attrs: { dir: 'auto' } }),
+      h('span.tool-stat'),
+      h('span.tool-state'),
+      iconEl('chev', 'chev')),
+    // Only the terminal design shows these two: the result in words, and the end
+    // of what a command printed.
+    h('div.tool-sum', { attrs: { dir: 'auto' }, onclick: toggle }),
+    h('pre.tool-tail.hidden', { attrs: { dir: 'ltr' }, onclick: toggle }),
+    h('div.tool-io', { onclick: () => { if (!card.classList.contains('open') && !String(getSelection())) toggle(); } },
+      h('pre.tool-in.hidden', { attrs: { dir: 'ltr' } }),
+      h('pre.tool-out.hidden', { attrs: { dir: 'auto' } })));
+  card._item = item;
+  card._t0 = Date.now();
+  setToolState(card, pending ? 'در حال آماده‌سازی…' : 'در حال اجرا…');
+  if (item.in) paintToolInput(card);
+  return card;
+}
+function setToolState(card, text, tone) {
+  const node = card.querySelector('.tool-state');
+  node.textContent = text;
+  node.dataset.tone = tone || '';
+  setToolSum(card, text, tone);
+}
+// The input the way a person reads it; null shows the raw arguments.
+function inputText(name, input) {
+  switch (name) {
+    case 'run_command':
+    case 'bash':
+    case 'start_process': return '$ ' + String(input.command || '') + (input.cwd ? '\n# ' + input.cwd : '');
+    case 'run_code': return String(input.code || '');
+    case 'write_file': return typeof input.content === 'string' ? input.content : null;
+    // For these the line above already says everything.
+    case 'read_file': case 'list_files': case 'extract_text': case 'search_files': case 'find_files': case 'git_changes':
+    case 'web_search': case 'multi_search': case 'open_web_page': case 'open_url': case 'recall': case 'calculator':
+    case 'process_output': case 'stop_process': case 'update_plan': return '';
+    default: return null;
+  }
+}
+function paintToolInput(card) {
+  const item = card._item;
+  let input = null;
+  try { input = JSON.parse(item.in); } catch { /* cut or missing */ }
+  const own = input && typeof input === 'object' ? inputText(item.name, input) : null;
+  const text = own === null ? item.in || '' : own;
+  const node = card.querySelector('.tool-in');
+  node.textContent = text;
+  node.classList.toggle('term', text.startsWith('$ '));
+  setHidden(node, !text || text === '{}');
+  const line = card.querySelector('.tool-desc');
+  line.textContent = item.desc || toolDesc(item.name, input);
+  line.title = line.textContent;
+}
+function setToolOutput(card, text) {
+  const node = card.querySelector('.tool-out');
+  node.textContent = text || '';
+  setHidden(node, !text);
+}
+// Shows a finished call. Used for live results and for saved ones.
+function paintToolResult(card, item) {
+  card._item = item;
+  card.classList.remove('pending', 'needs-approval');
+  if (wasRejected(item) && item.ok === false) { item.state = 'rejected'; item.out = ''; }
+  const raw = String(item.out || '');
+  const review = pendingReview(item.name, raw);
+  const failed = stepFailed(item);
+  card.classList.add(failed ? 'failed' : 'done');
+  const diffAt = raw.indexOf(DIFF_HEAD);
+  const run = commandResult(item.name, raw);
+  setToolTail(card, run ? run.text : '');
+  if (run) setToolOutput(card, cleanTerminal(run.text).trim() || 'بدون خروجی');
+  else setToolOutput(card, stagedText(diffAt >= 0 ? raw.slice(0, diffAt) : raw));
+  if (diffAt >= 0) {
+    renderDiff(card, raw);
+    setHidden(card.querySelector('.tool-in'), true); // the diff already shows the content
+    const stat = card.querySelector('.tool-stat');
+    stat.textContent = '';
+    stat.appendChild(statEl(diffStat(raw)));
+  }
+  const took = item.ms >= 2000 ? '، ' + tookText(item.ms) : ''; // «·» beside a Persian digit looks like «۰»
+  if (review) paintReview(card, review.kind, review.id);
+  else if (item.state) paintDecision(card, item);
+  else if (run && run.exit) setToolState(card, 'کد خروجی ' + faNum(run.exit) + took, 'bad');
+  else if (item.ok === false) setToolState(card, 'خطا' + took, 'bad');
+  else if (item.ok) setToolState(card, 'انجام شد' + took, 'ok');
+  else setToolState(card, 'ناتمام', '');
+  if (!review && !item.state && item.ok !== null) setToolSum(card, resultText(item), failed ? 'bad' : 'ok');
+  if (!review && canUndo(item)) paintUndo(card, item);
+}
+
+/* ---------------- an action that waits for the user right now ---------------- */
+
+// With «با اجازهٔ من» the engine stops at each edit and command until the user
+// decides. The card shows what it is about; the buttons are above the composer.
+function paintQuestion(card, preview) {
+  if (preview) {
+    renderDiff(card, preview);
+    setHidden(card.querySelector('.tool-in'), true);
+    const stat = card.querySelector('.tool-stat');
+    stat.textContent = '';
+    stat.appendChild(statEl(diffStat(preview)));
+  }
+  card.classList.remove('pending');
+  card.classList.add('needs-approval', 'open');
+  setToolState(card, 'منتظر اجازهٔ تو', 'warn');
+}
+
+/* ---------------- diff ---------------- */
+
+const DIFF_HEAD = '--- current\n+++ proposed\n';
+const STAGED_NOTE = /^This edit is staged only and has NOT been applied\.[^\n]*\n?/;
+// The card shows the command and its state already; only the folder is new.
+const STAGED_COMMAND = /^این دستور هنوز اجرا نشده است\.[^\n]*\n\s*دستور: [\s\S]*\n(پوشهٔ اجرا: [^\n]*)$/;
+function stagedText(output) {
+  const text = clearMarkerOutput(output).replace(STAGED_NOTE, '').trim();
+  const command = STAGED_COMMAND.exec(text);
+  return command ? command[1] : text;
+}
+const DIFF_MAX_LINES = 600;
+const DIFF_FIRST_LINES = 13; // what the terminal design shows of a closed card; the same number is in its stylesheet
+function renderDiff(card, rawOutput) {
+  const at = String(rawOutput || '').indexOf(DIFF_HEAD);
+  if (at < 0 || card.querySelector('.diff-lines')) return;
+  const lines = String(rawOutput).slice(at + DIFF_HEAD.length)
+    .replace(/\n*Edit applied to [^\n]*\n\[ATRIA_BACKUP:[^\]]+\]\s*$/, '') // the engine's note after an automatic edit
+    .trimEnd().split('\n');
+  const box = h('pre.diff-lines', { attrs: { dir: 'ltr' } });
+  addDiffLines(box, lines);
+  const io = card.querySelector('.tool-io');
+  io.appendChild(box);
+  card.classList.add('has-diff');
+  if (lines.length > DIFF_FIRST_LINES) io.dataset.more = `… ${faNum(lines.length - DIFF_FIRST_LINES)} خط دیگر`;
+}
+// Each line carries its number in the file as `data-n`; the text stays as it is,
+// so a copied diff is still a diff.
+function addDiffLines(box, lines) {
+  let before = 0;
+  let after = 0;
+  for (const line of lines.slice(0, DIFF_MAX_LINES)) {
+    const sign = line[0] === undefined ? ' ' : line[0];
+    const node = mk('div', { '+': 'dl-add', '-': 'dl-del', ' ': 'dl-ctx' }[sign] || 'dl-head', line);
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (hunk) { [before, after] = [Number(hunk[1]), Number(hunk[2])]; node.classList.add('dl-hunk'); }
+    else if (after && !node.classList.contains('dl-head')) {
+      node.dataset.n = sign === '-' ? before : after;
+      if (sign !== '+') before++;
+      if (sign !== '-') after++;
+    }
+    box.appendChild(node);
+  }
+  if (lines.length > DIFF_MAX_LINES) box.appendChild(h('div.dl-head', { text: `… ${faNum(lines.length - DIFF_MAX_LINES)} خط دیگر نمایش داده نشد`, attrs: { dir: 'rtl' } }));
+}
+
+/* ---------------- approval ---------------- */
+
+// One entry per kind of action the engine only stages. `tools` ties a marker to
+// the tool that may produce it, so text read from a file or page cannot fake one.
+const REVIEWS = {
+  edit: {
+    marker: 'PENDING_EDIT', tools: ['write_file', 'edit_file'],
+    note: 'فایل هنوز تغییر نکرده است.', yes: 'اعمال تغییر', no: 'رد', busy: 'در حال اعمال…',
+    apply: (id) => window.__atria.file_apply_edit({ id }), reject: (id) => window.__atria.file_reject_edit({ id }),
+    applied: 'اعمال شد', rejected: 'رد شد', undone: 'برگردانده شد', failed: 'اعمال نشد', retry: true,
+  },
+  command: {
+    marker: 'PENDING_COMMAND', tools: ['run_command', 'run_code'],
+    note: 'دستور هنوز اجرا نشده است.', yes: 'اجرا', no: 'رد', busy: 'در حال اجرا…',
+    apply: (id) => window.__atria.command_apply_command({ id }), reject: (id) => window.__atria.command_reject_command({ id }),
+    stop: (id) => window.__atria.command_stop_command({ id }),
+    applied: 'اجرا شد', rejected: 'رد شد', failed: 'اجرا نشد',
+  },
+  github: {
+    marker: 'PENDING_GITHUB', tools: ['github_propose_change'],
+    note: 'هنوز چیزی به GitHub فرستاده نشده است.', yes: 'ارسال به GitHub', no: 'رد', busy: 'در حال ارسال…',
+    apply: (id) => window.__atria.github_apply_action({ id }), reject: (id) => window.__atria.github_reject_action({ id }),
+    applied: 'به GitHub فرستاده شد', rejected: 'رد شد', failed: 'نتیجه نامشخص',
+  },
+  url: {
+    marker: 'PENDING_URL', tools: ['open_url'],
+    note: 'مرورگر هنوز باز نشده است.', yes: 'بازکردن', no: 'رد', busy: 'در حال بازکردن…',
+    apply: (id) => window.__atria.open_pending_url({ id }), reject: (id) => window.__atria.reject_pending_url({ id }),
+    applied: 'باز شد', rejected: 'رد شد', failed: 'باز نشد',
+  },
+};
+const MARKERS = /\[ATRIA_(?:PENDING_EDIT|PENDING_COMMAND|PENDING_GITHUB|PENDING_URL|BACKUP|GITHUB_APPLIED|DIFF_STAT):[A-Za-z0-9_-]+\]/g;
+function clearMarkerOutput(value) { return String(value || '').replace(MARKERS, '').trim(); }
+function reviewKind(name) { return Object.keys(REVIEWS).find((k) => REVIEWS[k].tools.includes(name)) || ''; }
+function pendingReview(name, output) {
+  const kind = reviewKind(name);
+  if (!kind) return null;
+  const m = new RegExp('\\[ATRIA_' + REVIEWS[kind].marker + ':([A-Za-z0-9_-]+)\\]').exec(String(output || ''));
+  return m ? { kind, id: m[1] } : null;
+}
+function hasPendingApproval(name, output) { return !!pendingReview(name, output); }
+function flowNeedsReview(flow) { return (flow || []).some((it) => it.k === 'p' && hasPendingApproval(it.name, it.out)); }
+
+function saveFlowItem(item) {
+  const chat = st.chats.find((c) => c.messages.some((m) => (m.flow || []).includes(item)));
+  if (chat) saveChats(chat.id); // during a run the item is saved with the answer
+}
+function reviewBox(card) {
+  let box = card.querySelector('.tool-review');
+  if (!box) { box = h('div.tool-review', { attrs: { role: 'group', 'aria-label': 'بازبینی' } }); card.appendChild(box); }
+  box.innerHTML = '';
+  return box;
+}
+function paintReview(card, kind, id) {
+  const spec = REVIEWS[kind];
+  const item = card._item;
+  card.classList.add('needs-approval', 'open');
+  setToolState(card, 'منتظر تأیید تو', 'warn');
+  const box = reviewBox(card);
+  const note = h('span.review-note', { text: spec.note, attrs: { role: 'status' } });
+  const yes = h('button.btn.primary.review-yes', { text: spec.yes });
+  const no = h('button.btn.review-no', { text: spec.no });
+  const lock = (on) => { yes.disabled = on; no.disabled = on; };
+  const decide = (state, out) => {
+    item.state = state;
+    item.out = out;
+    saveFlowItem(item);
+    paintDecision(card, item);
+    if (canUndo(item)) paintUndo(card, item);
+  };
+  yes.onclick = async () => {
+    lock(true);
+    note.textContent = spec.busy;
+    if (spec.stop) { // a build may take minutes
+      no.textContent = 'توقف';
+      no.disabled = false;
+      no.onclick = () => { no.disabled = true; note.textContent = 'در حال توقف…'; spec.stop(id).catch(() => {}); };
+      no.focus();
+    }
+    try {
+      decide('applied', appliedOutput(kind, item.out, String(await spec.apply(id) || '')));
+    } catch (e) {
+      const message = errText(e);
+      if (spec.retry || message.includes('توکن GitHub در تنظیمات ذخیره نشده')) {
+        note.textContent = 'انجام نشد: ' + message;
+        lock(false);
+        return;
+      }
+      // The engine uses a staged action once. A failed one may still have had an
+      // effect, so it is never offered for a second click.
+      if (kind === 'github') spec.reject(id).catch(() => {});
+      decide('failed', (stagedText(item.out) + '\n\n' + message).trim());
+      reviewBox(card).appendChild(h('span.review-note', { text: kind === 'github'
+        ? 'معلوم نیست GitHub تغییر را گرفته یا نه. مخزن را ببین و اگر لازم بود از آتریا پیش‌نویس تازه بخواه.'
+        : 'برای تلاش دوباره همین کار را از آتریا بخواه.' }));
+    }
+  };
+  no.onclick = async () => {
+    lock(true);
+    try {
+      await spec.reject(id);
+      decide('rejected', stagedText(item.out));
+    } catch (e) { note.textContent = 'رد نشد: ' + errText(e); lock(false); }
+  };
+  box.appendChild(note);
+  box.appendChild(no);
+  box.appendChild(yes);
+}
+// What stays in the saved card after an approved action ran.
+function appliedOutput(kind, before, result) {
+  if (kind === 'command') return result;
+  if (kind === 'edit') {
+    const backup = /\[ATRIA_BACKUP:[A-Za-z0-9_-]+\]/.exec(result);
+    const diffAt = String(before).indexOf(DIFF_HEAD);
+    const stat = /\[ATRIA_DIFF_STAT:[0-9-]+\]/.exec(before);
+    return (backup ? backup[0] + '\n' : '') + (stat ? stat[0] + '\n' : '') + (diffAt >= 0 ? String(before).slice(diffAt) : stagedText(before));
+  }
+  return clearMarkerOutput(result) || clearMarkerOutput(before);
+}
+function paintDecision(card, item) {
+  const kind = reviewKind(item.name);
+  const spec = REVIEWS[kind] || REVIEWS.edit;
+  card.classList.remove('needs-approval');
+  card.dataset.state = item.state || '';
+  const box = card.querySelector('.tool-review');
+  if (box) box.remove();
+  const exit = kind === 'command' && item.state === 'applied' ? /کد خروجی: (-?\d+)/.exec(item.out || '') : null;
+  if (exit && exit[1] !== '0') setToolState(card, 'اجرا شد، کد خروجی ' + faNum(exit[1]), 'bad');
+  else setToolState(card, spec[item.state] || '', { applied: 'ok', failed: 'bad' }[item.state] || '');
+  if (String(item.out || '').includes(DIFF_HEAD)) return;
+  const run = commandResult(item.name, item.out);
+  setToolTail(card, run ? run.text : '');
+  setToolOutput(card, run ? cleanTerminal(run.text).trim() || 'بدون خروجی' : clearMarkerOutput(item.out));
+}
+async function undoEdit(item) {
+  const backup = /\[ATRIA_BACKUP:([A-Za-z0-9_-]+)\]/.exec(item.out || '');
+  if (!backup) return;
+  await window.__atria.file_restore_backup({ id: backup[1] });
+  item.state = 'undone';
+  item.out = String(item.out).replace(/\[ATRIA_BACKUP:[A-Za-z0-9_-]+\]\n?/, '');
+  saveFlowItem(item);
+}
+function canUndo(item) { return reviewKind(item.name) === 'edit' && /\[ATRIA_BACKUP:/.test(item.out || ''); }
+function paintUndo(card, item) {
+  const backup = /\[ATRIA_BACKUP:([A-Za-z0-9_-]+)\]/.exec(item.out || '');
+  if (!backup) return;
+  const box = reviewBox(card);
+  const note = h('span.review-note', { text: 'نسخهٔ قبلی فایل نگه داشته شده است.', attrs: { role: 'status' } });
+  const undo = h('button.btn.review-undo', { text: 'برگرداندن نسخهٔ قبلی', onclick: async () => {
+    undo.disabled = true;
+    try {
+      await undoEdit(item);
+      paintDecision(card, item);
+      codeChanged();
+    } catch (e) { note.textContent = 'برگردانده نشد: ' + errText(e); undo.disabled = false; }
+  } });
+  box.appendChild(note);
+  box.appendChild(undo);
+}
+
+// The next message tells the model what became of its earlier actions: it never
+// sees the tool calls of a finished answer again, and it cannot know what the
+// user decided after it had ended.
+const DECISION_MAX = 3000;
+const WORK_LOG_MAX = 40;
+function decisionsText(flow) {
+  const reviews = [];
+  const done = [];
+  for (const it of flow || []) {
+    if (it.k !== 'p' || it.name === 'update_plan') continue;
+    const what = `${it.name} ${clip(it.desc || '', 200)}`.trim();
+    if (it.state === 'applied') reviews.push(`- approved by the user and executed: ${what}` + (reviewKind(it.name) === 'command' ? '\n' + clip(clearMarkerOutput(it.out), DECISION_MAX) : ''));
+    else if (it.state === 'rejected') reviews.push(`- rejected by the user, not executed: ${what}`);
+    else if (it.state === 'undone') reviews.push(`- applied, then undone by the user: ${what}`);
+    else if (it.state) reviews.push(`- approved, but it failed: ${what}\n` + clip(clearMarkerOutput(it.out).slice(-600), 600));
+    else if (it.ok !== null && !hasPendingApproval(it.name, it.out)) {
+      const run = commandResult(it.name, it.out);
+      done.push(`- ${what}: ${run ? 'exit code ' + run.exit : it.ok ? 'ok' : 'failed'}`);
+    }
+  }
+  const parts = [];
+  if (done.length) {
+    parts.push('[WORK LOG — tools you used in your previous answer; their output is not repeated here]\n' +
+      (done.length > WORK_LOG_MAX ? `… ${done.length - WORK_LOG_MAX} earlier calls\n` : '') + done.slice(-WORK_LOG_MAX).join('\n'));
+  }
+  if (reviews.length) parts.push('[ACTION REVIEW — outcome of the actions staged in your previous answer]\n' + reviews.join('\n'));
+  return parts.join('\n\n');
+}

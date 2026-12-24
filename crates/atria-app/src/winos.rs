@@ -9,6 +9,14 @@
 //! Everything is cfg-gated; on other platforms the functions report that the
 //! feature is Windows-only.
 
+/// Text up to the first NUL. The clipboard block is NUL-terminated and often
+/// larger than the text, so everything after the terminator is garbage.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn utf16_until_nul(units: &[u16]) -> String {
+    let end = units.iter().position(|u| *u == 0).unwrap_or(units.len());
+    String::from_utf16_lossy(&units[..end])
+}
+
 /// Read up to 50k chars of text from the system clipboard.
 pub fn clipboard_text() -> Result<String, String> {
     #[cfg(windows)]
@@ -24,30 +32,26 @@ pub fn clipboard_text() -> Result<String, String> {
         }
         unsafe {
             if OpenClipboard(0) == 0 {
-                return Err("براشدن کلیپ‌بورد ممکن نبود".into());
+                return Err("بازکردن کلیپ‌بورد ممکن نبود".into());
             }
             let data = GetClipboardData(CF_UNICODETEXT);
             let res: Result<String, String> = if data.is_null() {
-                CloseClipboard();
                 Err("کلیپ‌بورد حاوی متن نیست".into())
             } else {
                 let size = GlobalSize(data);
                 let ptr = GlobalLock(data);
-                let t = if ptr.is_null() {
-                    CloseClipboard();
+                if ptr.is_null() {
                     Err("قفل حافظهٔ کلیپ‌بورد ممکن نبود".into())
                 } else {
                     let n = size / 2;
                     let slice = std::slice::from_raw_parts(ptr as *const u16, n);
-                    let t = String::from_utf16_lossy(slice);
+                    let t = utf16_until_nul(slice);
                     GlobalUnlock(data);
                     Ok(t)
-                };
-                CloseClipboard();
-                t
+                }
             };
-            let t = res?;
-            Ok(t.chars().take(50_000).collect())
+            CloseClipboard();
+            Ok(res?.chars().take(50_000).collect())
         }
     }
     #[cfg(not(windows))]
@@ -61,39 +65,32 @@ pub fn clipboard_text() -> Result<String, String> {
 pub fn flash_and_beep(hwnd: Option<isize>) {
     #[cfg(windows)]
     {
+        /// Win32 `FLASHWINFO`.
         #[repr(C)]
-        struct Fwex {
-            cb: u32,
+        struct FlashInfo {
+            size: u32,
             hwnd: isize,
             flags: u32,
             count: u32,
+            timeout: u32,
         }
         const FLASHW_ALL: u32 = 0x3;
         const MB_ICONINFORMATION: u32 = 0x40;
+        #[link(name = "user32")]
         extern "system" {
             fn MessageBeep(u: u32) -> i32;
-            fn GetModuleHandleW(name: *const u16) -> isize;
-            fn GetProcAddress(module: isize, name: *const u8) -> *mut std::os::raw::c_void;
+            fn FlashWindowEx(info: *const FlashInfo) -> i32;
         }
         unsafe {
-            if let Some(h) = hwnd {
-                let mut f = Fwex {
-                    cb: std::mem::size_of::<Fwex>() as u32,
-                    hwnd: h,
+            if let Some(hwnd) = hwnd {
+                let info = FlashInfo {
+                    size: std::mem::size_of::<FlashInfo>() as u32,
+                    hwnd,
                     flags: FLASHW_ALL,
                     count: 5,
+                    timeout: 0,
                 };
-                // FlashWindowExW is not in the import surface of the linked
-                // `windows` static lib, so resolve it from the always-loaded
-                // kernel32/user32 at runtime (no link-time dependency).
-                let modh = GetModuleHandleW(std::ptr::null());
-                if modh != 0 {
-                    let p = GetProcAddress(modh, b"FlashWindowExW\0".as_ptr() as *const u8);
-                    if !p.is_null() {
-                        let flash = std::mem::transmute::<usize, unsafe extern "system" fn(*mut Fwex) -> i32>(p as usize);
-                        let _ = flash(&mut f);
-                    }
-                }
+                let _ = FlashWindowEx(&info);
             }
             let _ = MessageBeep(MB_ICONINFORMATION);
         }
@@ -105,7 +102,7 @@ pub fn flash_and_beep(hwnd: Option<isize>) {
 }
 
 /// Register Ctrl+Alt+A on a private message-only window; on each press the
-/// main window toggles (hidden <-> shown+focused).
+/// main window comes to the front, or hides when it is already in front.
 pub fn start_hotkey(app: tauri::AppHandle) -> bool {
     #[cfg(windows)]
     {
@@ -148,7 +145,8 @@ pub fn start_hotkey(app: tauri::AppHandle) -> bool {
         std::thread::Builder::new()
             .name("atria-hotkey".into())
             .spawn(move || unsafe {
-                let cls: Vec<u16> = "STATIC".encode_utf16().collect();
+                // Win32 reads the class name up to a NUL, so it must be there.
+                let cls: Vec<u16> = "STATIC\0".encode_utf16().collect();
                 let hwnd = CreateWindowExW(
                     0, cls.as_ptr(), std::ptr::null(), 0, 0, 0, 0, 0, HWND_MESSAGE, 0, 0, 0,
                 );
@@ -174,11 +172,16 @@ pub fn start_hotkey(app: tauri::AppHandle) -> bool {
                     }
                     if m.message == WM_HOTKEY {
                         if let Some(w) = app.get_webview_window("main") {
-                            let visible = w.is_visible().unwrap_or(true);
-                            if visible {
+                            // Hide only the window the user is looking at. Behind
+                            // other windows or minimized, the key brings it back.
+                            let in_front = w.is_visible().unwrap_or(false)
+                                && !w.is_minimized().unwrap_or(false)
+                                && w.is_focused().unwrap_or(false);
+                            if in_front {
                                 let _ = w.hide();
                             } else {
                                 let _ = w.show();
+                                let _ = w.unminimize();
                                 let _ = w.set_focus();
                             }
                         }
@@ -193,5 +196,19 @@ pub fn start_hotkey(app: tauri::AppHandle) -> bool {
     {
         let _ = app;
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::utf16_until_nul;
+
+    #[test]
+    fn clipboard_text_stops_at_the_terminator() {
+        let mut units: Vec<u16> = "سلام Atria".encode_utf16().collect();
+        units.extend([0, 0x41, 0]);
+        assert_eq!(utf16_until_nul(&units), "سلام Atria");
+        assert_eq!(utf16_until_nul(&[]), "");
+        assert_eq!(utf16_until_nul(&[0x41]), "A");
     }
 }

@@ -14,9 +14,14 @@ use std::time::Duration;
 
 pub const MAX_ARGS: usize = 16;
 pub const MAX_ARG_LEN: usize = 4000;
-pub const INIT_TIMEOUT: Duration = Duration::from_secs(30);
+pub const INIT_TIMEOUT: Duration = Duration::from_secs(45);
+/// `npx` and `uvx` download the server when it is tested for the first time.
+const FIRST_START_TIMEOUT: Duration = Duration::from_secs(180);
+const MAX_PAGES: u64 = 20;
 pub const LIST_TIMEOUT: Duration = Duration::from_secs(30);
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(120);
+/// Longest tool name every provider accepts.
+const MAX_TOOL_NAME: usize = 64;
 /// The model can see at most this many characters of an MCP tool result.
 const MAX_RESULT_CHARS: usize = 16_000;
 
@@ -105,26 +110,70 @@ impl McpServer {
     }
 }
 
-/// Tool name as advertised to the model.
+/// Tool name as advertised to the model: `mcp__<server>__<tool>`. Providers
+/// accept only letters, digits, `_` and `-`, at most 64 of them, and refuse the
+/// whole request otherwise, so [`Catalog`] keeps the way back to the real name.
 pub fn tool_name(server: &str, tool: &str) -> String {
-    format!("mcp__{}__{}", McpServer::sanitize_name(server), sanitize_tool(tool))
+    let tool: String = tool
+        .trim()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    let mut name = format!("mcp__{}__{}", McpServer::sanitize_name(server), tool);
+    name.truncate(MAX_TOOL_NAME); // ASCII only by now
+    name
 }
 
-/// Parse a prefixed MCP tool name back into (server, tool).
-pub fn parse_tool_name(name: &str) -> Option<(&str, &str)> {
-    let rest = name.strip_prefix("mcp__")?;
-    let (server, tool) = rest.split_once("__")?;
-    if server.is_empty() || tool.is_empty() {
-        return None;
+/// Tools of every configured server that answered, and where each name leads.
+#[derive(Debug, Clone, Default)]
+pub struct Catalog {
+    pub tools: Vec<serde_json::Value>,
+    routes: std::collections::HashMap<String, (String, String)>,
+    /// Servers that gave no tools, with the reason.
+    pub missing: Vec<(String, String)>,
+}
+
+impl Catalog {
+    /// Server and tool, both by their real names, behind an advertised name.
+    pub fn route(&self, name: &str) -> Option<(&str, &str)> {
+        self.routes.get(name).map(|(server, tool)| (server.as_str(), tool.as_str()))
     }
-    Some((server, tool))
+
+    fn add(&mut self, server: &str, tool: McpTool) {
+        let base = tool_name(server, &tool.name);
+        let mut name = base.clone();
+        let mut n = 2;
+        while self.routes.contains_key(&name) {
+            let tail = format!("_{n}");
+            name = format!("{}{tail}", &base[..base.len().min(MAX_TOOL_NAME - tail.len())]);
+            n += 1;
+        }
+        self.tools.push(serde_json::json!({
+            "name": name,
+            "description": format!("[MCP:{server}] {}", tool.description),
+            "input_schema": tool.input_schema,
+        }));
+        self.routes.insert(name, (server.to_string(), tool.name));
+    }
 }
 
-fn sanitize_tool(raw: &str) -> &str {
-    let t = raw.trim();
-    // Tools with weird characters are still addressable: keep them verbatim
-    // (they never collide because the server segment is sanitized).
-    t
+/// The program to start. Windows finds only `.exe` files by a bare name, while
+/// `npx`, `uvx` and friends are often `.cmd` scripts.
+#[cfg(windows)]
+fn program_path(command: &str) -> std::path::PathBuf {
+    let given = std::path::Path::new(command);
+    if given.extension().is_some() || given.components().count() > 1 {
+        return given.to_path_buf();
+    }
+    let dirs = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&dirs)
+        .flat_map(|dir| ["exe", "cmd", "bat"].map(|ext| dir.join(command).with_extension(ext)))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| given.to_path_buf())
+}
+#[cfg(not(windows))]
+fn program_path(command: &str) -> std::path::PathBuf {
+    std::path::PathBuf::from(command)
 }
 
 /// One MCP tool descriptor (as returned by `tools/list`).
@@ -139,64 +188,146 @@ pub struct McpTool {
 
 struct Rpc {
     child: tokio::process::Child,
-    stdin: tokio::io::BufWriter<tokio::process::ChildStdin>,
+    /// Taken when the conversation ends, so that the server sees the end.
+    stdin: Option<tokio::process::ChildStdin>,
     stdout: tokio::io::BufReader<tokio::process::ChildStdout>,
+    /// The end of what the server wrote to its error output.
+    complaints: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+}
+
+/// `npx` and other launchers start the real server as a child of theirs, which
+/// would stay behind if only the launcher ended (also when Stop drops a call).
+impl Drop for Rpc {
+    fn drop(&mut self) {
+        if let Some(pid) = self.child.id() {
+            crate::tools::kill_tree(pid);
+        }
+    }
 }
 
 impl Rpc {
-    async fn spawn(command: &str, args: &[String], env: &[(String, String)]) -> Result<Self, String> {
-        let mut child = tokio::process::Command::new(command)
-            .args(args)
-            .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+    /// Start the server and shake hands with it.
+    async fn open(server: &McpServer, patience: Duration) -> Result<Self, String> {
+        server.validate()?;
+        let command = server.command.trim();
+        let mut cmd = tokio::process::Command::new(program_path(command));
+        cmd.args(&server.args)
+            .envs(server.env_pairs())
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map_err(|e| format!("اجرای «{command}» ممکن نبود: {e}"))?;
-        let stdin = child.stdin.take().ok_or("stdin در دسترس نیست")?;
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console flashes up
+        #[cfg(unix)]
+        cmd.process_group(0);
+        let mut child = cmd.spawn().map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                format!("برنامهٔ «{command}» روی این کامپیوتر پیدا نشد؛ اول باید نصب شود")
+            } else {
+                format!("اجرای «{command}» ممکن نبود: {e}")
+            }
+        })?;
+        let stdin = child.stdin.take();
         let stdout = child.stdout.take().ok_or("stdout در دسترس نیست")?;
-        Ok(Self {
-            child,
-            stdin: tokio::io::BufWriter::new(stdin),
-            stdout: tokio::io::BufReader::new(stdout),
-        })
+        let complaints = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        if let Some(mut stderr) = child.stderr.take() {
+            let kept = complaints.clone();
+            tokio::spawn(async move {
+                use tokio::io::AsyncReadExt;
+                let mut chunk = [0u8; 2048];
+                while let Ok(n @ 1..) = stderr.read(&mut chunk).await {
+                    let mut kept = kept.lock().unwrap_or_else(|e| e.into_inner());
+                    kept.extend_from_slice(&chunk[..n]);
+                    let extra = kept.len().saturating_sub(4096);
+                    kept.drain(..extra);
+                }
+            });
+        }
+        let mut rpc = Self { child, stdin, stdout: tokio::io::BufReader::new(stdout), complaints };
+        rpc.send(&serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": { "name": "atria-desktop", "version": env!("CARGO_PKG_VERSION") }
+            }
+        }))
+        .await?;
+        rpc.wait(1, patience).await?;
+        rpc.send(&serde_json::json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).await?;
+        Ok(rpc)
     }
 
     async fn send(&mut self, v: &serde_json::Value) -> Result<(), String> {
         use tokio::io::AsyncWriteExt;
         let mut line = serde_json::to_string(v).map_err(|e| e.to_string())?;
         line.push('\n');
-        self.stdin.write_all(line.as_bytes()).await.map_err(|e| e.to_string())?;
-        self.stdin.flush().await.map_err(|e| e.to_string())
+        let sent = match &mut self.stdin {
+            Some(stdin) => match stdin.write_all(line.as_bytes()).await {
+                Ok(()) => stdin.flush().await,
+                Err(e) => Err(e),
+            },
+            None => return Err("گفتگو با سرور MCP تمام شده است".into()),
+        };
+        match sent {
+            Ok(()) => Ok(()),
+            // It ended already; its own words say more than "broken pipe".
+            Err(_) => Err(self.ended().await),
+        }
+    }
+
+    /// Why the server is gone, in its own words when it left any.
+    async fn ended(&mut self) -> String {
+        let status = tokio::time::timeout(Duration::from_secs(2), self.child.wait()).await;
+        let mut message = "سرور MCP پیش از پاسخ بسته شد".to_string();
+        if let Some(code) = status.ok().and_then(Result::ok).and_then(|s| s.code()) {
+            message.push_str(&format!(" (کد خروجی {code})"));
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await; // the last lines arrive late
+        message + &self.last_words()
+    }
+
+    fn last_words(&self) -> String {
+        let kept = self.complaints.lock().unwrap_or_else(|e| e.into_inner());
+        let text = String::from_utf8_lossy(&kept);
+        let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        let last = lines[lines.len().saturating_sub(6)..].join("\n");
+        if last.is_empty() { last } else { format!("\n{}", truncate_chars(&last, 800)) }
     }
 
     /// Read lines until one carries the given jsonrpc id, or the process exits.
     async fn wait(&mut self, id: u64, timeout: Duration) -> Result<serde_json::Value, String> {
         use tokio::io::AsyncBufReadExt;
         let deadline = std::time::Instant::now() + timeout;
-        let mut line = String::new();
+        let mut line = Vec::new();
         loop {
-            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-            if remaining.is_zero() {
-                return Err("مهلت پاسخ سرور MCP به پایان رسید (timeout)".into());
-            }
             line.clear();
-            let n = tokio::time::timeout(remaining, self.stdout.read_line(&mut line))
-                .await
-                .map_err(|_| "مهلت پاسخ سرور MCP به پایان رسید (timeout)".to_string())?
-                .map_err(|e| format!("خواندن خروجی سرور MCP شکست خورد: {e}"))?;
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            let n = match tokio::time::timeout(remaining, self.stdout.read_until(b'\n', &mut line)).await {
+                Ok(read) => read.map_err(|e| format!("خواندن خروجی سرور MCP شکست خورد: {e}"))?,
+                Err(_) => return Err(format!("سرور MCP در {} ثانیه جواب نداد{}", timeout.as_secs(), self.last_words())),
+            };
             if n == 0 {
-                let out = self.child.wait().await.ok();
-                return Err(format!("سرور MCP پیش از پاسخ بسته شد {:?}", out.map(|s| s.code()).flatten()));
+                return Err(self.ended().await);
             }
-            let t = line.trim();
-            if t.is_empty() {
+            let Ok(v) = serde_json::from_slice::<serde_json::Value>(line.trim_ascii()) else {
+                continue; // not JSON-RPC (server log noise)
+            };
+            // A request of the server has an id of its own, which may be the
+            // same number; it waits for an answer.
+            if let Some(method) = v.get("method").and_then(serde_json::Value::as_str) {
+                if let Some(theirs) = v.get("id") {
+                    let mut reply = serde_json::json!({ "jsonrpc": "2.0", "id": theirs });
+                    if method == "ping" {
+                        reply["result"] = serde_json::json!({});
+                    } else {
+                        reply["error"] = serde_json::json!({ "code": -32601, "message": "not supported by this client" });
+                    }
+                    self.send(&reply).await?;
+                }
                 continue;
             }
-            let v: serde_json::Value = match serde_json::from_str(t) {
-                Ok(v) => v,
-                Err(_) => continue, // not JSON-RPC (server log noise)
-            };
             if v.get("id").and_then(serde_json::Value::as_u64) == Some(id) {
                 if let Some(err) = v.get("error") {
                     let msg = err.get("message").and_then(serde_json::Value::as_str).unwrap_or("unknown");
@@ -204,82 +335,81 @@ impl Rpc {
                 }
                 return Ok(v.get("result").cloned().unwrap_or(serde_json::Value::Null));
             }
-            // Notifications / unexpected responses are skipped.
         }
     }
 
+    /// The end of its input tells a server to finish; what is left after a
+    /// moment is ended by `drop`.
     async fn close(mut self) {
-        let _ = self.child.kill().await;
-        let _ = self.child.wait().await;
+        self.stdin.take();
+        let _ = tokio::time::timeout(Duration::from_millis(500), self.child.wait()).await;
     }
 }
 
-/// `tools/list` — the tools a server advertises.
+/// What a server answered last, so that not every message has to start all
+/// servers only to ask for their tools.
+type Remembered = std::collections::HashMap<u64, (std::time::Instant, Result<Vec<McpTool>, String>)>;
+static ANSWERS: std::sync::LazyLock<std::sync::Mutex<Remembered>> = std::sync::LazyLock::new(Default::default);
+const KEEP_TOOLS: Duration = Duration::from_secs(600);
+const KEEP_FAILURE: Duration = Duration::from_secs(60);
+
+fn server_key(server: &McpServer) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (&server.command, &server.args, &server.env).hash(&mut hasher);
+    hasher.finish()
+}
+
+/// `tools/list` — the tools a server advertises, asked just now.
 pub async fn list_tools(server: &McpServer) -> Result<Vec<McpTool>, String> {
-    server.validate()?;
-    let mut rpc = Rpc::spawn(server.command.trim(), &server.args, &server.env_pairs()).await?;
-    let res = (async {
-        rpc.send(&serde_json::json!({
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {},
-                "clientInfo": { "name": "atria-desktop", "version": env!("CARGO_PKG_VERSION") }
-            }
-        }))
-        .await?;
-        rpc.wait(1, INIT_TIMEOUT).await?;
-        let _ = rpc.send(&serde_json::json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).await;
-        rpc.send(&serde_json::json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }))
-            .await?;
-        rpc.wait(2, LIST_TIMEOUT).await
-    })
-    .await;
-    rpc.close().await;
-    let result = res?;
-    let items = result.get("tools").and_then(serde_json::Value::as_array).cloned().unwrap_or_default();
-    Ok(items
-        .iter()
-        .filter_map(|t| {
-            Some(McpTool {
-                name: t.get("name").and_then(serde_json::Value::as_str)?.to_string(),
+    list_tools_within(server, FIRST_START_TIMEOUT).await
+}
+
+async fn list_tools_within(server: &McpServer, patience: Duration) -> Result<Vec<McpTool>, String> {
+    let answer = ask_tools(server, patience).await;
+    ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).insert(server_key(server), (std::time::Instant::now(), answer.clone()));
+    answer
+}
+
+async fn ask_tools(server: &McpServer, patience: Duration) -> Result<Vec<McpTool>, String> {
+    let mut rpc = Rpc::open(server, patience).await?;
+    let mut tools = Vec::new();
+    let mut cursor = serde_json::Value::Null;
+    for page in 0..MAX_PAGES {
+        let params = if cursor.is_null() { serde_json::json!({}) } else { serde_json::json!({ "cursor": cursor }) };
+        rpc.send(&serde_json::json!({ "jsonrpc": "2.0", "id": 2 + page, "method": "tools/list", "params": params })).await?;
+        let result = rpc.wait(2 + page, LIST_TIMEOUT).await?;
+        for t in result.get("tools").and_then(serde_json::Value::as_array).into_iter().flatten() {
+            let Some(name) = t.get("name").and_then(serde_json::Value::as_str) else { continue };
+            tools.push(McpTool {
+                name: name.to_string(),
                 description: t.get("description").and_then(serde_json::Value::as_str).unwrap_or("").to_string(),
                 input_schema: t.get("inputSchema").cloned().unwrap_or(serde_json::json!({"type": "object"})),
-            })
-        })
-        .collect())
+            });
+        }
+        cursor = result.get("nextCursor").cloned().unwrap_or_default();
+        if cursor.is_null() {
+            break;
+        }
+    }
+    rpc.close().await;
+    Ok(tools)
 }
 
 /// `tools/call` — run one tool and collapse its content into text.
 pub async fn call_tool(server: &McpServer, tool: &str, args: &serde_json::Value) -> ToolOutcome {
     match call_tool_impl(server, tool, args).await {
         Ok(text) => ToolOutcome { output: truncate_chars(&text, MAX_RESULT_CHARS), is_error: false },
-        Err(e) => ToolOutcome { output: e, is_error: true },
+        Err(e) => ToolOutcome { output: truncate_chars(&e, MAX_RESULT_CHARS), is_error: true },
     }
 }
 
 async fn call_tool_impl(server: &McpServer, tool: &str, args: &serde_json::Value) -> Result<String, String> {
-    server.validate()?;
-    let mut rpc = Rpc::spawn(server.command.trim(), &server.args, &server.env_pairs()).await?;
-    let res = (async {
-        rpc.send(&serde_json::json!({
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {},
-                "clientInfo": { "name": "atria-desktop", "version": env!("CARGO_PKG_VERSION") }
-            }
-        }))
+    let mut rpc = Rpc::open(server, INIT_TIMEOUT).await?;
+    rpc.send(&serde_json::json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": tool, "arguments": args } }))
         .await?;
-        rpc.wait(1, INIT_TIMEOUT).await?;
-        let _ = rpc.send(&serde_json::json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).await;
-        rpc.send(&serde_json::json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": tool, "arguments": args } }))
-            .await?;
-        rpc.wait(2, CALL_TIMEOUT).await
-    })
-    .await;
+    let result = rpc.wait(2, CALL_TIMEOUT).await?;
     rpc.close().await;
-    let result = res?;
     if result.get("isError").and_then(serde_json::Value::as_bool) == Some(true) {
         return Err(collapse_content(&result).unwrap_or("سرور MCP خطا گزارش کرد".into()));
     }
@@ -326,25 +456,22 @@ fn truncate_chars(s: &str, max: usize) -> String {
     format!("{cut} … [متن ابزار بیشتر از {max} کاراکتر بود و کوتاه شد]")
 }
 
-/// Build the Anthropic-style tool descriptors for every configured server
-/// (only the servers that answer are included).
-pub async fn catalog(servers: &[McpServer]) -> Vec<serde_json::Value> {
-    let mut out = Vec::new();
-    for server in servers {
-        if server.validate().is_err() {
-            continue;
+/// The tools of every configured server, asked all at the same time unless the
+/// server answered a short while ago.
+pub async fn catalog(servers: &[McpServer]) -> Catalog {
+    let lists = futures::future::join_all(servers.iter().map(|server| async move {
+        let known = ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).get(&server_key(server)).cloned();
+        match known {
+            Some((at, answer)) if at.elapsed() < if answer.is_ok() { KEEP_TOOLS } else { KEEP_FAILURE } => answer,
+            _ => list_tools_within(server, INIT_TIMEOUT).await,
         }
-        match list_tools(server).await {
-            Ok(tools) => {
-                for t in tools {
-                    out.push(serde_json::json!({
-                        "name": tool_name(&server.name, &t.name),
-                        "description": format!("[MCP:{}] {}", server.name, t.description),
-                        "input_schema": t.input_schema,
-                    }));
-                }
-            }
-            Err(_) => {} // unreachable server contributes no tools
+    }))
+    .await;
+    let mut out = Catalog::default();
+    for (server, list) in servers.iter().zip(lists) {
+        match list {
+            Ok(tools) => tools.into_iter().for_each(|tool| out.add(&server.name, tool)),
+            Err(why) => out.missing.push((server.name.clone(), why)),
         }
     }
     out
@@ -376,18 +503,11 @@ rl.on('line', (line) => {
 "#;
 
     fn node() -> Option<String> {
-        std::env::var("PATH")
-            .ok()
-            .and_then(|p| {
-                p.split(':').chain(p.split(';')).find_map(|dir| {
-                    let cand = format!("{dir}/node");
-                    if std::path::Path::new(&cand).exists() {
-                        Some(cand)
-                    } else {
-                        None
-                    }
-                })
-            })
+        let name = format!("node{}", std::env::consts::EXE_SUFFIX);
+        std::env::split_paths(&std::env::var_os("PATH")?)
+            .map(|dir| dir.join(&name))
+            .find(|path| path.is_file())
+            .map(|path| path.to_string_lossy().into_owned())
     }
 
     fn fake_server() -> McpServer {
@@ -443,6 +563,60 @@ rl.on('line', (line) => {
         assert!(out.is_error);
     }
 
+    /// Pages of tools, a question of the server with our id, and a child of its own.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_launcher_and_its_server_both_end() {
+        if node().is_none() {
+            eprintln!("skip: node not found");
+            return;
+        }
+        let script = r#"
+const { spawn } = require('child_process');
+const rest = spawn('sleep', ['300'], { stdio: 'ignore' });
+setInterval(() => {}, 1000);
+const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+require('readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const req = JSON.parse(line);
+  if (req.method === 'initialize') { send({ jsonrpc: '2.0', id: 1, method: 'ping' }); send({ jsonrpc: '2.0', id: req.id, result: {} }); }
+  if (req.method === 'tools/list') send({ jsonrpc: '2.0', id: req.id, result: req.params.cursor
+    ? { tools: [{ name: 'pid' + rest.pid }] } : { tools: [{ name: 'first' }], nextCursor: 'p2' } });
+});
+"#;
+        let server = McpServer { args: vec!["-e".into(), script.into()], ..fake_server() };
+        let tools = list_tools(&server).await.expect("list");
+        assert_eq!(tools[0].name, "first");
+        let pid: i32 = tools[1].name.trim_start_matches("pid").parse().unwrap();
+        for _ in 0..50 {
+            let state = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+            if state.is_empty() || state.contains(") Z") {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        if cfg!(target_os = "linux") {
+            panic!("the server's own child still runs");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_server_that_ends_says_why() {
+        if node().is_none() {
+            eprintln!("skip: node not found");
+            return;
+        }
+        let server = McpServer {
+            name: "broken".into(),
+            args: vec!["-e".into(), "console.error('Error: API key is missing'); process.exit(3)".into()],
+            ..fake_server()
+        };
+        let why = list_tools(&server).await.unwrap_err();
+        assert!(why.contains("API key is missing") && why.contains('3'), "{why}");
+        let catalog = catalog(&[server]).await;
+        assert!(catalog.tools.is_empty());
+        assert_eq!(catalog.missing, [("broken".to_string(), why)]);
+    }
+
     #[tokio::test]
     async fn missing_command_is_a_clean_error() {
         let s = McpServer { name: "x".into(), command: "definitely-not-a-command-12345".into(), args: vec![], env: vec![] };
@@ -455,10 +629,38 @@ rl.on('line', (line) => {
         assert_eq!(McpServer::sanitize_name("My-Server 2!"), "my_server_2");
         assert_eq!(McpServer::sanitize_name("///"), "server");
         assert_eq!(tool_name("My-Server", "read_file"), "mcp__my_server__read_file");
-        assert_eq!(parse_tool_name("mcp__my_server__read_file"), Some(("my_server", "read_file")));
-        assert_eq!(parse_tool_name("mcp__onlyserver"), None);
-        assert_eq!(parse_tool_name("read_file"), None);
-        assert_eq!(parse_tool_name("mcp___x"), None);
+        assert_eq!(tool_name("fs", "files.read/all"), "mcp__fs__files_read_all");
+        assert_eq!(tool_name("fs", &"x".repeat(100)).len(), MAX_TOOL_NAME);
+    }
+
+    #[test]
+    fn every_advertised_name_leads_back_to_one_real_tool() {
+        let tool = |name: &str| McpTool { name: name.into(), description: String::new(), input_schema: serde_json::json!({}) };
+        let mut catalog = Catalog::default();
+        catalog.add("My Files", tool("files.read"));
+        catalog.add("My Files", tool("files_read"));
+        // Two names without any Latin letter both become "server".
+        catalog.add("فایل‌ها", tool("read"));
+        catalog.add("یادداشت", tool("read"));
+        let names: Vec<&str> = catalog.tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert_eq!(names.iter().collect::<std::collections::HashSet<_>>().len(), 4);
+        assert_eq!(catalog.route(names[0]), Some(("My Files", "files.read")));
+        assert_eq!(catalog.route(names[1]), Some(("My Files", "files_read")));
+        assert_eq!(catalog.route(names[2]), Some(("فایل‌ها", "read")));
+        assert_eq!(catalog.route(names[3]), Some(("یادداشت", "read")));
+        assert_eq!(catalog.route("read_file"), None);
+    }
+
+    #[test]
+    fn a_program_is_found_the_way_a_terminal_finds_it() {
+        #[cfg(windows)]
+        {
+            // npm ships npx as npx.cmd, which a bare name does not start.
+            let found = program_path("npx");
+            assert!(found.extension().is_some(), "got {found:?}");
+            assert_eq!(program_path(r"C:\tools\srv"), std::path::PathBuf::from(r"C:\tools\srv"));
+        }
+        assert_eq!(program_path("server.exe"), std::path::PathBuf::from("server.exe"));
     }
 
     #[test]

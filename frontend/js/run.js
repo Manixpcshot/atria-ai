@@ -1,0 +1,613 @@
+/* Atria UI · one request from send to finish: live view, engine events, outcome */
+'use strict';
+
+/* ---------------- live view ---------------- */
+
+// The answer grows in the order things happen: a group of steps, text, the next
+// group, more text. `log` holds the same order and is saved with the answer.
+//   { k: 't', text }  a thought          { k: 'p', name, in, out, … }  a tool call
+//   { k: 'x', text }  a piece of text    { k: 'r', text }              a note
+function newRun(chat) {
+  return {
+    chatId: chat.id,
+    startedAt: Date.now(),
+    log: [],
+    nodes: new Map(),   // log item -> what shows it
+    cards: new Map(),   // tool call id -> card
+    planIds: new Set(), // calls that only updated the plan
+    plan: null,         // the plan of this answer: { item, steps, el }
+    group: null,        // the group of steps being filled: { panel, flow, items }
+    step: null,         // the thought being written
+    part: null,         // the text being written: { item, live, el }
+    split: false,       // a tool ran since the last text, so the next text is a new part
+    joined: false,      // this round continues a text that hit the output limit
+    mark: { log: 0, item: null, length: 0 }, // where the current round started, for retries
+    waiting: null,      // the action the user has to allow: { card, answer }
+    older: null,        // earlier answers to the same question
+    view: liveViewEl(),
+    timer: 0,
+  };
+}
+function liveViewEl() {
+  const now = h('span.live-now');
+  const clock = h('span.run-time');
+  const typing = h('div.typing', { attrs: { role: 'status' } }, h('span.dots', null, mk('i'), mk('i'), mk('i')),
+    h('b.live-word', { text: workWord() }), now, clock, h('span.live-esc', { text: 'Esc برای توقف' }));
+  const stack = h('div.stack', null, typing);
+  return { wrap: h('div.msg.ai.live', null, aiMark(), stack), stack, typing, now, clock };
+}
+function setTyping(run, on) { setHidden(run.view.typing, !on); }
+function setNow(run, text) { run.view.now.textContent = text || ''; }
+// Runs a change to the live view and keeps following it only when the reader
+// was already at the end.
+function live(change) {
+  const run = st.run;
+  if (!run) return;
+  const visible = run.view.wrap.isConnected;
+  const stick = visible && nearBottom();
+  change(run);
+  if (visible) scrollBottom(true, stick);
+}
+function addNode(run, node) { run.view.stack.insertBefore(node, run.view.typing); }
+
+/* ---------------- groups of steps ---------------- */
+
+function addStep(run, node, item) {
+  closePart(run);
+  if (!run.group) {
+    const panel = runPanelEl();
+    panel.classList.add('live');
+    panel.querySelector('.run-head').addEventListener('click', () => { panel._touched = true; });
+    setPanelOpen(panel, true);
+    addNode(run, panel);
+    run.group = { panel, flow: panel.querySelector('.flow'), items: [] };
+  }
+  run.group.flow.appendChild(node);
+  if (item) { run.log.push(item); run.group.items.push(item); run.nodes.set(item, node); }
+  paintGroup(run.group);
+}
+function paintGroup(group) {
+  if (group) group.panel.querySelector('.run-title').textContent = flowSummary(group.items);
+}
+// Text follows: the finished group folds into one line, unless the reader
+// opened it or something in it still waits for them.
+function closeGroup(run) {
+  const group = run.group;
+  if (!group) return;
+  run.group = null;
+  run.step = null;
+  group.panel.classList.remove('live');
+  paintGroup(group);
+  if (!group.panel._touched && !flowNeedsReview(group.items)) setPanelOpen(group.panel, false);
+}
+
+/* ---------------- text ---------------- */
+
+function closePart(run) {
+  if (run.part && run.part.live) { run.part.live.done(); run.part.live = null; run.part.el.classList.remove('streaming'); }
+}
+function openPart(run, text, before) {
+  const box = h('div.stream-answer');
+  const el = h('div.bubble.streaming', null, h('div.md', null, box));
+  if (before) before.replaceWith(el); else addNode(run, el);
+  const part = { el, live: window.md.createLiveStream(box), item: { k: 'x', text: '' } };
+  if (text) { part.item.text = text; part.live.push(text); }
+  return part;
+}
+function runText(run) { return run.log.filter((x) => x.k === 'x').map((x) => x.text.trim()).filter(Boolean).join('\n\n'); }
+
+function onText(delta) {
+  if (!delta) return;
+  live((run) => {
+    if (!run.part || !run.part.live || run.split) {
+      // Blank lines between two tool calls are not a new piece of text.
+      if (!delta.trim()) return;
+      closePart(run);
+      closeGroup(run);
+      run.part = openPart(run);
+      run.log.push(run.part.item);
+      run.nodes.set(run.part.item, run.part.el);
+      run.split = false;
+    }
+    setTyping(run, false);
+    run.step = null;
+    run.joined = false;
+    run.part.item.text += delta;
+    run.part.live.push(delta);
+  });
+}
+
+/* ---------------- thinking ---------------- */
+
+const STEP_SOFT_LIMIT = 400;
+const STEP_MAX_SAVED = 6000;
+function onThinking(delta) {
+  if (!delta || !st.settings.thinking) return;
+  live((run) => {
+    // A thought in the middle of a cut sentence does not break it.
+    if (run.part && run.joined) return setNow(run, 'در حال فکر کردن…');
+    if (run.part) run.split = true;
+    if (!run.step) {
+      if (!delta.trim()) return;
+      const item = { k: 't', text: '' };
+      const el = thinkStepEl(item);
+      addStep(run, el, item);
+      run.step = { item, box: el.querySelector('.step-text'), length: 0 };
+    }
+    const step = run.step;
+    step.length += delta.length;
+    step.box.textContent += delta;
+    if (step.item.text.length < STEP_MAX_SAVED) step.item.text += delta;
+    setTyping(run, true);
+    setNow(run, pickStepTitle(step.item.text));
+    // A long thought becomes several steps, but only at the end of a line.
+    if (step.length > STEP_SOFT_LIMIT && delta.includes('\n')) run.step = null;
+  });
+}
+// The latest complete sentence of a thought, short enough for one line.
+function pickStepTitle(text) {
+  const clean = String(text || '').replace(/[#*`>]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return 'در حال فکر کردن…';
+  const parts = clean.split(/(?<=[.!?؟])\s+/);
+  const done = parts.filter((x) => /[.!?؟]$/.test(x));
+  return clip((done.length ? done[done.length - 1] : parts[0]).trim(), 70);
+}
+
+/* ---------------- tools ---------------- */
+
+function cardDone(card) { return card.classList.contains('done') || card.classList.contains('failed'); }
+function openCards(run) { return [...run.nodes.values()].filter((n) => n.classList.contains('tool-card') && !cardDone(n)); }
+function findCard(run, id) {
+  const key = id ? String(id) : '';
+  if (key && run.cards.has(key)) return run.cards.get(key);
+  return openCards(run).pop() || null;
+}
+function newToolCard(run, id, name, label) {
+  const item = { k: 'p', title: label || toolLabel(name), name: name || '', desc: '', ok: null, in: '', out: '' };
+  const card = toolCardEl(item, true);
+  if (id) run.cards.set(String(id), card);
+  addStep(run, card, item);
+  return card;
+}
+function toolPhase(run) { closePart(run); setTyping(run, true); run.step = null; run.split = true; run.joined = false; }
+
+// The plan is one checklist in the answer that fills up, not a card per update.
+function showPlan(run, input) {
+  const steps = planSteps(input);
+  if (!steps.length) return;
+  if (!run.plan) {
+    closeGroup(run);
+    const item = { k: 'p', title: toolLabel('update_plan'), name: 'update_plan', desc: '', ok: true, in: '', out: '' };
+    run.plan = { item, steps, el: h('div') };
+    addNode(run, run.plan.el);
+    run.log.push(item);
+  }
+  run.plan.steps = steps;
+  run.plan.item.in = fmtInput({ steps }, 'update_plan');
+  run.plan.item.desc = planSummary(steps);
+  const el = planCardEl(steps);
+  run.plan.el.replaceWith(el);
+  run.plan.el = el;
+  const now = steps.find((x) => x.status === 'active');
+  if (now) setNow(run, now.title);
+  paintBenchPlan();
+}
+
+function onToolPending(id, name) {
+  live((run) => {
+    toolPhase(run);
+    if (name === 'update_plan') { if (id) run.planIds.add(String(id)); return; }
+    const known = id ? run.cards.get(String(id)) : null;
+    // Some providers use the same ids again in every round.
+    if (known && !cardDone(known)) return;
+    newToolCard(run, id, name);
+    setNow(run, toolLabel(name));
+  });
+}
+function onToolArgs(id, count) {
+  live((run) => {
+    if (id && run.planIds.has(String(id))) return;
+    const card = findCard(run, id);
+    if (!card || cardDone(card)) return;
+    card._chars = (card._chars || 0) + (Number(count) || 0);
+    setToolState(card, 'در حال نوشتن… ' + fmtN(card._chars) + ' نویسه');
+  });
+}
+function onToolStart(id, name, label, input) {
+  live((run) => {
+    toolPhase(run);
+    if (name === 'update_plan') { if (id) run.planIds.add(String(id)); return showPlan(run, input); }
+    if (id) run.planIds.delete(String(id));
+    let card = findCard(run, id);
+    if (!card || cardDone(card)) card = newToolCard(run, id, name, isMcpTool(name) ? label : '');
+    else if (id) run.cards.set(String(id), card);
+    const item = card._item;
+    card.classList.remove('pending');
+    item.name = name || item.name;
+    item.in = fmtInput(input, name);
+    item.desc = clip(toolDesc(name, input), 400);
+    card._t0 = Date.now();
+    paintToolInput(card);
+    setToolState(card, 'در حال اجرا…');
+    paintGroup(run.group);
+    setNow(run, item.title + (item.desc ? ' · ' + clip(item.desc, 60) : ''));
+  });
+}
+const LIVE_OUTPUT_MAX = 20000;
+// What a command prints while it runs. A quick one stays a closed line.
+function onToolOutput(id, text) {
+  live((run) => {
+    const card = findCard(run, id);
+    if (!card || cardDone(card) || !text) return;
+    card._live = ((card._live || '') + text).slice(-LIVE_OUTPUT_MAX);
+    setToolOutput(card, cleanTerminal(card._live).trimEnd());
+    setToolTail(card, card._live);
+    if (!terminalOn() && !card._touched && !card._auto && Date.now() - card._t0 > 1000) { card._auto = true; card.classList.add('open'); }
+    const out = card.querySelector('.tool-out');
+    out.scrollTop = out.scrollHeight;
+  });
+}
+function onToolEnd(id, ok, output) {
+  const run = st.run;
+  if (run && id && run.planIds.has(String(id))) {
+    if (!ok && run.plan) run.plan.item.ok = true; // a refused update leaves the last good plan
+    return;
+  }
+  live(() => {
+    const card = findCard(run, id);
+    if (!card) return;
+    const item = card._item;
+    item.ok = !!ok;
+    item.out = clipOutput(item.name, output);
+    if (COMMAND_TOOLS.includes(item.name)) item.ms = Date.now() - card._t0;
+    paintToolResult(card, item);
+    if (card._auto && !card._touched && !stepFailed(item)) card.classList.remove('open');
+    if (run.waiting && run.waiting.card === card) { run.waiting = null; paintWaiting(); }
+    paintGroup(run.group);
+    setNow(run, 'بررسی نتیجه');
+    setTyping(run, true);
+    if (['edit', 'command'].includes(reviewKind(item.name)) || /_process$/.test(item.name)) codeChanged();
+  });
+}
+
+/* ---------------- an action waits for the user ---------------- */
+
+function onApproval(id, askId, preview) {
+  live((run) => {
+    let card = findCard(run, id);
+    if (!card || cardDone(card)) card = newToolCard(run, id, 'run_command');
+    paintQuestion(card, preview);
+    const group = card.closest('.run-panel');
+    if (group) setPanelOpen(group, true);
+    run.waiting = { card, id: askId };
+    setNow(run, 'منتظر اجازهٔ تو');
+    paintWaiting();
+  });
+}
+// The question sits above the composer: in one place however many there are, and
+// in reach from every chat.
+function paintWaiting() {
+  const run = st.run;
+  const waiting = run && run.waiting;
+  setHidden(els.askBar, !waiting);
+  if (run) run.view.wrap.classList.toggle('waiting', !!waiting);
+  renderConvList();
+  if (!waiting) return;
+  const item = waiting.card._item;
+  els.askBarText.textContent = item.title;
+  els.askBarDesc.textContent = item.desc;
+  els.askBarDesc.title = item.desc;
+  const buttons = [els.askBarNo, els.askBarAll, els.askBarYes];
+  const lock = (on) => buttons.forEach((b) => { b.disabled = on; });
+  lock(false);
+  buttons.forEach((b, i) => { b.onclick = async () => {
+    const answer = ['no', 'all', 'yes'][i];
+    lock(true);
+    try { await window.__atria.code_decide({ id: waiting.id, answer }); }
+    catch (e) { lock(false); return toast('پاسخ به موتور نرسید: ' + errText(e), 'err'); }
+    if (run.waiting !== waiting) return; // the result was faster than this answer
+    run.waiting = null;
+    const card = waiting.card;
+    card.classList.remove('needs-approval');
+    card._t0 = Date.now();
+    if (!card._touched) card.classList.remove('open');
+    if (!cardDone(card)) setToolState(card, answer === 'no' ? 'رد کردی' : 'در حال اجرا…');
+    if (st.run === run) setNow(run, item.title);
+    paintWaiting();
+  }; });
+  els.askBarShow.onclick = () => {
+    if (run.chatId !== st.currentId) switchChat(run.chatId);
+    waiting.card.scrollIntoView({ block: 'center' });
+  };
+}
+
+/* ---------------- rounds and retries ---------------- */
+
+function onRound(n) {
+  live((run) => {
+    run.mark = { log: run.log.length, item: run.part && run.part.item, length: run.part ? run.part.item.text.length : 0 };
+    run.step = null;
+    // A new round without a tool before it continues the same sentence.
+    run.joined = Number(n) > 1 && !!run.part && !run.split;
+  });
+}
+// The provider dropped this round and the engine asks again. Only what this
+// round wrote is thrown away; everything of earlier rounds stays.
+function resetAttemptStream() {
+  live((run) => {
+    closePart(run);
+    const gone = new Set(run.log.slice(run.mark.log).filter((x) => x.k !== 'r' && x !== (run.plan && run.plan.item)));
+    for (const item of gone) { run.nodes.get(item).remove(); run.nodes.delete(item); }
+    run.log = run.log.filter((x) => !gone.has(x));
+    if (run.group) {
+      run.group.items = run.group.items.filter((x) => !gone.has(x));
+      if (!run.group.items.length) { run.group.panel.remove(); run.group = null; } else paintGroup(run.group);
+    }
+    const kept = run.mark.item;
+    if (run.part && gone.has(run.part.item)) run.part = null;
+    if (kept && kept.text.length > run.mark.length) {
+      const part = openPart(run, kept.text.slice(0, run.mark.length), run.nodes.get(kept));
+      run.log[run.log.indexOf(kept)] = part.item;
+      run.nodes.delete(kept);
+      run.nodes.set(part.item, part.el);
+      run.mark.item = part.item;
+      run.part = part;
+    }
+    run.step = null;
+    setTyping(run, true);
+  });
+}
+function onRetry(attempt) {
+  resetAttemptStream();
+  live((run) => {
+    const text = `سرویس جواب را نیمه‌کاره گذاشت؛ تلاش دوبارهٔ ${faNum(attempt)} از ۳`;
+    addStep(run, roundChipEl(text), { k: 'r', text });
+    setNow(run, 'تلاش دوباره');
+  });
+}
+
+/* ---------------- start ---------------- */
+
+function setSending(on) {
+  st.sending = on;
+  paintHints();
+  setHidden(els.btnSend, on);
+  setHidden(els.btnStop, !on);
+  els.btnStop.disabled = false;
+}
+function connBase(conn) {
+  if (conn && conn.base) return conn.base;
+  return { anthropic: 'https://api.anthropic.com', deepseek_web: 'https://chat.deepseek.com' }[conn && conn.kind] || '';
+}
+const compactedChats = new Set(); // chats whose compaction was already announced
+
+// `older`: earlier answers to the same question, kept next to the new one.
+function startTurn(older) {
+  const chat = currentChat();
+  const conn = activeConn();
+  const s = st.settings;
+  const context = buildHistory(chat, promptOverhead(chat));
+  st.run = newRun(chat);
+  if (older && older.length) st.run.older = older.slice(-(MAX_VERSIONS - 1));
+  setSending(true);
+  setHidden(els.empty, true);
+  if (els.frame) els.frame.classList.remove('home');
+  els.messages.appendChild(st.run.view.wrap);
+  forceScrollBottom(true);
+  tickRun(st.run);
+  renderConvList();
+  renderContextMeter(context);
+  if (context.dropped && !compactedChats.has(chat.id)) {
+    compactedChats.add(chat.id);
+    toast(`${faNum(context.dropped)} پیام قدیمی‌ترِ این گفتگو از این به بعد خلاصه برای مدل می‌رود.`, 'warn');
+  }
+  if (!window.__atria || !window.__atria.chat_send) return failRun('پل ارتباطی برنامه آماده نیست؛ آتریا را دوباره باز کن.');
+  const full = s.full_access_mode === true;
+  const codex = codexOn(chat);
+  chat.codex = codex; // the mode this chat was written in
+  window.__atria.chat_send({
+    payload: {
+      api_key: conn ? conn.key : '',
+      base_url: connBase(conn),
+      model: effModel() || DEFAULTS.model,
+      max_tokens: Math.min(65536, Math.max(256, Number(s.max_tokens) || DEFAULTS.max_tokens)),
+      temperature: Number(s.temp),
+      system: systemPromptFor(chat, context.summary),
+      tools_enabled: full,
+      stream: s.stream !== false,
+      kind: conn ? conn.kind : 'anthropic',
+      file_tools: full || codex, // the engine limits Codex to backed-up writes in the project and home folders
+      web_tools: s.web_tools !== false,
+      github_tools: s.github_tools !== false,
+      autonomous_mode: s.autonomous_mode === true,
+      full_access_mode: full,
+      full_access_profile: s.full_access_profile !== false,
+      full_access_system: s.full_access_system === true,
+      computer_tools: s.computer_tools !== false,
+      terminal_tools: s.terminal_tools !== false,
+      mcp_servers: mcpServers(),
+      project_root: (projectForChat(chat) || {}).folder || '',
+      workspace: s.workspace || '',
+      downloads_root: (s.downloads_root || '').trim(),
+      thinking: !!s.thinking,
+      codex_mode: codex,
+      code_access: codeAccess(),
+      web_search: !!s.ds_search,
+      session_id: chat.dsSession || '',
+      messages: context.hist,
+    },
+  }).catch((e) => failRun(errText(e)));
+}
+function tickRun(run) {
+  run.timer = setInterval(() => { run.view.clock.textContent = tookText(Date.now() - run.startedAt); }, 1000);
+}
+function stop() {
+  if (!st.run) return;
+  els.btnStop.disabled = true;
+  setNow(st.run, 'در حال توقف…');
+  setTyping(st.run, true);
+  window.__atria.chat_stop().catch((e) => { els.btnStop.disabled = false; toast('توقف ناموفق بود: ' + errText(e), 'err'); });
+}
+// Runs the last question again; an unfinished answer to it is replaced.
+function retryLast() {
+  const chat = currentChat();
+  if (st.sending || !chat) return;
+  const last = chat.messages[chat.messages.length - 1];
+  if (last && last.role !== 'user' && !last.error && !last.stopped) return;
+  if (!last || !readyToSend()) return;
+  if (last.role !== 'user') { chat.messages.pop(); saveChats(chat.id); }
+  if (!chat.messages.length) return renderHistory('keep');
+  renderHistory();
+  startTurn((last.versions || []).filter((x) => x.ts !== last.ts));
+}
+// Another answer to the last question. The first one stays one click away.
+function regenerate(m) {
+  const chat = currentChat();
+  if (!chat || chat.messages[chat.messages.length - 1] !== m || !readyToSend()) return;
+  if (st.sending) return toast('پاسخ قبلی هنوز تمام نشده است.', 'warn');
+  const versions = (m.versions || [m]).map((x) => (x.ts === m.ts ? bareAnswer(m) : x));
+  chat.messages.pop(); // saved with the new answer, so a crash keeps the old one
+  renderHistory();
+  startTurn(versions);
+}
+
+/* ---------------- outcome ---------------- */
+
+// The steps to save. Text pieces are kept only where the order matters: an
+// answer that is steps and then one text needs no second copy of it.
+function savedFlow(run, text) {
+  const pieces = run.log.filter((x) => x.k === 'x');
+  const plain = (x) => x.replace(/\s+/g, '');
+  const inOrder = pieces.length > 0 && plain(pieces.map((x) => x.text).join('')) === plain(text);
+  if (inOrder && !(pieces.length === 1 && run.log[run.log.length - 1] === pieces[0])) return run.log;
+  return run.log.filter((x) => x.k !== 'x');
+}
+
+const FLOW_MAX_CHARS = 600000;
+// Keeps a very long run small enough to save: old outputs shrink first, and
+// never the ones that still wait for a decision or can be undone.
+function compactFlow(flow) {
+  let size = flow.reduce((n, x) => n + (x.out || '').length + (x.in || '').length + (x.text || '').length, 0);
+  for (const it of flow) {
+    if (size <= FLOW_MAX_CHARS) break;
+    if (it.k !== 'p' || /\[ATRIA_/.test(it.out || '')) continue;
+    size -= (it.out || '').length + (it.in || '').length;
+    it.out = clip(it.out, 1200);
+    it.in = clip(it.in, 600);
+    size += it.out.length + it.in.length;
+  }
+  return flow;
+}
+// All text the engine reports for this run. A piece cut by the output limit is
+// followed by a "continue" prompt and joins without a break.
+function answerText(messages) {
+  let text = '';
+  let glue = '';
+  for (const m of messages || []) {
+    if (m.role === 'user') { if (text && msgText(m)) glue = 'cut'; continue; }
+    const piece = msgText(m);
+    if (!piece.trim()) continue;
+    text += (text ? (glue === 'cut' ? '' : '\n\n') : '') + (glue === 'cut' ? piece : piece.trim());
+    glue = '';
+  }
+  return text.trim();
+}
+// Every run ends here: finished, failed or stopped. Whatever was produced is
+// saved with the chat it belongs to, open or not.
+function endRun(result) {
+  const run = st.run;
+  if (!run) return null;
+  clearInterval(run.timer);
+  closePart(run);
+  if (run.waiting) { run.waiting = null; paintWaiting(); }
+  // What a stopped command had printed is all there is to know about it.
+  for (const card of openCards(run)) if (card._live) card._item.out = clipOutput(card._item.name, cleanTerminal(card._live));
+  st.run = null;
+  setSending(false);
+  const chat = chatById(run.chatId);
+  if (!chat) { run.view.wrap.remove(); return null; }
+  const text = result.text || runText(run);
+  const message = { role: 'ai', text, plain: text, ts: Date.now(), took: Date.now() - run.startedAt };
+  const flow = savedFlow(run, text);
+  if (flow.length) message.flow = compactFlow(flow);
+  if (result.usage) message.usage = result.usage;
+  if (result.stopped) message.stopped = true;
+  if (result.error) message.error = result.error;
+  if (run.older) message.versions = [...run.older, bareAnswer(message)];
+  chat.messages.push(message);
+  saveChats(chat.id);
+  renderConvList();
+  if (chat.id === st.currentId) {
+    const stick = nearBottom();
+    const done = messageEl(message);
+    // Groups the reader opened stay open.
+    const opened = [...run.view.wrap.querySelectorAll('.run-panel')].map((p) => p._touched && p.classList.contains('open'));
+    done.querySelectorAll('.run-panel').forEach((p, i) => { if (opened[i]) setPanelOpen(p, true); });
+    if (run.view.wrap.parentElement === els.messages) els.messages.insertBefore(done, run.view.wrap);
+    else els.messages.appendChild(done);
+    run.view.wrap.remove();
+    scrollBottom(true, stick);
+    renderContextMeter(buildHistory(chat, promptOverhead(chat)));
+  } else {
+    run.view.wrap.remove();
+    toast((message.error ? 'پاسخ ناتمام ماند: ' : 'پاسخ آماده است: ') + iso(chat.title), message.error ? 'err' : 'ok',
+      { action: { label: 'دیدن', run: () => switchChat(chat.id) } });
+  }
+  codeChanged();
+  return { chat, message };
+}
+function finishRun(newMessages, finalText, info) {
+  const text = answerText(newMessages) || String(finalText || '').trim();
+  const usage = info && (info.input_tokens || info.output_tokens) ? { in: info.input_tokens || 0, out: info.output_tokens || 0 } : null;
+  const run = st.run;
+  const empty = !text && !(run && runText(run));
+  const ended = endRun({ text, usage, error: empty ? 'مدل پاسخ خالی فرستاد.' : '' });
+  if (!ended) return;
+  if (info && info.session_id) { ended.chat.dsSession = info.session_id; saveChats(ended.chat.id); }
+  if (usage) addUsage(usage);
+  checkpointProject(projectForChat(ended.chat), ended.chat);
+  if (!empty) rememberFrom(ended.chat, ended.message);
+}
+function failRun(message) { endRun({ error: String(message || 'خطای ناشناخته') }); }
+
+/* ---------------- totals ---------------- */
+
+const USAGE_TOT = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('atria.usage.v1') || '{}');
+    return { in: Number(saved.in) || 0, out: Number(saved.out) || 0 };
+  } catch { return { in: 0, out: 0 }; }
+})();
+// Only numbers the provider reported; nothing is estimated.
+function addUsage(usage) {
+  USAGE_TOT.in += usage.in;
+  USAGE_TOT.out += usage.out;
+  try { localStorage.setItem('atria.usage.v1', JSON.stringify(USAGE_TOT)); } catch {}
+  paintUsage();
+}
+function paintUsage() {
+  if (els.usageTotal) els.usageTotal.textContent = USAGE_TOT.in || USAGE_TOT.out
+    ? `${fmtN(USAGE_TOT.in)} ورودی، ${fmtN(USAGE_TOT.out)} خروجی` : 'هنوز چیزی ثبت نشده';
+}
+
+/* ---------------- engine events ---------------- */
+
+function listenEvents() {
+  const on = (name, fn) => window.__atria.listen(name, (e) => fn((e && e.payload) || {}));
+  const notify = () => { if (document.hasFocus && !document.hasFocus()) window.__atria.invoke('notify_run_done', {}).catch(() => {}); };
+  on('atria:thinking', (p) => onThinking(p.delta));
+  on('atria:text', (p) => onText(p.delta));
+  on('atria:round', (p) => onRound(p.round));
+  on('atria:tool_pending', (p) => onToolPending(p.id, p.name));
+  on('atria:tool_args', (p) => onToolArgs(p.id, p.n));
+  on('atria:tool_start', (p) => onToolStart(p.id, p.name, p.label, p.input));
+  on('atria:tool_output', (p) => onToolOutput(p.id, p.text));
+  on('atria:tool_end', (p) => onToolEnd(p.id, p.ok, p.output));
+  on('atria:approval', (p) => { onApproval(p.id, p.ask, p.preview); notify(); });
+  on('atria:retry', (p) => onRetry(p.attempt));
+  on('atria:done', (p) => { finishRun(p.new_messages, p.final_text, p); notify(); });
+  on('atria:error', (p) => { failRun(p.message); notify(); });
+  on('atria:stopped', () => endRun({ stopped: true }));
+  on('atria:schedule_result', (p) => onScheduleResult(p));
+  on('tauri://drag-drop', (p) => onFilesDropped(p.paths || []));
+}

@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/atria-core", "crates/atria-app", "crates/atria-cli"]
 
 [workspace.package]
-version = "0.30.0"
+version = "0.31.0"
 edition = "2021"
 license = "MIT"
 authors = ["Atria Desktop contributors"]
@@ -14,4 +14,5 @@ codegen-units = 1
 lto = true
 opt-level = 3
 strip = true
-panic = "abort"
+# Panics unwind on purpose: a bug in one answer or tool is then reported in the
+# chat. With "abort" it would close the whole app.

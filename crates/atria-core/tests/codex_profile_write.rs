@@ -1,6 +1,6 @@
-//! v0.23.0 — Codex mode file trust: automatic backed-up writes under the
-//! user's home folder (Full Access profile scope, never system scope), with
-//! the same protected-path guards. Integration test (own process) so the
+//! Codex mode file trust: automatic backed-up writes in the project folder and,
+//! through `~/…` or an absolute path, in the user's home folder (Full Access
+//! profile scope, never system scope), with the same protected-path guards. Integration test (own process) so the
 //! HOME/USERPROFILE redirection cannot race with other tests.
 
 use std::path::Path;
@@ -31,7 +31,7 @@ fn codex_profile_scope_writes_auto_with_backup_and_blocks_protected() {
     );
     assert!(blocked.is_error, "protected path must be blocked: {}", blocked.output);
 
-    // 2) Absolute paths stay rejected in profile scope (relative only).
+    // 2) Absolute paths outside the project and the home folder are rejected.
     let abs = std::env::temp_dir().join("atria-codex-abs.txt");
     let rejected = atria_core::tools::auto_file_write_full_access(
         &serde_json::json!({ "path": abs.to_string_lossy(), "content": "x" }),
@@ -49,7 +49,7 @@ fn codex_profile_scope_writes_auto_with_backup_and_blocks_protected() {
     let target = target_dir.join("main.rs");
     std::fs::write(&target, "fn old() {}\n").unwrap();
     let ok = atria_core::tools::auto_file_write_full_access(
-        &serde_json::json!({ "path": "projects/demo/main.rs", "content": "fn new() {}\n" }),
+        &serde_json::json!({ "path": "~/projects/demo/main.rs", "content": "fn new() {}\n" }),
         Path::new("/nonexistent-workspace"),
         true,
         false,
@@ -76,6 +76,18 @@ fn codex_profile_scope_writes_auto_with_backup_and_blocks_protected() {
         .expect("restore must work");
     assert!(restored.contains("Restored"), "restore message: {restored}");
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "fn old() {}\n");
+
+    // 4) A relative path is the project's file, as for list_files and read_file.
+    let in_project = atria_core::tools::auto_file_write_full_access(
+        &serde_json::json!({ "path": "main.rs", "content": "fn project() {}\n" }),
+        &target_dir,
+        true,
+        false,
+        &data_root,
+    );
+    assert!(!in_project.is_error, "project write failed: {}", in_project.output);
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "fn project() {}\n");
+    assert!(!home.join("main.rs").exists());
 
     let _ = std::fs::remove_dir_all(&home);
 }

@@ -1,10 +1,15 @@
 //! The agent loop: model ⇄ tools until the model produces a final answer.
 
-use crate::client::{send, strip_thinking, is_output_limit_stop_reason, ClientConfig, CoreError, StreamEvent};
+use crate::code::{
+    at_home, code_tool_catalog, edit_as_write, environment_text, execute_code_tool, fit_catalog, needs_decision, Answer,
+    CodeAccess, Decision,
+};
+use crate::client::{send, strip_thinking, is_output_limit_stop_reason, until_stopped, ClientConfig, CoreError, StreamEvent};
 use crate::memory::MemoryStore;
 use crate::tools::{
-    auto_file_write, auto_file_write_full_access, execute_async_tool, execute_with_data_root,
-    computer_tool_catalog, file_tool_catalog_for_access, github_tool_catalog_for_access,
+    apply_reviewed_edit, auto_file_write, auto_file_write_full_access, command_folder, execute_async_tool,
+    execute_with_data_root, reject_pending_edit, run_direct, stage_file_write_full_access, staged_edit_id,
+    validate_command, LiveBuffer, ToolOutcome, computer_tool_catalog, file_tool_catalog_for_access, github_tool_catalog_for_access,
     terminal_tool_catalog, tool_catalog, tool_label,
     web_tool_catalog_for_access,
 };
@@ -36,6 +41,11 @@ pub enum AgentEvent {
     ToolStart { id: String, name: String, label: String, input: serde_json::Value },
     /// A tool call finished.
     ToolEnd { id: String, name: String, label: String, ok: bool, output: String },
+    /// What a running command printed since the last event.
+    ToolOutput { id: String, text: String },
+    /// A tool call waits for the user. `ask` goes back through
+    /// [`crate::code::decide`]; `preview` is the diff of an edit.
+    Approval { id: String, ask: String, preview: String },
     /// A transient failure is being retried (network / 5xx / 429).
     Retry { attempt: u32, message: String },
 }
@@ -59,7 +69,8 @@ pub struct AgentOutput {
 /// `[504]: Request exceeded ... requestQueue.maxWaitMs ...`.
 fn is_retryable(e: &CoreError) -> bool {
     match e {
-        CoreError::Http(_) => true,
+        // A malformed address stays malformed.
+        CoreError::Http(e) => !e.is_builder(),
         CoreError::Api { status, message } => {
             if matches!(status, 408 | 425 | 429 | 500 | 502 | 503 | 504 | 522 | 524 | 529) {
                 return true;
@@ -86,6 +97,148 @@ fn is_retryable(e: &CoreError) -> bool {
     }
 }
 
+/// Which files a coding session may reach beyond the project.
+fn file_scope(cfg: &ClientConfig, access: CodeAccess) -> (bool, bool) {
+    if cfg.full_access_mode {
+        (cfg.full_access_profile, cfg.full_access_system)
+    } else {
+        (cfg.codex_mode && access != CodeAccess::Read, false)
+    }
+}
+
+const REJECTED: &str = "[ATRIA_REJECTED]\nThe user rejected this action; nothing was changed or run. Do not try the same thing another way. Go on with the rest of the task if that still makes sense, otherwise ask the user what they want instead.";
+
+/// Show one action to the user and wait for their click. Stop withdraws it.
+async fn ask_user(
+    id: &str,
+    preview: String,
+    stop: &AtomicBool,
+    emit: &mut impl FnMut(AgentEvent),
+) -> Result<Answer, CoreError> {
+    let mut decision = Decision::ask();
+    emit(AgentEvent::Approval { id: id.to_string(), ask: decision.id.clone(), preview });
+    until_stopped(decision.wait(), stop).await
+}
+
+/// Take what a command printed since the last look.
+fn take_text(live: &LiveBuffer) -> String {
+    let mut news = live.lock().unwrap_or_else(|e| e.into_inner());
+    // A letter can arrive in two halves; its second half comes with the next look.
+    let whole = match std::str::from_utf8(&news) {
+        Err(e) if e.error_len().is_none() => e.valid_up_to(),
+        _ => news.len(),
+    };
+    let text = String::from_utf8_lossy(&news[..whole]).to_string();
+    news.drain(..whole);
+    text
+}
+
+/// Run a command or script now and report its output while it runs.
+async fn run_live(
+    id: &str,
+    name: &str,
+    input: &serde_json::Value,
+    cwd: &str,
+    data_root: &Path,
+    emit: &mut impl FnMut(AgentEvent),
+) -> ToolOutcome {
+    let live = LiveBuffer::default();
+    let work = run_direct(name, input, cwd, data_root, Some(live.clone()));
+    tokio::pin!(work);
+    loop {
+        let done = tokio::select! {
+            done = &mut work => Some(done),
+            _ = tokio::time::sleep(std::time::Duration::from_millis(250)) => None,
+        };
+        let text = take_text(&live);
+        if !text.is_empty() {
+            emit(AgentEvent::ToolOutput { id: id.to_string(), text });
+        }
+        if let Some(done) = done {
+            return done;
+        }
+    }
+}
+
+/// One edit or command of a coding session (Codex mode or Full Access). Under
+/// [`CodeAccess::Ask`] it is shown first and then really runs, so the model
+/// goes on with the true result instead of a promise.
+#[allow(clippy::too_many_arguments)]
+async fn coding_action(
+    cfg: &ClientConfig,
+    access: &mut CodeAccess,
+    id: &str,
+    name: &str,
+    input: &serde_json::Value,
+    root: &Path,
+    cwd: &str,
+    data_root: &Path,
+    stop: &AtomicBool,
+    emit: &mut impl FnMut(AgentEvent),
+) -> Result<ToolOutcome, CoreError> {
+    let failed = |output: String| ToolOutcome { output, is_error: true };
+    // These tools are not offered in this mode; a model that calls one anyway
+    // gets no further than here.
+    if *access == CodeAccess::Read {
+        return Ok(failed(format!("{name} is not available: this session is read-only")));
+    }
+    let ask = *access == CodeAccess::Ask;
+    let (home, system) = file_scope(cfg, *access);
+    if matches!(name, "write_file" | "edit_file") {
+        let input = if name == "edit_file" {
+            match edit_as_write(input, root, home, system) {
+                Ok(write) => write,
+                Err(e) => return Ok(failed(e)),
+            }
+        } else {
+            input.clone()
+        };
+        if !ask {
+            return Ok(auto_file_write_full_access(&input, root, home, system, data_root));
+        }
+        let staged = stage_file_write_full_access(&input, root, home, system, data_root);
+        let Some(edit) = staged_edit_id(&staged.output) else {
+            return Ok(staged); // refused, or nothing to change
+        };
+        return match ask_user(id, staged.output.clone(), stop, emit).await {
+            Ok(Answer::No) => {
+                let _ = reject_pending_edit(&edit, data_root);
+                Ok(failed(REJECTED.into()))
+            }
+            Ok(answer) => {
+                if answer == Answer::All {
+                    *access = CodeAccess::Auto;
+                }
+                Ok(apply_reviewed_edit(&staged.output, &edit, data_root))
+            }
+            Err(e) => {
+                let _ = reject_pending_edit(&edit, data_root);
+                Err(e)
+            }
+        };
+    }
+    if ask {
+        // Nobody should be asked about a command that cannot run.
+        if name != "run_code" {
+            if let Err(e) = validate_command(input["command"].as_str().unwrap_or("")) {
+                return Ok(failed(e));
+            }
+        }
+        if let Err(e) = command_folder(input, cwd) {
+            return Ok(failed(e));
+        }
+        match ask_user(id, String::new(), stop, emit).await? {
+            Answer::No => return Ok(failed(REJECTED.into())),
+            Answer::Yes => {}
+            Answer::All => *access = CodeAccess::Auto,
+        }
+    }
+    if name == "start_process" {
+        return Ok(execute_code_tool(name, input, root).await.unwrap_or_else(|| failed("unknown tool".into())));
+    }
+    Ok(run_live(id, name, input, cwd, data_root, emit).await)
+}
+
 /// Run one agentic turn over `messages` (full history including the new user
 /// message). Returns the new messages the agent produced.
 pub async fn run_agent(
@@ -102,10 +255,33 @@ pub async fn run_agent(
     // MCP servers run local commands, so their tools are only advertised under
     // the explicit Full Access opt-in. The catalog is resolved once per turn.
     let mcp_tools = if cfg.full_access_mode && !cfg.mcp_servers.is_empty() {
-        crate::mcp::catalog(&cfg.mcp_servers).await
+        until_stopped(crate::mcp::catalog(&cfg.mcp_servers), &stop).await?
     } else {
-        Vec::new()
+        Default::default()
     };
+
+    // In a coding session the actions below run here and now; `access` says
+    // whether the user sees each one first ("accept all" lifts that).
+    let coding = cfg.codex_mode || cfg.full_access_mode;
+    let mut access = if cfg.full_access_mode {
+        CodeAccess::Auto
+    } else if cfg.codex_mode {
+        cfg.code_access
+    } else {
+        CodeAccess::Read
+    };
+    let mut system = cfg.system.clone();
+    for (server, why) in &mcp_tools.missing {
+        system.push_str(&format!("\n\nThe user's MCP server \"{server}\" gave no tools this time: {why}\nSay so if its tools are needed."));
+    }
+    if cfg.codex_mode && cfg.file_tools {
+        let (root, _, _) = effective_roots(cfg);
+        let (has_project, access, terminal) = (!cfg.project_root.trim().is_empty(), access, cfg.terminal_tools);
+        let work = tokio::task::spawn_blocking(move || environment_text(&root, has_project, access, terminal));
+        if let Ok(text) = until_stopped(work, &stop).await? {
+            system = format!("{system}\n\n{text}");
+        }
+    }
 
     loop {
         if out.rounds >= MAX_ROUNDS {
@@ -124,19 +300,9 @@ pub async fn run_agent(
             // Codex mode (when Full Access is off) advertises the file trust of
             // the Full Access profile scope: automatic backed-up writes under
             // the user's home folder, no per-file approval, no system scope.
-            let (fa, prof, sys) = if cfg.full_access_mode {
-                (true, cfg.full_access_profile, cfg.full_access_system)
-            } else if cfg.codex_mode {
-                (true, true, false)
-            } else {
-                (false, false, false)
-            };
-            tools.extend(file_tool_catalog_for_access(
-                cfg.autonomous_mode,
-                fa,
-                prof,
-                sys,
-            ));
+            let (home, system) = file_scope(cfg, access);
+            tools.extend(file_tool_catalog_for_access(cfg.autonomous_mode, coding, home, system));
+            tools.extend(code_tool_catalog(access, cfg.terminal_tools, cfg.codex_mode));
         }
         if cfg.web_tools {
             tools.extend(web_tool_catalog_for_access(cfg.autonomous_mode, cfg.full_access_mode));
@@ -152,13 +318,15 @@ pub async fn run_agent(
             // chat logging) under the explicit Full Access opt-in or Codex
             // mode. Codex keeps the working folder anchored to the active
             // project (or workspace) via `command_cwd` below.
-            tools.extend(terminal_tool_catalog(cfg.full_access_mode || cfg.codex_mode));
+            tools.extend(terminal_tool_catalog(coding));
         }
-        if !mcp_tools.is_empty() {
-            tools.extend(mcp_tools.iter().cloned());
+        if coding {
+            fit_catalog(&mut tools, access);
         }
+        tools.extend(mcp_tools.tools.iter().cloned());
         let mut request_cfg = cfg.clone();
         request_cfg.tool_use_enabled = !tools.is_empty();
+        request_cfg.system = system.clone();
 
         let mut attempt = 0u32;
         let mut turn = loop {
@@ -217,12 +385,23 @@ pub async fn run_agent(
         stripped_retry = false;
         // ابزارهای جاسازی‌شده در متن (DSML / <tool>) را به ToolUse واقعی تبدیل کن
         crate::toolfmt::extract_tool_calls(&mut turn.message);
-        if turn.stop_reason == "end_turn"
-            && turn
-                .message
-                .content
-                .iter()
-                .any(|b| matches!(b, crate::types::Block::ToolUse { .. }))
+        // Without live streaming a whole round is reported at once, so its text is
+        // on screen (and kept) even when a later round fails.
+        if !cfg.stream && cfg.kind != crate::client::ApiKind::DeepSeekWeb {
+            for block in &turn.message.content {
+                match block {
+                    Block::Thinking { thinking, .. } if !thinking.is_empty() => {
+                        emit(AgentEvent::Stream(StreamEvent::Thinking(thinking.clone())));
+                    }
+                    Block::Text { text } if !text.is_empty() => emit(AgentEvent::Stream(StreamEvent::Text(text.clone()))),
+                    _ => {}
+                }
+            }
+        }
+        // A finished answer that holds a tool call wants it run, whatever the
+        // provider calls the ending: Ollama and Gemini say "stop" here.
+        if !is_output_limit_stop_reason(&turn.stop_reason)
+            && turn.message.content.iter().any(|b| matches!(b, Block::ToolUse { .. }))
         {
             turn.stop_reason = "tool_use".to_string();
         }
@@ -269,12 +448,9 @@ pub async fn run_agent(
                     return Err(CoreError::Stopped);
                 }
                 if let Block::ToolUse { id, name, input } = block {
-                    let is_mcp = crate::mcp::parse_tool_name(name).is_some();
-                    let label = if is_mcp {
-                        let l = name.strip_prefix("mcp__").unwrap_or(name).replace("__", " / ");
-                        format!("MCP tool ({l})")
-                    } else {
-                        tool_label(name).to_string()
+                    let label = match mcp_tools.route(name) {
+                        Some((server, tool)) => format!("MCP tool ({server} / {tool})"),
+                        None => tool_label(name).to_string(),
                     };
                     emit(AgentEvent::ToolStart {
                         id: id.clone(),
@@ -288,37 +464,46 @@ pub async fn run_agent(
                             output: format!("tool {name:?} is disabled in the current settings"),
                             is_error: true,
                         }
-                    } else if let Some((server_name, tool_name)) = crate::mcp::parse_tool_name(name) {
+                    } else if let Some((server_name, tool_name)) = mcp_tools.route(name) {
                         match cfg.mcp_servers.iter().find(|s| s.name == server_name) {
-                            Some(server) => crate::mcp::call_tool(server, tool_name, input).await,
+                            Some(server) => until_stopped(crate::mcp::call_tool(server, tool_name, input), &stop).await?,
                             None => crate::tools::ToolOutcome {
                                 output: format!("MCP server {server_name:?} is no longer configured"),
                                 is_error: true,
                             },
                         }
-                    } else if name == "write_file" && cfg.full_access_mode {
-                        auto_file_write_full_access(input, root, cfg.full_access_profile, cfg.full_access_system, data_root)
-                    } else if name == "write_file" && cfg.codex_mode {
-                        // Codex mode: automatic backed-up writes under the
-                        // user's home folder (profile scope, never system
-                        // scope) — the coding trust tier the user selected.
-                        auto_file_write_full_access(input, root, true, false, data_root)
+                    } else if coding && needs_decision(name) {
+                        coding_action(cfg, &mut access, id, name, input, root, &command_cwd, data_root, &stop, &mut emit).await?
+                    } else if coding && matches!(name.as_str(), "read_file" | "list_files" | "extract_text") {
+                        let (home, system) = file_scope(cfg, access);
+                        let (base, input) = at_home(input, root, home);
+                        execute_with_data_root(name, &input, mem, &base, data_root, system)
+                    } else if let Some(res) = until_stopped(execute_code_tool(name, input, root), &stop).await? {
+                        res
                     } else if name == "write_file" && cfg.autonomous_mode {
                         auto_file_write(input, root, data_root)
-                    } else if let Some(res) = execute_async_tool(
-                        name,
-                        input,
-                        &cfg.github_token,
-                        cfg.autonomous_mode,
-                        cfg.full_access_mode,
-                        cfg.codex_mode,
-                        &effective_downloads_root,
-                        &command_cwd,
-                        data_root,
-                    ).await {
+                    } else if let Some(res) = {
+                        let work = execute_async_tool(
+                            name,
+                            input,
+                            &cfg.github_token,
+                            cfg.autonomous_mode,
+                            cfg.full_access_mode,
+                            cfg.codex_mode,
+                            &effective_downloads_root,
+                            &command_cwd,
+                            data_root,
+                        );
+                        // A change on its way to GitHub is not cut off.
+                        if name == "github_propose_change" {
+                            work.await
+                        } else {
+                            until_stopped(work, &stop).await?
+                        }
+                    } {
                         res
                     } else {
-                        execute_with_data_root(name, input, mem, root, data_root, cfg.full_access_system)
+                        execute_with_data_root(name, input, mem, root, data_root, false)
                     };
                     emit(AgentEvent::ToolEnd {
                         id: id.clone(),
@@ -449,6 +634,73 @@ mod tests {
         assert!(!tool_is_enabled(&web, "github_propose_change"));
         assert!(!tool_is_enabled(&[], "web_search"));
         assert!(tool_is_enabled(&github, "github_propose_change"));
+    }
+
+    #[tokio::test]
+    async fn an_action_waits_for_the_click_and_then_really_runs() {
+        let root = std::env::temp_dir().join(format!("atria-ask-{}", crate::tools::new_id("t")));
+        let data = root.join("data");
+        let project = root.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("a.txt"), "one\ntwo\n").unwrap();
+        let cfg = ClientConfig { codex_mode: true, code_access: CodeAccess::Ask, ..ClientConfig::default() };
+        let stop = AtomicBool::new(false);
+        let cwd = project.to_string_lossy().to_string();
+        let mut access = CodeAccess::Ask;
+        let edit = serde_json::json!({ "path": "a.txt", "old_text": "two", "new_text": "2" });
+        let run = serde_json::json!({ "command": "echo hello" });
+        for (answer, name, input) in [
+            (Answer::No, "edit_file", &edit),
+            (Answer::Yes, "edit_file", &edit),
+            (Answer::No, "run_command", &run),
+            (Answer::All, "run_command", &run),
+        ] {
+            let mut shown = Vec::new();
+            let mut emit = |ev: AgentEvent| match ev {
+                AgentEvent::Approval { id, ask, preview } => {
+                    assert_eq!(id, "call-1");
+                    if name == "edit_file" {
+                        assert!(preview.contains("-two\n+2\n"), "{preview}");
+                    }
+                    assert!(crate::code::decide(&ask, answer));
+                }
+                AgentEvent::ToolOutput { text, .. } => shown.push(text),
+                _ => {}
+            };
+            let done = coding_action(&cfg, &mut access, "call-1", name, input, &project, &cwd, &data, &stop, &mut emit).await.unwrap();
+            assert_eq!(done.is_error, answer == Answer::No, "{}", done.output);
+            assert_eq!(done.output.contains("[ATRIA_REJECTED]"), answer == Answer::No);
+            if name == "edit_file" {
+                let now = std::fs::read_to_string(project.join("a.txt")).unwrap();
+                assert_eq!(now, if answer == Answer::No { "one\ntwo\n" } else { "one\n2\n" });
+                assert_eq!(done.output.contains("[ATRIA_BACKUP:"), answer != Answer::No, "{}", done.output);
+                assert!(!done.output.contains("[ATRIA_PENDING_EDIT:"));
+                assert_eq!(std::fs::read_dir(data.join("pending-edits")).unwrap().count(), 0);
+            } else if answer != Answer::No {
+                assert!(done.output.contains("hello") && shown.concat().contains("hello"), "{} / {shown:?}", done.output);
+            }
+        }
+        assert_eq!(access, CodeAccess::Auto, "accept all lifts the question");
+        // Stop while the question is open: the edit is dropped.
+        let mut access = CodeAccess::Ask;
+        let edit = serde_json::json!({ "path": "a.txt", "content": "x" });
+        let mut emit = |_: AgentEvent| stop.store(true, Ordering::Relaxed);
+        let ended = coding_action(&cfg, &mut access, "call-1", "write_file", &edit, &project, &cwd, &data, &stop, &mut emit).await;
+        assert!(matches!(ended, Err(CoreError::Stopped)));
+        assert_eq!(std::fs::read_dir(data.join("pending-edits")).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn live_output_never_splits_a_letter() {
+        let live = LiveBuffer::default();
+        let bytes = "سلام".as_bytes();
+        live.lock().unwrap().extend_from_slice(&bytes[..3]);
+        assert_eq!(take_text(&live), "س");
+        live.lock().unwrap().extend_from_slice(&bytes[3..]);
+        assert_eq!(take_text(&live), "لام");
+        live.lock().unwrap().extend_from_slice(&[0xff, b'a']);
+        assert_eq!(take_text(&live), "\u{fffd}a");
     }
 
     #[test]

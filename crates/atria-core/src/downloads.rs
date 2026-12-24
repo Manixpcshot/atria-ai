@@ -11,7 +11,7 @@
 //! * existing files are never overwritten; per-file and per-batch size caps
 //! * no browser session, no cookies, no shell, no keyboard/mouse control
 
-use crate::tools::is_protected_file_component;
+use crate::tools::{is_protected_file_component, plain_path};
 use futures::StreamExt;
 use reqwest::Url;
 use serde_json::Value;
@@ -51,6 +51,23 @@ fn seen_note(url: &str) -> bool {
     set.insert(url_hash(url))
 }
 
+fn seen_forget(url: &str) {
+    SEEN_URLS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&url_hash(url));
+}
+
+/// The first `max` addresses not downloaded before, and how many were.
+fn next_batch(urls: Vec<String>, max: usize) -> (Vec<String>, usize) {
+    let mut skipped = 0;
+    let mut fresh = Vec::new();
+    for url in urls {
+        if fresh.len() == max {
+            break;
+        }
+        if seen_note(&url) { fresh.push(url) } else { skipped += 1 }
+    }
+    (fresh, skipped)
+}
+
 // ---------------------------------------------------------------------------
 // Roots and paths
 // ---------------------------------------------------------------------------
@@ -77,7 +94,7 @@ pub fn resolve_download_root(configured: &str, data_root: &Path) -> Result<PathB
     }
     if let Ok(private_root) = std::fs::canonicalize(data_root) {
         if canonical == private_root || canonical.starts_with(&private_root) || private_root.starts_with(&canonical) {
-            return Err("پوشهٔ دانلود نباید خودِ داده‌های خصوصی Atria یا داخل آن باشد".into());
+            return Err("پوشهٔ دانلود نباید داده‌های خصوصی Atria را در بر بگیرد یا داخل آن باشد؛ یک زیرپوشه مثل Downloads را انتخاب کن".into());
         }
     }
     for part in canonical.components() {
@@ -108,7 +125,7 @@ fn root_fallback_note(root: &Path, configured: &str) -> Option<String> {
     } else {
         Some(format!(
             "نکته: دسکتاپِ سیستم به‌صورت پیش‌فرض پیدا نشد؛ فایل‌ها در {} ذخیره شدند. برای مشخص‌کردن پوشهٔ دیگر، در تنظیمات «پوشهٔ دانلود فایل‌های وب» را پر کن.",
-            root.display()
+            plain_path(root)
         ))
     }
 }
@@ -233,6 +250,17 @@ fn ext_from_segment(segment: &str) -> Option<&'static str> {
 
 /// Whitelisted extension for a URL/file name segment, if any.
 fn resolve_extension(url: &Url, hint: &str, content_type: &str, bytes: &[u8]) -> Result<String, String> {
+    let ext = named_extension(url, hint, content_type, bytes)?;
+    // Image hosts often send another format than the address says.
+    if IMAGE_EXTS.contains(&ext.as_str()) && !magic_matches(&ext, bytes) {
+        if let Some(real) = ["png", "jpg", "gif", "webp", "bmp"].into_iter().find(|e| magic_matches(e, bytes)) {
+            return Ok(real.to_string());
+        }
+    }
+    Ok(ext)
+}
+
+fn named_extension(url: &Url, hint: &str, content_type: &str, bytes: &[u8]) -> Result<String, String> {
     if let Some(ext) = url.path_segments().and_then(|s| s.last()).and_then(ext_from_segment) {
         return Ok(ext.to_string());
     }
@@ -252,7 +280,8 @@ fn resolve_extension(url: &Url, hint: &str, content_type: &str, bytes: &[u8]) ->
         "application/xml" | "text/xml" => Some("xml"),
         "text/html" => Some("html"),
         "text/csv" => Some("csv"),
-        "text/plain" | "text/markdown" => Some("md"),
+        "text/plain" => Some("txt"),
+        "text/markdown" => Some("md"),
         _ => None,
     } {
         return Ok(ext.to_string());
@@ -325,7 +354,8 @@ fn sanitize_stem(raw: &str) -> String {
     let mut out = String::new();
     let mut prev_dash = false;
     for c in stem.chars() {
-        if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+        // Letters of any script, so a Persian name stays readable.
+        if c.is_alphanumeric() || c == '-' || c == '_' {
             out.push(c.to_ascii_lowercase());
             prev_dash = c == '-';
         } else if !prev_dash {
@@ -441,7 +471,7 @@ pub async fn download_public_file(
     }
     let mut msg = format!(
         "فایل وب دانلود شد.\nمسیر: {}\nاندازه: {} بایت\nمنبع: {}",
-        path.display(),
+        plain_path(&path),
         bytes.len(),
         final_url
     );
@@ -548,7 +578,29 @@ fn extract_pinterest_image_urls(html: &str) -> Vec<String> {
     let mut urls = Vec::new();
     let mut seen = HashSet::new();
     collect_pinimg_urls(&value, &mut urls, &mut seen);
-    urls
+    largest_sizes(urls)
+}
+
+/// The page names every picture in several sizes: `…/236x/aa/bb/cc/name.jpg`.
+/// Keep the largest of each, in the order of the page, and no profile pictures.
+fn largest_sizes(urls: Vec<String>) -> Vec<String> {
+    let mut best: Vec<(String, u32, String)> = Vec::new();
+    for url in urls {
+        let mut parts = url.trim_start_matches("https://i.pinimg.com/").splitn(2, '/');
+        let (folder, name) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        if folder.ends_with("_RS") || folder.ends_with("_RS2") {
+            continue;
+        }
+        let size = if folder == "originals" { u32::MAX } else { folder.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0) };
+        // The same picture may be .jpg in one size and .png in another.
+        let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem).to_string();
+        match best.iter_mut().find(|(known, ..)| *known == stem) {
+            Some(entry) if entry.1 < size => *entry = (stem, size, url),
+            Some(_) => {}
+            None => best.push((stem, size, url)),
+        }
+    }
+    best.into_iter().map(|(.., url)| url).collect()
 }
 
 async fn download_one_into(url: &str, dir: &Path) -> Result<String, String> {
@@ -582,7 +634,7 @@ pub async fn pinterest_tag_images(
     let slug = sanitize_tag(tag)?;
     let root = resolve_download_root(downloads_root_cfg, data_root)?;
     let components = if folder_raw.trim().is_empty() {
-        vec![format!("pinterest-{slug}")]
+        vec![format!("pinterest-{}", slug.replace(['"', '<', '>', '|', '*'], "-").trim_end_matches(['.', ' ']))]
     } else {
         validate_download_relpath(folder_raw)?
     };
@@ -635,16 +687,12 @@ pub async fn pinterest_tag_images(
         return Err(pinterest_empty_page_error(&html));
     }
 
-    let max = max.clamp(1, MAX_BATCH as u64) as usize;
-    let wanted = urls.into_iter().take(max).collect::<Vec<_>>();
-    let wanted_count = wanted.len();
-    let fresh: Vec<String> = wanted.into_iter().filter(|url| seen_note(url)).collect();
-    let fresh_count = fresh.len();
-    if fresh_count == 0 {
+    let (fresh, skipped) = next_batch(urls, max.clamp(1, MAX_BATCH as u64) as usize);
+    if fresh.is_empty() {
         return Ok(format!(
-            "همهٔ این تصاویرِ صفحهٔ تگ «{}» قبلاً در این جلسه دانلود شده‌اند.\nپوشه: {}\nبرای دریافت دفعات بعدی دوباره درخواست کن تا دسته‌های تازهٔ صفحه بیاید.",
+            "همهٔ این تصاویرِ صفحهٔ تگ «{}» قبلاً در این جلسه دانلود شده‌اند.\nپوشه: {}\nپینترست در این صفحه تصویر تازه‌ای نشان نداد؛ یک برچسب نزدیک را امتحان کن.",
             slug,
-            target_dir.display()
+            plain_path(&target_dir)
         ));
     }
 
@@ -655,7 +703,13 @@ pub async fn pinterest_tag_images(
             .into_iter()
             .map(|url| {
                 let dir = target_dir.clone();
-                async move { download_one_into(&url, &dir).await.ok() }
+                async move {
+                    let name = download_one_into(&url, &dir).await.ok();
+                    if name.is_none() {
+                        seen_forget(&url); // the next try may work
+                    }
+                    name
+                }
             }),
     )
     .buffered(BATCH_CONCURRENCY);
@@ -668,13 +722,12 @@ pub async fn pinterest_tag_images(
     if ok_files.is_empty() {
         return Err("هیچ تصویری دانلود نشد؛ ممکن است پینترست دسترسی را محدود کرده باشد".into());
     }
-    let skipped = wanted_count - fresh_count;
     let mut out = String::new();
     out.push_str(&format!(
         "تگ پینترست «{}»: {} تصویر در {} ذخیره شد.\n",
         slug,
         ok_files.len(),
-        target_dir.display()
+        plain_path(&target_dir)
     ));
     if skipped > 0 {
         out.push_str(&format!("({skipped} تصویر تکراریِ قبلاً دانلودشده رد شد)\n"));
@@ -726,6 +779,35 @@ mod tests {
         assert_eq!(ext_from_segment("setup.msi"), None);
         assert_eq!(ext_from_segment("data.json"), Some("json"));
         assert_eq!(ext_from_segment("pic.jpeg"), Some("jpeg"));
+    }
+
+    #[test]
+    fn a_picture_in_another_format_gets_its_real_name() {
+        let url = Url::parse("https://cdn.example.org/photo.jpg").unwrap();
+        assert_eq!(resolve_extension(&url, "", "image/webp", b"RIFF\0\0\0\0WEBP").unwrap(), "webp");
+        assert_eq!(resolve_extension(&url, "", "image/jpeg", &[0xFF, 0xD8, 0xFF]).unwrap(), "jpg");
+        // A page instead of the picture stays refused.
+        let ext = resolve_extension(&url, "", "text/html", b"<html>").unwrap();
+        assert!(!magic_matches(&ext, b"<html>"));
+    }
+
+    #[test]
+    fn each_picture_once_and_a_new_batch_each_time() {
+        let base = "https://i.pinimg.com";
+        let urls: Vec<String> = [
+            "236x/aa/bb/cc/one-batch-test.jpg", "736x/aa/bb/cc/one-batch-test.jpg", "75x75_RS/me/me/me/me.jpg",
+            "originals/aa/bb/dd/two-batch-test.png", "474x/aa/bb/dd/two-batch-test.jpg", "236x/aa/bb/ee/three-batch-test.jpg",
+        ].iter().map(|p| format!("{base}/{p}")).collect();
+        let largest = largest_sizes(urls);
+        assert_eq!(largest, [
+            format!("{base}/736x/aa/bb/cc/one-batch-test.jpg"),
+            format!("{base}/originals/aa/bb/dd/two-batch-test.png"),
+            format!("{base}/236x/aa/bb/ee/three-batch-test.jpg"),
+        ]);
+        assert_eq!(next_batch(largest.clone(), 2), (largest[..2].to_vec(), 0));
+        seen_forget(&largest[0]); // that download failed
+        assert_eq!(next_batch(largest.clone(), 2), (vec![largest[0].clone(), largest[2].clone()], 1));
+        assert_eq!(next_batch(largest, 2).0.len(), 0);
     }
 
     #[test]
@@ -806,6 +888,7 @@ mod tests {
         assert_eq!(sanitize_stem("../../../etc/passwd"), "passwd");
         assert_eq!(sanitize_stem("my%20cat.jpg"), "my-cat");
         assert_eq!(sanitize_stem("..."), "download");
+        assert_eq!(sanitize_stem("گزارش ماه.pdf"), "گزارش-ماه");
         let dir = tmp_root("uniq");
         std::fs::write(dir.join("a.jpg"), b"x").unwrap();
         let first = unique_path(&dir, "a", "jpg");
