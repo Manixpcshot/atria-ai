@@ -145,6 +145,8 @@ async function launch(opts = {}) {
     code_processes: () => [{ id: 'p1', name: 'npm run dev', command: 'npm run dev', cwd: '', started_at: Math.floor(Date.now() / 1000) - 60, running: true, exit: null }],
     code_process_output: () => '\u001b[32mready\u001b[0m\n',
     code_process_stop: () => 'stopped',
+    terminal_run: ({ cwd, command }) => ({ cwd: cwd || 'C:\\work', process: { id: 'mine1', name: command, command, cwd: cwd || 'C:\\work', started_at: Math.floor(Date.now() / 1000), running: true, exit: null, mine: true } }),
+    terminal_answer: () => null,
     code_decide: () => true,
     ...opts.engine,
   };

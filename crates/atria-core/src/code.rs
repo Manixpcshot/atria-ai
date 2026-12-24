@@ -12,7 +12,7 @@ use crate::tools::{
 };
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -849,7 +849,9 @@ fn git_changes(path: &str, root: &Path) -> Result<String, String> {
 // ---------------------------------------------------------------------------
 
 const MAX_RUNNING: usize = 6;
-const MAX_LISTED: usize = 16;
+const MAX_LISTED: usize = 40;
+/// The longest answer a person can type to a running command.
+const MAX_ANSWER: usize = 4_000;
 const PROCESS_KEEP: usize = 200_000;
 /// How long a new process is watched, so an immediate failure is reported.
 const FIRST_LOOK: Duration = Duration::from_secs(3);
@@ -867,7 +869,12 @@ struct Process {
     command: String,
     cwd: String,
     started_at: u64,
+    /// Typed by the user in the terminal of the workbench. The model neither
+    /// sees nor stops these.
+    mine: bool,
     child: Mutex<std::process::Child>,
+    /// Open while the user can answer the command.
+    input: Mutex<Option<std::process::ChildStdin>>,
     output: Arc<Mutex<Tail>>,
     /// How much of the output the model has seen.
     seen: Mutex<usize>,
@@ -887,6 +894,8 @@ pub struct ProcessInfo {
     pub started_at: u64,
     pub running: bool,
     pub exit: Option<i32>,
+    /// Typed by the user, not started by the model.
+    pub mine: bool,
 }
 
 fn follow(mut pipe: impl Read + Send + 'static, output: Arc<Mutex<Tail>>) {
@@ -933,6 +942,7 @@ impl Process {
             started_at: self.started_at,
             running: exit.is_none(),
             exit,
+            mine: self.mine,
         }
     }
 
@@ -985,8 +995,14 @@ fn whole_letters(bytes: &[u8]) -> usize {
     }
 }
 
+/// Any process, for the interface.
+fn any_process(id: &str) -> Result<Arc<Process>, String> {
+    locked(&PROCESSES).iter().find(|p| p.id == id.trim()).cloned().ok_or_else(|| "This command is no longer in the list".into())
+}
+
+/// A process the model started, for its tools.
 fn process(id: &str) -> Result<Arc<Process>, String> {
-    let all: Vec<Arc<Process>> = locked(&PROCESSES).clone();
+    let all: Vec<Arc<Process>> = locked(&PROCESSES).iter().filter(|p| !p.mine).cloned().collect();
     if let Some(found) = all.iter().find(|p| p.id == id.trim()) {
         return Ok(found.clone());
     }
@@ -998,43 +1014,48 @@ fn process(id: &str) -> Result<Arc<Process>, String> {
     })
 }
 
+/// Start a prepared command and add it to the list.
+fn launch(mut line: std::process::Command, name: String, command: String, cwd: String, mine: bool) -> Result<Arc<Process>, String> {
+    let mut all = locked(&PROCESSES);
+    if all.iter().filter(|p| p.mine == mine && p.ended().is_none()).count() >= MAX_RUNNING {
+        return Err(format!("{MAX_RUNNING} background processes are already running; stop one first"));
+    }
+    let mut child = line.spawn().map_err(|e| format!("the process did not start: {e}"))?;
+    let output = Arc::new(Mutex::new(Tail::default()));
+    if let Some(pipe) = child.stdout.take() {
+        follow(pipe, output.clone());
+    }
+    if let Some(pipe) = child.stderr.take() {
+        follow(pipe, output.clone());
+    }
+    let started = Arc::new(Process {
+        id: new_id("proc"),
+        name,
+        command,
+        cwd,
+        started_at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
+        mine,
+        input: Mutex::new(child.stdin.take()),
+        child: Mutex::new(child),
+        output,
+        seen: Mutex::new(0),
+        exit: Mutex::new(None),
+    });
+    all.push(started.clone());
+    while all.len() > MAX_LISTED {
+        match all.iter().position(|p| p.ended().is_some()) {
+            Some(oldest) => drop(all.remove(oldest)),
+            None => break,
+        }
+    }
+    Ok(started)
+}
+
 fn start_process(input: &Value, root: &Path) -> Result<String, String> {
     let command = validate_command(input["command"].as_str().unwrap_or(""))?;
     let cwd = command_folder(input, &root.to_string_lossy())?;
     let name: String = input["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).unwrap_or(&command).chars().take(60).collect();
-    let started = {
-        let mut all = locked(&PROCESSES);
-        if all.iter().filter(|p| p.ended().is_none()).count() >= MAX_RUNNING {
-            return Err(format!("{MAX_RUNNING} background processes are already running; stop one first"));
-        }
-        let mut child = shell(&command, Some(Path::new(&cwd))).spawn().map_err(|e| format!("the process did not start: {e}"))?;
-        let output = Arc::new(Mutex::new(Tail::default()));
-        if let Some(pipe) = child.stdout.take() {
-            follow(pipe, output.clone());
-        }
-        if let Some(pipe) = child.stderr.take() {
-            follow(pipe, output.clone());
-        }
-        let started = Arc::new(Process {
-            id: new_id("proc"),
-            name,
-            command,
-            cwd,
-            started_at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
-            child: Mutex::new(child),
-            output,
-            seen: Mutex::new(0),
-            exit: Mutex::new(None),
-        });
-        all.push(started.clone());
-        while all.len() > MAX_LISTED {
-            match all.iter().position(|p| p.ended().is_some()) {
-                Some(oldest) => drop(all.remove(oldest)),
-                None => break,
-            }
-        }
-        started
-    };
+    let started = launch(shell(&command, Some(Path::new(&cwd))), name, command, cwd, false)?;
     let begun = Instant::now();
     while begun.elapsed() < FIRST_LOOK && started.ended().is_none() {
         std::thread::sleep(Duration::from_millis(50));
@@ -1061,9 +1082,16 @@ fn process_news(id: &str, wait_secs: u64) -> Result<String, String> {
     Ok(format!("{}\n{}", process.state_line(), if news.trim().is_empty() { "(no new output)" } else { news.trim_end() }))
 }
 
-/// Also the user's own stop button.
 pub fn stop_process(id: &str) -> Result<String, String> {
-    let process = process(id)?;
+    stop(process(id)?)
+}
+
+/// The user's own stop button: anything in the list.
+pub fn stop_any_process(id: &str) -> Result<String, String> {
+    stop(any_process(id)?)
+}
+
+fn stop(process: Arc<Process>) -> Result<String, String> {
     if process.ended().is_some() {
         return Ok(process.state_line());
     }
@@ -1078,9 +1106,101 @@ pub fn list_processes() -> Vec<ProcessInfo> {
 
 /// The end of a process's output, for the interface.
 pub fn process_tail(id: &str) -> Result<String, String> {
-    let process = process(id)?;
+    let process = any_process(id)?;
     let text = String::from_utf8_lossy(&locked(&process.output).bytes).to_string();
     Ok(cap_output(&text, 40_000))
+}
+
+// The user's own terminal. What is typed there runs with the user's rights and
+// is not shown to the model.
+
+/// What one line in the terminal did: a command that now runs, or, for `cd`,
+/// only the folder the next line starts in.
+#[derive(Debug, Clone, Serialize)]
+pub struct TerminalStep {
+    pub cwd: String,
+    pub process: Option<ProcessInfo>,
+}
+
+/// The folder named by a line that only changes the folder. Every line runs in
+/// a shell of its own, so a `cd` there would be forgotten at once.
+fn folder_change(command: &str) -> Option<&str> {
+    let command = command.trim();
+    if cfg!(windows) && command.len() == 2 && command.ends_with(':') && command.as_bytes()[0].is_ascii_alphabetic() {
+        return Some(command); // «D:» changes the drive
+    }
+    let rest = command.get(..2).filter(|word| word.eq_ignore_ascii_case("cd")).map(|_| &command[2..])?;
+    if rest.contains(['&', '|', ';', '<', '>', '\n']) || !(rest.is_empty() || rest.starts_with([' ', '\t', '.', '/', '\\', '"'])) {
+        return None;
+    }
+    let rest = rest.trim();
+    let after_switch = rest.get(..2).filter(|switch| cfg!(windows) && switch.eq_ignore_ascii_case("/d")).map(|_| rest[2..].trim());
+    Some(after_switch.unwrap_or(rest))
+}
+
+/// Ask the shell itself where a `cd` leads, so `~`, `..` and variables work.
+fn folder_after(target: &str, here: &Path) -> Result<String, String> {
+    let line = if cfg!(windows) { format!("cd /d \"{}\" && cd", target.replace('"', "")) } else { format!("cd {target} && pwd") };
+    let out = shell(&line, Some(here)).output().map_err(|e| format!("the process did not start: {e}"))?;
+    let said = String::from_utf8_lossy(&out.stdout);
+    match said.lines().map(str::trim).rfind(|l| !l.is_empty()) {
+        Some(folder) if out.status.success() => Ok(folder.to_string()),
+        _ => Err(format!("The folder was not found: {target}")),
+    }
+}
+
+/// Commands that search their input instead of the folder when they are given
+/// one. Everything else gets an input, so the user can answer a question.
+fn searches_its_input(command: &str) -> bool {
+    matches!(command.split_whitespace().next().unwrap_or(""), "rg" | "rg.exe" | "ag")
+}
+
+/// Run one line the user typed. Returns as soon as it has started.
+pub fn terminal_run(root: &Path, cwd: &str, command: &str) -> Result<TerminalStep, String> {
+    let command = validate_command(command)?;
+    let here = if cwd.trim().is_empty() { root.to_path_buf() } else { PathBuf::from(cwd.trim()) };
+    if !here.is_dir() {
+        return Err(format!("The working folder was not found: {}", here.display()));
+    }
+    if let Some(target) = folder_change(&command) {
+        let cwd = if target.is_empty() { root.to_string_lossy().to_string() } else { folder_after(target, &here)? };
+        return Ok(TerminalStep { cwd, process: None });
+    }
+    let mut line = shell(&command, Some(&here));
+    if !searches_its_input(&command) {
+        line.stdin(std::process::Stdio::piped());
+    }
+    // The terminal shows colours, but programs only print them when asked,
+    // because their output goes to a pipe.
+    for (name, value) in [("FORCE_COLOR", "1"), ("CLICOLOR_FORCE", "1"), ("CARGO_TERM_COLOR", "always"), ("PY_COLORS", "1")] {
+        if std::env::var_os("NO_COLOR").is_none() {
+            line.env(name, value);
+        }
+    }
+    let cwd = here.to_string_lossy().to_string();
+    let name = command.chars().take(60).collect();
+    let started = launch(line, name, command, cwd.clone(), true)?;
+    Ok(TerminalStep { cwd, process: Some(started.info()) })
+}
+
+/// Give a running command a line of input, or with `None` end its input.
+pub fn terminal_answer(id: &str, text: Option<&str>) -> Result<(), String> {
+    let process = any_process(id)?;
+    if process.ended().is_some() {
+        return Err("This command has already ended".into());
+    }
+    let mut input = locked(&process.input);
+    let Some(text) = text else {
+        *input = None;
+        return Ok(());
+    };
+    if text.chars().count() > MAX_ANSWER {
+        return Err(format!("The answer is longer than {MAX_ANSWER} characters"));
+    }
+    let pipe = input.as_mut().ok_or("This command does not take any input")?;
+    locked(&process.output).bytes.extend_from_slice(format!("{text}\n").as_bytes());
+    let end = if cfg!(windows) { "\r\n" } else { "\n" };
+    pipe.write_all(format!("{text}{end}").as_bytes()).and_then(|()| pipe.flush()).map_err(|e| format!("The command did not take the input: {e}"))
 }
 
 /// End everything that still runs. Called when the app closes.

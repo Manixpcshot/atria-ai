@@ -132,6 +132,8 @@ fn main() {
             commands::code_processes,
             commands::code_process_output,
             commands::code_process_stop,
+            commands::terminal_run,
+            commands::terminal_answer,
             commands::mcp_test_server,
             commands::files_stash,
             commands::memory_list,
