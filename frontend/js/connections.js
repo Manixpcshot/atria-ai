@@ -7,7 +7,7 @@ function normConn(c) {
   if (!c || typeof c !== 'object') return null;
   return {
     id: c.id || ('conn_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
-    name: String(c.name || 'اتصال'),
+    name: String(c.name || t('Connection')),
     kind: c.kind === 'deepseek_web' ? 'deepseek_web' : c.kind === 'openai' ? 'openai' : 'anthropic',
     base: String(c.base || ''),
     key: String(c.key || ''),
@@ -64,7 +64,7 @@ function saveConns() {
     return true;
   }).catch((e) => {
     connSaveError = errText(e);
-    toast('ذخیرهٔ امن کلید ناموفق شد؛ کلید فقط تا پایان این اجرا در حافظه است: ' + connSaveError, 'err');
+    toast(t('The key could not be stored securely and stays in memory only until the app closes: {0}', connSaveError), 'err');
     return false;
   });
   return connSaveQueue;
@@ -81,7 +81,7 @@ async function hydrateConnSecrets() {
       }
     } catch (e) {
       connSaveError = errText(e);
-      toast('ذخیره/انتقال کلید در مخزن امن سیستم ناموفق بود. کلید را در تنظیمات دوباره وارد کن.', 'err');
+      toast(t("The key could not be saved to the system's secure store. Enter it again in Settings."), 'err');
     }
   }
   // Persist only metadata even if the credential store write failed; a missing key must be re-entered.
@@ -93,7 +93,7 @@ function deleteConnSecret(id) {
   if (!window.__atria || !window.__atria.secret_delete) return Promise.resolve();
   connSaveQueue = connSaveQueue.catch(() => false).then(() => window.__atria.secret_delete({ id })).then(() => true).catch((e) => {
     connSaveError = errText(e);
-    toast('حذف کلید امن ناموفق شد: ' + connSaveError, 'err');
+    toast(t('The stored key could not be deleted: {0}', connSaveError), 'err');
     return false;
   });
   return connSaveQueue;
@@ -104,14 +104,14 @@ function normEndpoint(value) {
 }
 function isPhantomDefaultConn(c) {
   const lastModel = String(c && c.lastModel || '').trim();
-  return !!c && c.name === 'اتصال من' && !String(c.key || '').trim() &&
+  return !!c && sameText(c.name, 'My connection') && !String(c.key || '').trim() &&
     normEndpoint(c.base) === normEndpoint(DEFAULTS.base_url) &&
     (!lastModel || lastModel === DEFAULTS.model) && Array.isArray(c.models) &&
     c.models.length === 1 && c.models[0] === DEFAULTS.model;
 }
 function isGeneratedConnName(name) {
   const value = String(name || '').trim();
-  return !value || value === 'اتصال' || /^اتصال(?: \d+| جدید(?: \d+)?)?$/.test(value);
+  return !value || /^(?:Connection|New connection|اتصال|اتصال جدید)(?: \d+)?$/.test(value);
 }
 function isEmptyAutoConn(c) {
   return !!c && isGeneratedConnName(c.name) && !String(c.base || '').trim() &&
@@ -150,7 +150,7 @@ async function migrateConns() {
   const list = [];
   if (explicitlyConfigured) {
     const c = normConn({
-      name: 'اتصال من',
+      name: t('My connection'),
       kind: legacy.api_kind || st.settings.api_kind,
       base: legacyBase,
       key: legacyKey,
@@ -180,7 +180,7 @@ function setActiveConn(id) {
   updateConnTab();
 }
 function kindLabel(kind) {
-  return kind === 'deepseek_web' ? 'DeepSeek وب' : kind === 'openai' ? 'Chat Completions' : 'Messages API';
+  return kind === 'deepseek_web' ? t('DeepSeek web') : kind === 'openai' ? 'Chat Completions' : 'Messages API';
 }
 
 /* ---------------- status ---------------- */
@@ -199,18 +199,18 @@ function connHasAccess(c) {
 }
 // The first thing that stops this connection from chatting, or '' when it is ready.
 function connProblem(c) {
-  if (!c) return 'هنوز اتصالی نساخته‌ای';
-  if (c.kind === 'openai' && !String(c.base || '').trim()) return 'آدرس وارد نشده';
-  if (!connHasAccess(c)) return c.kind === 'deepseek_web' ? 'توکن وارد نشده' : 'کلید API وارد نشده';
-  if (c.kind !== 'deepseek_web' && !(c.models || []).length) return 'مدلی انتخاب نشده';
+  if (!c) return t('No connection yet');
+  if (c.kind === 'openai' && !String(c.base || '').trim()) return t('No address yet');
+  if (!connHasAccess(c)) return c.kind === 'deepseek_web' ? t('No token yet') : t('No API key yet');
+  if (c.kind !== 'deepseek_web' && !(c.models || []).length) return t('No model chosen');
   return '';
 }
 function connState(c) {
   const problem = connProblem(c);
   if (problem) return { tone: 'warn', text: problem };
-  if (c.lastHealth && c.lastHealth.ok) return { tone: 'ok', text: `سالم · ${ltr(c.lastHealth.latency_ms + ' ms')}`, at: c.lastHealth.at };
-  if (c.lastHealth) return { tone: 'bad', text: 'آخرین آزمون ناموفق', at: c.lastHealth.at };
-  return { tone: 'idle', text: 'آزموده نشده' };
+  if (c.lastHealth && c.lastHealth.ok) return { tone: 'ok', text: t('Healthy · {0}', ltr(c.lastHealth.latency_ms + ' ms')), at: c.lastHealth.at };
+  if (c.lastHealth) return { tone: 'bad', text: t('Last test failed'), at: c.lastHealth.at };
+  return { tone: 'idle', text: t('Not tested') };
 }
 
 // Mirrors `messages_url` / `chat_completions_url` in atria-core, so the form can
@@ -234,18 +234,18 @@ function chatEndpoint(kind, base) {
 function explainConnError(raw, c) {
   const text = String(raw || '');
   const code = Number((/api error \((\d{3})\)/.exec(text) || [])[1] || 0);
-  if (code === 401 || code === 403) return 'سرور کلید را نپذیرفت. کلید را دوباره کپی کن و مطمئن شو منقضی نشده است.';
-  if (code === 402) return 'اعتبار این حساب کافی نیست. حساب را در سایت سرویس شارژ کن.';
-  if (code === 404) return 'سرور این نشانی یا مدل را پیدا نکرد. آدرس پایه، گویش API و نام مدل را بررسی کن.';
-  if (code === 429) return 'سرور به‌خاطر سقف درخواست یا سهمیه جواب نداد. کمی بعد دوباره امتحان کن.';
-  if (code >= 500) return 'خود سرور خطا داد. کمی بعد دوباره امتحان کن.';
-  if (code >= 400) return 'سرور درخواست را نپذیرفت. گویش API و نام مدل را بررسی کن.';
+  if (code === 401 || code === 403) return t('The server rejected the key. Copy it again and check that it has not expired.');
+  if (code === 402) return t("This account has run out of credit. Top it up on the provider's site.");
+  if (code === 404) return t('The server did not find this address or model. Check the base URL, the API format and the model name.');
+  if (code === 429) return t('The server refused because of a rate limit or quota. Try again in a little while.');
+  if (code >= 500) return t('The server itself reported an error. Try again in a little while.');
+  if (code >= 400) return t('The server rejected the request. Check the API format and the model name.');
   if (/network error/i.test(text)) {
     return isLocalBase(c && c.base)
-      ? 'برنامهٔ محلی جواب نداد. مطمئن شو در حال اجراست و شمارهٔ درگاه درست است.'
-      : 'به سرور نرسیدم. آدرس پایه و اینترنت را بررسی کن؛ اگر شبکه‌ات محدود است پروکسی بگذار.';
+      ? t('The local app did not answer. Make sure it is running and the port is right.')
+      : t('Could not reach the server. Check the base URL and your internet; if your network is restricted, set a proxy.');
   }
-  return 'آزمون ناموفق بود.';
+  return t('The test failed.');
 }
 
 /* ---------------- settings pane ---------------- */
@@ -289,34 +289,34 @@ function paintConnHead() {
   if (!c || !els.cfState) return;
   const state = connState(c);
   const ago = agoText(state.at);
-  els.cfState.textContent = state.text + (ago ? '، ' + ago : '');
+  els.cfState.textContent = state.text + (ago ? t(', {0}', ago) : '');
   els.cfState.dataset.tone = state.tone;
   const live = c.id === st.activeConnId;
   els.cfSetActive.disabled = live;
-  els.cfSetActive.textContent = live ? 'چت از همین استفاده می‌کند' : 'استفاده در چت';
+  els.cfSetActive.textContent = live ? t('The chat uses this one') : t('Use in chat');
   els.cfSetActive.classList.toggle('primary', !live && state.tone !== 'warn');
   els.cfMark.textContent = connMark(c);
-  els.cfEndpoint.textContent = chatEndpoint(c.kind, c.base) || 'بعد از واردکردن آدرس مشخص می‌شود';
+  els.cfEndpoint.textContent = chatEndpoint(c.kind, c.base) || t('Known once you enter the address');
 }
 
 function matchingTemplate(conn) {
   if (!conn) return '';
   const canon = (u) => normEndpoint(u).replace('://127.0.0.1', '://localhost');
   const base = canon(conn.base);
-  const entry = Object.entries(CONN_TEMPLATES).find(([, t]) =>
-    t.kind === conn.kind && base && canon(t.base) === base);
+  const entry = Object.entries(CONN_TEMPLATES).find(([, x]) =>
+    x.kind === conn.kind && base && canon(x.base) === base);
   return entry ? entry[0] : '';
 }
 function connMark(c) {
-  const t = CONN_TEMPLATES[matchingTemplate(c)];
-  return t ? t.mark : [...String(c.name || '').trim()][0] || '؟';
+  const template = CONN_TEMPLATES[matchingTemplate(c)];
+  return template ? template.mark : [...String(c.name || '').trim()][0] || t('?');
 }
 function hostOf(base) { return String(base || '').replace(/^https?:\/\//i, '').split('/')[0]; }
 function renderConnList() {
   els.connList.innerHTML = '';
   const list = Array.isArray(st.conns) ? st.conns : [];
   if (!list.length) {
-    els.connList.appendChild(mk('p', 'cx-empty', 'هنوز اتصالی نساخته‌ای.'));
+    els.connList.appendChild(mk('p', 'cx-empty', t('You have no connections yet.')));
     return;
   }
   for (const c of list) {
@@ -327,7 +327,7 @@ function renderConnList() {
       it.appendChild(mk('span', 'cx-mark', connMark(c)));
       const copy = mk('span', 'cc-copy');
       const top = mk('span', 'cc-top');
-      top.appendChild(mk('bdi', 'cc-name', c.name || 'اتصال بی‌نام'));
+      top.appendChild(mk('bdi', 'cc-name', c.name || t('Unnamed connection')));
       copy.appendChild(top);
       const trouble = state.tone === 'warn' || state.tone === 'bad';
       const sub = mk(trouble ? 'span' : 'bdi', 'cc-sub', trouble ? state.text : hostOf(c.base) || kindLabel(c.kind));
@@ -335,7 +335,7 @@ function renderConnList() {
       if (!trouble) sub.dir = 'ltr';
       const second = mk('span', 'cc-top');
       second.appendChild(sub);
-      if (c.id === st.activeConnId) second.appendChild(mk('span', 'cc-live', 'در چت'));
+      if (c.id === st.activeConnId) second.appendChild(mk('span', 'cc-live', t('In chat')));
       copy.appendChild(second);
       it.appendChild(copy);
       it.onclick = () => selectConn(c.id);
@@ -345,10 +345,10 @@ function renderConnList() {
 }
 
 const PROVIDER_GROUPS = [
-  ['main', 'پرکاربردها'],
-  ['local', 'روی همین رایانه، بدون کلید'],
-  ['more', 'سرویس‌های دیگر'],
-  ['own', 'سرور خودت'],
+  ['main', t('Popular')],
+  ['local', t('On this computer, no key needed')],
+  ['more', t('Other services')],
+  ['own', t('Your own server')],
 ];
 function renderProviderGallery() {
   const box = els.connPresets;
@@ -358,17 +358,17 @@ function renderProviderGallery() {
     const sec = mk('div', 'cx-group');
     sec.appendChild(mk('h4', '', title));
     const grid = mk('div', 'cx-grid');
-    for (const [id, t] of Object.entries(CONN_TEMPLATES)) {
-      if ((t.group || 'more') !== group) continue;
+    for (const [id, x] of Object.entries(CONN_TEMPLATES)) {
+      if ((x.group || 'more') !== group) continue;
       const b = mk('button', 'preset-chip');
       b.type = 'button';
-      b.appendChild(mk('span', 'cx-mark', t.mark));
+      b.appendChild(mk('span', 'cx-mark', x.mark));
       const copy = mk('span', 'cc-copy');
-      const name = copy.appendChild(mk('bdi', 'cc-name', t.label));
-      name.title = t.label;
-      const sub = mk(t.base ? 'bdi' : 'span', 'cc-sub', t.base ? hostOf(t.base) : 'آدرس را خودت وارد کن');
+      const name = copy.appendChild(mk('bdi', 'cc-name', x.label));
+      name.title = x.label;
+      const sub = mk(x.base ? 'bdi' : 'span', 'cc-sub', x.base ? hostOf(x.base) : t('Enter the address yourself'));
       sub.title = sub.textContent;
-      if (t.base) sub.dir = 'ltr';
+      if (x.base) sub.dir = 'ltr';
       copy.appendChild(sub);
       b.appendChild(copy);
       b.onclick = () => createConnFrom(id);
@@ -379,12 +379,12 @@ function renderProviderGallery() {
   }
 }
 function createConnFrom(templateId) {
-  const t = CONN_TEMPLATES[templateId];
-  if (!t) return;
-  const base = t.base ? t.label : 'اتصال جدید';
+  const template = CONN_TEMPLATES[templateId];
+  if (!template) return;
+  const base = template.base ? template.label : t('New connection');
   let name = base;
   for (let n = 2; st.conns.some((c) => c.name === name); n++) name = base + ' ' + n;
-  const c = normConn({ name, kind: t.kind, base: t.base, key: '', models: t.model ? [t.model] : [] });
+  const c = normConn({ name, kind: template.kind, base: template.base, key: '', models: template.model ? [template.model] : [] });
   const hadWorkingConn = !connProblem(activeConn());
   st.conns.unshift(c);
   saveConns();
@@ -393,7 +393,7 @@ function createConnFrom(templateId) {
   selectConn(c.id);
   updateConnTab();
   updateModelPick();
-  if (!t.base) els.cfBase.focus();
+  if (!template.base) els.cfBase.focus();
   else if (connHasAccess(c)) fetchConnModels();
   else els.cfKey.focus();
 }
@@ -409,7 +409,7 @@ function loadConnForm() {
   els.cfKeyEye.innerHTML = icon('eye');
   els.cfModelInput.value = '';
   els.cfTestConn.disabled = false;
-  els.cfTestConn.textContent = 'آزمون اتصال';
+  els.cfTestConn.textContent = t('Test connection');
   els.cfTags.innerHTML = '';
   paintConnNote();
   els.cfName.value = c ? c.name : '';
@@ -429,7 +429,7 @@ function commitConnForm(finalize = false) {
   const details = () => [c.kind, c.base, c.key].join('\n');
   const before = details();
   const nameBefore = c.name;
-  c.name = els.cfName.value.trim() || (finalize ? 'اتصال جدید' : '');
+  c.name = els.cfName.value.trim() || (finalize ? t('New connection') : '');
   if (finalize && !els.cfName.value.trim()) els.cfName.value = c.name;
   c.kind = els.cfKind.value;
   c.base = els.cfBase.value.trim();
@@ -455,17 +455,17 @@ function updateConnFormHints() {
   const c = editConn();
   if (!c) return;
   const isDs = c.kind === 'deepseek_web';
-  const t = CONN_TEMPLATES[matchingTemplate(c)] || {};
+  const template = CONN_TEMPLATES[matchingTemplate(c)] || {};
   const local = !isDs && isLocalBase(c.base);
-  els.cfKeyLabel.textContent = isDs ? 'توکن حساب وب DeepSeek' : local ? 'کلید API (اختیاری)' : 'کلید API';
-  els.cfKey.placeholder = isDs ? 'مقدار userToken' : local ? 'اگر سرورت کلید نمی‌خواهد خالی بگذار' : 'کلید همین اتصال';
+  els.cfKeyLabel.textContent = isDs ? t('DeepSeek web account token') : local ? t('API key (optional)') : t('API key');
+  els.cfKey.placeholder = isDs ? t('userToken value') : local ? t('Leave empty if your server needs no key') : t('Key for this connection');
   els.cfTokenGuide.classList.toggle('hidden', !isDs);
-  // حساب وب فهرست مدل ندارد؛ مدل را خود سایت انتخاب می‌کند
+  // The web account has no model list; the site itself picks the model.
   els.cfFetchModels.classList.toggle('hidden', isDs);
   let hint = '';
-  if (isDs) hint = 'این راه رسمی نیست و ممکن است DeepSeek حساب را محدود کند؛ با مسئولیت خودت.';
-  else if (c.base.includes('20128') || /omniroute/i.test(c.name)) hint = 'OmniRoute را اجرا کن (npm i -g omniroute) و کلید را از Dashboard → Endpoint → Registered Keys بساز.';
-  else if (t.keyFrom && !local) hint = 'کلید را از ' + t.keyFrom + ' بگیر.';
+  if (isDs) hint = t('This route is unofficial and DeepSeek may restrict the account. Use it at your own risk.');
+  else if (c.base.includes('20128') || /omniroute/i.test(c.name)) hint = t('Run OmniRoute (npm i -g omniroute) and create the key under Dashboard → Endpoint → Registered Keys.');
+  else if (template.keyFrom && !local) hint = t('Get a key at {0}.', template.keyFrom);
   els.cfHint.textContent = hint;
   els.cfHint.classList.toggle('hidden', !hint);
 }
@@ -502,8 +502,8 @@ function renderModelTags() {
   if (!c) return;
   if (!c.models.length) {
     els.cfTags.appendChild(mk('p', 'cx-empty', c.kind === 'deepseek_web'
-      ? 'لازم نیست مدلی اضافه کنی؛ خود سایت DeepSeek مدل را انتخاب می‌کند.'
-      : 'هنوز مدلی نداری. فهرست را از سرور بگیر یا نام مدل را بنویس.'));
+      ? t("You don't need to add a model. The DeepSeek site picks it.")
+      : t('No models yet. Get the list from the server or type a model name.')));
     return;
   }
   const current = defaultModelOf(c);
@@ -511,22 +511,22 @@ function renderModelTags() {
     const row = mk('div', 'model-tag' + (m === current ? ' current' : ''));
     const pick = mk('button', 'mt-pick');
     pick.type = 'button';
-    pick.title = m === current ? 'مدل پیش‌فرض این اتصال' : 'پیش‌فرض این اتصال شود';
+    pick.title = m === current ? t('Default model of this connection') : t('Make it the default of this connection');
     pick.setAttribute('aria-pressed', String(m === current));
     pick.appendChild(mk('i', 'mt-radio'));
     const name = mk('bdi', 'mt-name', m);
     name.dir = 'ltr';
     pick.appendChild(name);
-    if (m === current) pick.appendChild(mk('span', 'mt-default', 'پیش‌فرض'));
+    if (m === current) pick.appendChild(mk('span', 'mt-default', t('Default')));
     pick.onclick = () => setDefaultModel(c, m);
     row.appendChild(pick);
 
     const capBox = mk('span', 'mt-caps');
     const caps = modelCapabilities(c, m);
-    for (const [key, label] of [['vision', 'تصویر'], ['tools', 'ابزار'], ['reasoning', 'استدلال']]) {
+    for (const [key, label] of [['vision', t('Image')], ['tools', t('Tools')], ['reasoning', t('Reasoning')]]) {
       const cap = mk('button', 'model-cap-toggle' + (caps[key] ? ' on' : ''), label);
       cap.type = 'button';
-      cap.title = caps[key] ? `این مدل «${label}» دارد؛ برای خاموش‌کردن بزن` : `این مدل «${label}» ندارد؛ برای روشن‌کردن بزن`;
+      cap.title = caps[key] ? t('This model has “{0}”. Click to turn it off', label) : t('This model does not have “{0}”. Click to turn it on', label);
       cap.setAttribute('aria-pressed', String(!!caps[key]));
       cap.onclick = () => {
         if (!c.capabilities || typeof c.capabilities !== 'object') c.capabilities = {};
@@ -539,8 +539,8 @@ function renderModelTags() {
 
     const del = mk('button', 'mt-x');
     del.type = 'button';
-    del.title = 'حذف از این اتصال';
-    del.setAttribute('aria-label', 'حذف ' + m);
+    del.title = t('Remove from this connection');
+    del.setAttribute('aria-label', t('Remove {0}', m));
     del.innerHTML = icon('close');
     del.onclick = () => { removeConnModel(c, m); connModelsChanged(); };
     row.appendChild(del);
@@ -558,12 +558,12 @@ async function fetchConnModels() {
   const c = editConn();
   if (!c || els.cfFetchModels.disabled) return;
   const base = els.cfBase.value.trim() || (c.kind === 'anthropic' ? 'https://api.anthropic.com' : '');
-  if (!base) { paintConnNote('warn', 'اول آدرس پایه را وارد کن.'); els.cfBase.focus(); return; }
+  if (!base) { paintConnNote('warn', t('Enter the base URL first.')); els.cfBase.focus(); return; }
   const requestId = ++connSrvRequest;
   const connId = c.id;
   const stale = () => requestId !== connSrvRequest || connEditId !== connId;
   els.cfFetchModels.disabled = true;
-  els.cfFetchModels.textContent = 'در حال دریافت…';
+  els.cfFetchModels.textContent = t('Loading…');
   connSrv = [];
   renderSrvList();
   try {
@@ -573,22 +573,22 @@ async function fetchConnModels() {
       ? [...new Set(result.map((x) => String(x || '').trim()).filter(Boolean))]
       : [];
     renderSrvList();
-    if (connSrv.length) paintConnNote('ok', fmtN(connSrv.length) + ' مدل از سرور آمد. مدل‌هایی را که می‌خواهی از فهرست پایین انتخاب کن.');
-    else paintConnNote('warn', 'سرور جواب داد، ولی فهرست مدلش خالی است. نام مدل را پایین بنویس و «افزودن» را بزن.');
+    if (connSrv.length) paintConnNote('ok', t('{0} models from the server. Pick the ones you want from the list below.', fmtN(connSrv.length)));
+    else paintConnNote('warn', t('The server answered, but its model list is empty. Type the model name below and press “Add”.'));
     if (els.cfSrvWrap.scrollIntoView) els.cfSrvWrap.scrollIntoView({ block: 'nearest' });
   } catch (e) {
     if (stale()) return;
     const raw = errText(e);
     // Some services (Perplexity, for one) have no model catalog at all.
     if (/api error \((404|405)\)|model list/i.test(raw)) {
-      paintConnNote('warn', 'در این نشانی فهرست مدل نیست. آدرس پایه را بررسی کن؛ اگر درست است نام مدل را پایین بنویس و «افزودن» را بزن.', raw.slice(0, 220));
+      paintConnNote('warn', t('There is no model list at this address. Check the base URL; if it is right, type the model name below and press “Add”.'), raw.slice(0, 220));
       els.cfModelInput.focus();
     } else paintConnFailure(raw, c);
     revealConnNote();
   } finally {
     if (!stale()) {
       els.cfFetchModels.disabled = false;
-      els.cfFetchModels.textContent = 'دریافت از سرور';
+      els.cfFetchModels.textContent = t('Get from server');
     }
   }
 }
@@ -598,7 +598,7 @@ function resetConnServerModels() {
   if (els.cfSrvSearch) els.cfSrvSearch.value = '';
   renderSrvList();
   els.cfFetchModels.disabled = false;
-  els.cfFetchModels.textContent = 'دریافت از سرور';
+  els.cfFetchModels.textContent = t('Get from server');
 }
 const SRV_LIST_MAX = 400;
 function renderSrvList() {
@@ -609,8 +609,8 @@ function renderSrvList() {
   if (!connSrv.length || !c) return;
   const found = connSrv.filter((id) => !q || id.toLocaleLowerCase().includes(q));
   els.cfSrvCount.textContent = found.length > SRV_LIST_MAX
-    ? `${fmtN(SRV_LIST_MAX)} از ${fmtN(found.length)}؛ جست‌وجو کن`
-    : fmtN(found.length) + ' مدل';
+    ? t('{0} of {1}. Search to narrow it down', fmtN(SRV_LIST_MAX), fmtN(found.length))
+    : t('{0} model{s}', fmtN(found.length));
   for (const id of found.slice(0, SRV_LIST_MAX)) {
     const picked = c.models.includes(id);
     const it = mk('button', 'srv-item' + (picked ? ' picked' : ''));
@@ -631,7 +631,7 @@ function renderSrvList() {
     };
     els.cfSrvList.appendChild(it);
   }
-  if (!found.length) els.cfSrvList.appendChild(mk('p', 'cx-empty srv-empty', 'مدلی با این عبارت پیدا نشد.'));
+  if (!found.length) els.cfSrvList.appendChild(mk('p', 'cx-empty srv-empty', t('No model matches this.')));
 }
 
 // One button for the whole setup: without a model it asks the server for its
@@ -639,15 +639,15 @@ function renderSrvList() {
 async function testConn() {
   const c = editConn();
   if (!c || els.cfTestConn.disabled) return;
-  if (c.kind === 'openai' && !c.base) { paintConnNote('warn', 'اول آدرس پایه را وارد کن.'); els.cfBase.focus(); return; }
-  if (!connHasAccess(c)) { paintConnNote('warn', c.kind === 'deepseek_web' ? 'اول توکن را وارد کن.' : 'اول کلید API را وارد کن.'); els.cfKey.focus(); return; }
+  if (c.kind === 'openai' && !c.base) { paintConnNote('warn', t('Enter the base URL first.')); els.cfBase.focus(); return; }
+  if (!connHasAccess(c)) { paintConnNote('warn', c.kind === 'deepseek_web' ? t('Enter the token first.') : t('Enter the API key first.')); els.cfKey.focus(); return; }
   const model = defaultModelOf(c);
   if (c.kind !== 'deepseek_web' && !model) return fetchConnModels();
   const base = c.base || (c.kind === 'anthropic' ? 'https://api.anthropic.com' : c.base);
   const asked = [c.kind, c.base, c.key].join('\n');
   els.cfTestConn.disabled = true;
-  els.cfTestConn.textContent = 'در حال آزمون…';
-  paintConnNote('idle', 'منتظر جواب سرور…');
+  els.cfTestConn.textContent = t('Testing…');
+  paintConnNote('idle', t('Waiting for the server…'));
   let health;
   try {
     const result = await window.__atria.test_connection({ base, key: c.key || '', model, kind: c.kind });
@@ -660,24 +660,23 @@ async function testConn() {
   if (current) { c.lastHealth = health; saveConns(); renderConnList(); updateConnTab(); }
   if (editConn() !== c) return;
   els.cfTestConn.disabled = false;
-  els.cfTestConn.textContent = 'آزمون اتصال';
+  els.cfTestConn.textContent = t('Test connection');
   if (!current) return paintConnNote();
   paintConnHead();
-  if (health.ok) paintConnNote('ok', `${ltr(model || 'DeepSeek')} جواب داد · ${ltr(health.latency_ms + ' ms')}`);
+  if (health.ok) paintConnNote('ok', t('{0} answered · {1}', ltr(model || 'DeepSeek'), ltr(health.latency_ms + ' ms')));
   else paintConnFailure(health.error, c);
   revealConnNote();
 }
 // Where the engine keeps credentials on this platform (see secrets.rs).
 function secretPlace() {
   return /Windows/i.test(navigator.userAgent || '')
-    ? ltr('Credential Manager') + ' ویندوز'
-    : 'فایلی که فقط حساب کاربری خودت می‌تواند بخواند';
+    ? t('Windows {0}', ltr('Credential Manager'))
+    : t('a file only your own user account can read');
 }
 function bindConns() {
   document.querySelectorAll('.secret-place').forEach((x) => { x.textContent = secretPlace(); });
-  els.cfTemplate.innerHTML = '<option value="">سفارشی</option>' +
-    Object.entries(CONN_TEMPLATES).filter(([, t]) => t.base)
-      .map(([id, t]) => `<option value="${id}">${t.label}</option>`).join('');
+  els.cfTemplate.replaceChildren(h('option', { value: '', text: t('Custom') }),
+    ...Object.entries(CONN_TEMPLATES).filter(([, x]) => x.base).map(([id, x]) => h('option', { value: id, text: x.label })));
   renderProviderGallery();
   els.connAdd.onclick = () => selectConn(null);
   const nextOnEnter = (from, to) => {
@@ -694,14 +693,14 @@ function bindConns() {
   els.cfName.onblur = els.cfBase.onblur = els.cfKey.onblur = () => commitConnForm(true);
   els.cfKind.onchange = () => { resetConnServerModels(); commitConnForm(true); updateConnFormHints(); renderModelTags(); };
   els.cfTemplate.onchange = () => {
-    const t = CONN_TEMPLATES[els.cfTemplate.value];
+    const template = CONN_TEMPLATES[els.cfTemplate.value];
     const c = editConn();
-    if (!c || !t) return;
-    // نامی که خود برنامه گذاشته بود با سرویس تازه عوض شود؛ نام دلخواه کاربر نه
+    if (!c || !template) return;
+    // A name the app gave follows the new service; a name of the user's own stays.
     const previous = CONN_TEMPLATES[matchingTemplate(c)];
-    if (isGeneratedConnName(c.name) || (previous && c.name === previous.label)) c.name = t.label;
-    c.kind = t.kind;
-    c.base = t.base;
+    if (isGeneratedConnName(c.name) || (previous && sameText(c.name, previous.label))) c.name = template.label;
+    c.kind = template.kind;
+    c.base = template.base;
     c.lastHealth = null;
     saveConns();
     resetConnServerModels();
@@ -715,7 +714,7 @@ function bindConns() {
     const show = els.cfKey.type === 'password';
     els.cfKey.type = show ? 'text' : 'password';
     els.cfKeyEye.innerHTML = icon(show ? 'eye-off' : 'eye');
-    els.cfKeyEye.title = show ? 'پنهان‌کردن کلید' : 'نمایش کلید';
+    els.cfKeyEye.title = show ? t('Hide key') : t('Show key');
     els.cfKeyEye.setAttribute('aria-label', els.cfKeyEye.title);
   };
   els.cfTokenGuide.onclick = () => openModal(els.tokenGuide);
@@ -733,12 +732,12 @@ function bindConns() {
     setActiveConn(c.id);
     renderConnList();
     paintConnHead();
-    toast('چت از این به بعد از ' + iso(c.name) + ' استفاده می‌کند.', 'ok');
+    toast(t('The chat now uses {0}.', iso(c.name)), 'ok');
   };
   els.cfDelete.onclick = async () => {
     const c = editConn();
     if (!c) return;
-    if (!await ask({ title: 'حذف اتصال ' + iso(c.name) + '؟', body: 'کلید ذخیره‌شده‌اش هم از این رایانه پاک می‌شود.', yes: 'حذف اتصال', danger: true })) return;
+    if (!await ask({ title: t('Delete connection {0}?', iso(c.name)), body: t('Its saved key is removed from this computer too.'), yes: t('Delete connection'), danger: true })) return;
     const wasActive = st.activeConnId === c.id;
     st.conns = st.conns.filter((x) => x.id !== c.id);
     deleteConnSecret(c.id);
@@ -763,7 +762,7 @@ function updateConnTab() {
       const model = mk('bdi', 'conn-summary-model', effModel() || kindLabel(c.kind));
       model.dir = 'ltr';
       summary.appendChild(model);
-      const name = mk('bdi', 'conn-summary-name', c.name || 'اتصال بی‌نام');
+      const name = mk('bdi', 'conn-summary-name', c.name || t('Unnamed connection'));
       name.dir = 'auto';
       summary.appendChild(name);
       summary.appendChild(mk('span', 'conn-summary-state' + (problem ? ' missing' : ''), state.text));

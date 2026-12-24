@@ -12,18 +12,18 @@ function sizeNote(u) { return u.download_size ? ` (${fmtBytes(u.download_size)})
 function showUpdatePrompt() {
   const u = updateFound;
   if (!u) return;
-  els.updatePromptTitle.textContent = `نسخهٔ ${ltr(u.latest_version || '')} آماده است`;
+  els.updatePromptTitle.textContent = t('Version {0} is ready', ltr(u.latest_version || ''));
   els.updatePromptBody.textContent = u.can_install
-    ? `نسخهٔ تو ${ltr(u.current_version || '')} است. فایل تازه${sizeNote(u)} از صفحهٔ رسمی انتشار دانلود می‌شود، امضایش بررسی می‌شود و آتریا یک بار بسته و دوباره باز می‌شود.`
-    : `نسخهٔ تو ${ltr(u.current_version || '')} است. روی این سیستم باید بستهٔ تازه را از صفحهٔ رسمی انتشار بگیری و نصب کنی.`;
-  els.updatePromptYes.textContent = u.can_install ? 'به‌روزرسانی و بازکردن دوباره' : 'بازکردن صفحهٔ دریافت';
+    ? t('You have version {0}. The new file{1} is downloaded from the official release page, its signature is checked, and Atria closes and opens again once.', ltr(u.current_version || ''), sizeNote(u))
+    : t('You have version {0}. On this system, get the new package from the official release page and install it.', ltr(u.current_version || ''));
+  els.updatePromptYes.textContent = u.can_install ? t('Update and restart') : t('Open download page');
   els.updatePromptStatus.textContent = '';
   openModal(els.updateModal, { focus: els.updatePromptYes });
 }
 async function checkForUpdate(silent) {
   if (updateInstalling) return;
   els.btnCheckUpdate.disabled = true;
-  els.updateStatus.textContent = 'در حال بررسی…';
+  els.updateStatus.textContent = t('Checking…');
   try {
     const result = await window.__atria.update_check();
     updateFound = result && result.available ? result : null;
@@ -31,41 +31,41 @@ async function checkForUpdate(silent) {
     setHidden(els.navSysFlag, !updateFound);
     els.btnSettings.classList.toggle('update-available', !!updateFound);
     els.updateStatus.textContent = updateFound
-      ? `نسخهٔ ${ltr(result.latest_version)} آماده است${sizeNote(result)}.`
-      : 'آخرین نسخه را داری.';
+      ? t('Version {0} is ready{1}.', ltr(result.latest_version), sizeNote(result))
+      : t('You have the latest version.');
     if (!updateFound) return;
     // Never on top of something the user is doing: then it is only announced.
     if (silent && (topModal() || st.sending || els.input.value.trim())) {
-      toast(`نسخهٔ ${ltr(result.latest_version)} آتریا آماده است.`, 'ok', { action: { label: 'دیدن', run: showUpdatePrompt } });
+      toast(t('Atria {0} is ready.', ltr(result.latest_version)), 'ok', { action: { label: t('View'), run: showUpdatePrompt } });
     } else showUpdatePrompt();
   } catch (e) {
-    els.updateStatus.textContent = 'بررسی نشد: ' + errText(e);
-    if (!silent) toast('نسخهٔ تازه بررسی نشد.', 'warn');
+    els.updateStatus.textContent = t('Not checked: {0}', errText(e));
+    if (!silent) toast(t('The new version could not be checked.'), 'warn');
   } finally { els.btnCheckUpdate.disabled = false; }
 }
 async function installUpdate() {
   if (updateInstalling || !updateFound) return;
   if (!updateFound.can_install) {
     try { await window.__atria.open_link({ url: updateFound.release_url }); closeModal(els.updateModal); }
-    catch (e) { updateStatusText('صفحه باز نشد: ' + errText(e)); }
+    catch (e) { updateStatusText(t('Could not open the page: {0}', errText(e))); }
     return;
   }
-  if (st.run) return updateStatusText('پاسخی هنوز نوشته می‌شود. بگذار تمام شود یا متوقفش کن، بعد به‌روزرسانی کن.');
+  if (st.run) return updateStatusText(t('An answer is still being written. Let it finish or stop it, then update.'));
   updateInstalling = true;
   const buttons = [els.updatePromptYes, els.updatePromptNo, els.updateModalX, els.btnInstallUpdate, els.btnCheckUpdate];
   buttons.forEach((b) => { b.disabled = true; });
-  updateStatusText('در حال دانلود و بررسی امضا…');
+  updateStatusText(t('Downloading and checking the signature…'));
   try {
     // The new program replaces this one, so what is still in memory goes first.
     saveSettings();
     await flushChats();
     await window.__atria.update_install();
-    updateStatusText('نسخهٔ تازه آماده است؛ آتریا بسته می‌شود و دوباره باز می‌شود.');
+    updateStatusText(t('The new version is ready. Atria will close and open again.'));
   } catch (e) {
     updateInstalling = false;
     buttons.forEach((b) => { b.disabled = false; });
-    updateStatusText('نصب نشد: ' + errText(e));
-    toast('به‌روزرسانی نصب نشد. می‌توانی نسخهٔ تازه را از صفحهٔ رسمی انتشار بگیری.', 'err');
+    updateStatusText(t('Not installed: {0}', errText(e)));
+    toast(t('The update was not installed. You can get the new version from the official release page.'), 'err');
   }
 }
 function bindUpdates() {

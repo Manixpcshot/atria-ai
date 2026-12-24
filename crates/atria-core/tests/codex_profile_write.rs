@@ -57,7 +57,7 @@ fn codex_profile_scope_writes_auto_with_backup_and_blocks_protected() {
     );
     assert!(!ok.is_error, "codex profile write failed: {}", ok.output);
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "fn new() {}\n");
-    assert!(ok.output.contains("خودکار"), "auto-apply note missing: {}", ok.output);
+    assert!(ok.output.contains("applied automatically"), "auto-apply note missing: {}", ok.output);
     let backup_id = ok
         .output
         .split_once("[ATRIA_BACKUP:")

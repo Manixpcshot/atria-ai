@@ -237,7 +237,7 @@ pub fn solve_pow(challenge: &Value) -> Result<String, CoreError> {
     });
     let answer = found.load(Ordering::Relaxed);
     if answer < 0 {
-        return Err(fail("PoW: no solution found — دوباره تلاش کن"));
+        return Err(fail("PoW: no solution found. Try again"));
     }
     let payload = json!({
         "algorithm": algo,
@@ -259,9 +259,7 @@ pub fn tool_prompt(tools: &[Value], enabled: bool) -> String {
         return String::new();
     }
     let mut s = String::from(
-        "شما یک دستیار ایجنت هستید و به ابزارهای محلی زیر دسترسی دارید. وقتی لازم شد، \
-         به‌جای توضیحِ کار، دقیقاً یک بلوک فراخوانی ابزار بنویس؛ هیچ متن دیگری با آن قاطی نکن. \
-         پس از دریافت «نتیجهٔ ابزار»، ادامه بده تا به پاسخ نهایی برسی.\n\nابزارها:\n",
+        "You are an agent with access to the local tools below. When you need one, do not describe the work: write exactly one tool call block and mix no other text with it. After you receive the “Tool result”, continue until you reach the final answer.\n\nTools:\n",
     );
     for t in tools {
         let name = t.get("name").and_then(Value::as_str).unwrap_or("");
@@ -269,9 +267,7 @@ pub fn tool_prompt(tools: &[Value], enabled: bool) -> String {
         s.push_str(&format!("- {name}{}: {desc}\n", tool_inputs(t)));
     }
     s.push_str(
-        "\nقالب دقیق فراخوانی (JSON فشرده، بدون توضیح اضافه):\n\
-         <tool>{\"name\":\"نام_ابزار\",\"input\":{...}}</tool>\n\
-         برای چند ابزار پشت سر هم، چند بلوک جدا بنویس.\n",
+        "\nExact call format (compact JSON, nothing else):\n<tool>{\"name\":\"tool_name\",\"input\":{...}}</tool>\nFor several tools in a row, write several separate blocks.\n",
     );
     s
 }
@@ -323,7 +319,7 @@ pub fn flatten_prompt(cfg: &ClientConfig, messages: &[Message], tools: &[Value])
         let mut parts: Vec<String> = Vec::new();
         for b in &m.content {
             if let Block::Image { .. } = b {
-                parts.push("[تصویر پیوست]".to_string());
+                parts.push("[attached image]".to_string());
                 continue;
             }
             match b {
@@ -334,14 +330,14 @@ pub fn flatten_prompt(cfg: &ClientConfig, messages: &[Message], tools: &[Value])
                     }
                 }
                 Block::ToolUse { name, input, .. } => {
-                    parts.push(format!("[ابزار {name} با ورودی {input} اجرا شد]"));
+                    parts.push(format!("[tool {name} ran with input {input}]"));
                 }
                 Block::ToolResult { content, is_error, .. } => {
                     let c = content.clone().unwrap_or_default();
-                    let tag = if is_error.unwrap_or(false) { "خطا" } else { "نتیجهٔ ابزار" };
+                    let tag = if is_error.unwrap_or(false) { "Error" } else { "Tool result" };
                     // The model must know that it did not see everything.
                     let shown: String = c.chars().take(MAX_RESULT).collect();
-                    let cut = if shown.len() < c.len() { "\n… (بقیهٔ خروجی جا نشد؛ بخش بعدی را جداگانه بخوان)" } else { "" };
+                    let cut = if shown.len() < c.len() { "\n… (the rest of the output did not fit; read the next part separately)" } else { "" };
                     parts.push(format!("[{tag}: {shown}{cut}]"));
                 }
                 Block::Thinking { .. } => {}
@@ -466,9 +462,9 @@ impl DsFeed {
             let content = obj.get("content").and_then(Value::as_str).unwrap_or("");
             let fr = obj.get("finish_reason").and_then(Value::as_str).unwrap_or("");
             let msg = if fr == "rate_limit_reached" {
-                format!("محدودیت نرخ سایت دیپ‌سیک — کمی بعد تلاش کن ({content})")
+                format!("DeepSeek rate limit. Try again in a little while ({content})")
             } else {
-                format!("خطای سایت دیپ‌سیک: {content}")
+                format!("DeepSeek site error: {content}")
             };
             return Err(CoreError::Api { status: 429, message: msg });
         }
@@ -489,12 +485,12 @@ fn site_error(v: &Value, place: &str) -> Option<CoreError> {
     if matches!(code, Some(40001..=40003)) {
         return Some(CoreError::Api {
             status: 401,
-            message: format!("یوزر توکن نامعتبر یا منقضی شده — دوباره از chat.deepseek.com بگیر [{place}]"),
+            message: format!("The user token is invalid or expired. Get a new one from chat.deepseek.com [{place}]"),
         });
     }
     let text = |at: &str| v.pointer(at).and_then(Value::as_str).filter(|m| !m.is_empty());
-    let message = text("/data/biz_msg").or_else(|| text("/msg")).unwrap_or("خطای ناشناخته");
-    Some(CoreError::Api { status: 400, message: format!("دیپ‌سیک: {message} [{place}]") })
+    let message = text("/data/biz_msg").or_else(|| text("/msg")).unwrap_or("Unknown error");
+    Some(CoreError::Api { status: 400, message: format!("DeepSeek: {message} [{place}]") })
 }
 
 /// HTTP client for the chat.deepseek.com web API.
@@ -552,19 +548,19 @@ impl DsWebClient {
         if status == 401 {
             return Err(CoreError::Api {
                 status: 401,
-                message: format!("یوزر توکن نامعتبر یا منقضی شده — دوباره از chat.deepseek.com بگیر [{url_hint}]"),
+                message: format!("The user token is invalid or expired. Get a new one from chat.deepseek.com [{url_hint}]"),
             });
         }
         if status == 429 {
             return Err(CoreError::Api {
                 status: 429,
-                message: format!("محدودیت نرخ دیپ‌سیک [{url_hint}]"),
+                message: format!("DeepSeek rate limit [{url_hint}]"),
             });
         }
         if text.contains("Just a moment") && text.contains("<!DOCTYPE html>") {
             return Err(CoreError::Api {
                 status: 403,
-                message: format!("صفحهٔ بررسی انسانی Cloudflare — دوباره تلاش کن [{url_hint}]"),
+                message: format!("Cloudflare human check page. Try again [{url_hint}]"),
             });
         }
         if status != 200 {
@@ -574,7 +570,7 @@ impl DsWebClient {
             });
         }
         let v: Value = serde_json::from_str(&text)
-            .map_err(|_| CoreError::Api { status, message: format!("پاسخ نامعتبر [{url_hint}]") })?;
+            .map_err(|_| CoreError::Api { status, message: format!("Invalid response [{url_hint}]") })?;
         match site_error(&v, url_hint) {
             Some(error) => Err(error),
             None => Ok(v),
@@ -594,7 +590,7 @@ impl DsWebClient {
         if sid.is_null() {
             return Err(CoreError::Api {
                 status: 0,
-                message: format!("شناسهٔ نشست برنگشت [{BASE}/api/v0/chat_session/create]"),
+                message: format!("No session ID came back [{BASE}/api/v0/chat_session/create]"),
             });
         }
         Ok(sid)
@@ -614,7 +610,7 @@ impl DsWebClient {
         if token.is_empty() {
             return Err(CoreError::Api {
                 status: 401,
-                message: "یوزر توکن دیپ‌سیک را وارد کن (از localStorage سایت)".into(),
+                message: "Enter the DeepSeek user token (from the site's localStorage)".into(),
             });
         }
         let headers = Self::base_headers(&token);
@@ -652,7 +648,7 @@ impl DsWebClient {
             if challenge.is_null() {
                 return Err(CoreError::Api {
                     status: 0,
-                    message: format!("چالش PoW برنگشت [{BASE}/api/v0/chat/create_pow_challenge]"),
+                    message: format!("No PoW challenge came back [{BASE}/api/v0/chat/create_pow_challenge]"),
                 });
             }
             let pow_header = tokio::task::spawn_blocking(move || solve_pow(&challenge))
@@ -791,7 +787,7 @@ impl DsWebClient {
         }
         if blocks.is_empty() {
             let fallback = if thinking.trim().is_empty() {
-                "(پاسخ خالی)".to_string()
+                "(empty answer)".to_string()
             } else {
                 // thinking-only reply (e.g. content filtered) — surface something
                 thinking.chars().take(2000).collect()
@@ -989,8 +985,8 @@ mod tests {
     fn a_cut_tool_result_says_so() {
         let result = |n: usize| Message { role: Role::User, content: vec![Block::ToolResult { tool_use_id: "a".into(), content: Some("x".repeat(n)), is_error: None }] };
         let cfg = ClientConfig::default();
-        assert!(flatten_prompt(&cfg, &[result(MAX_RESULT + 1)], &[]).contains("جا نشد"));
-        assert!(!flatten_prompt(&cfg, &[result(MAX_RESULT)], &[]).contains("جا نشد"));
+        assert!(flatten_prompt(&cfg, &[result(MAX_RESULT + 1)], &[]).contains("did not fit"));
+        assert!(!flatten_prompt(&cfg, &[result(MAX_RESULT)], &[]).contains("did not fit"));
     }
 
     #[test]
@@ -1006,7 +1002,7 @@ mod tests {
         match err {
             CoreError::Api { status, message } => {
                 assert_eq!(status, 429);
-                assert!(message.contains("محدودیت نرخ"));
+                assert!(message.contains("rate limit"));
             }
             other => panic!("unexpected: {other:?}"),
         }

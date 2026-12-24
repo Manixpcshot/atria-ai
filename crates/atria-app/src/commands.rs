@@ -119,7 +119,7 @@ pub async fn list_models(base: String, key: String, kind: String) -> Result<Vec<
 #[tauri::command]
 pub async fn test_connection(base: String, key: String, model: String, kind: String) -> Result<serde_json::Value, String> {
     if model.trim().is_empty() && kind != "deepseek_web" {
-        return Err("ابتدا یک مدل تعیین کن".into());
+        return Err("Choose a model first".into());
     }
     let started = std::time::Instant::now();
     let cfg = ClientConfig {
@@ -188,12 +188,19 @@ pub fn file_restore_backup(id: String, state: State<'_, AppState>) -> Result<Str
     atria_core::tools::restore_file_backup(&id, root)
 }
 
+/// The picture behind a `screenshot` call in the chat, as base64 PNG.
+#[tauri::command]
+pub async fn screenshot_read(name: String, state: State<'_, AppState>) -> Result<String, String> {
+    let root = state.mem_path.parent().unwrap_or_else(|| std::path::Path::new(".")).to_path_buf();
+    tokio::task::spawn_blocking(move || atria_core::desktop::read_screenshot(&name, &root)).await.map_err(|e| e.to_string())?
+}
+
 /// Validate and store a fresh GitHub credential in the current Windows user's Credential Manager.
 #[tauri::command]
 pub async fn github_connect(token: String, state: State<'_, AppState>) -> Result<atria_core::github::GithubIdentity, String> {
     let token = token.trim().to_string();
     if token.is_empty() || token.len() > 2500 {
-        return Err("توکن GitHub معتبر نیست".into());
+        return Err("The GitHub token is not valid".into());
     }
     let identity = atria_core::github::identity(&token).await?;
     let root = state.mem_path.parent().unwrap_or_else(|| std::path::Path::new("."));
@@ -218,7 +225,7 @@ pub fn github_disconnect(state: State<'_, AppState>) -> Result<(), String> {
 #[tauri::command]
 pub async fn github_apply_action(id: String, state: State<'_, AppState>) -> Result<String, String> {
     let root = state.mem_path.parent().unwrap_or_else(|| std::path::Path::new("."));
-    let token = crate::secrets::get(root, "github-api-token")?.ok_or("توکن GitHub در تنظیمات ذخیره نشده است")?;
+    let token = crate::secrets::get(root, "github-api-token")?.ok_or("No GitHub token is saved in Settings")?;
     atria_core::github::apply_pending_action(&id, &token, root).await
 }
 
@@ -331,9 +338,9 @@ pub async fn files_stash(name: String, b64: String) -> Result<StashedFile, Strin
         &base64::engine::general_purpose::STANDARD,
         b64.trim(),
     )
-    .map_err(|e| format!("محتوای فایل معتبر نیست: {e}"))?;
+    .map_err(|e| format!("The file content is not valid: {e}"))?;
     if bytes.len() > MAX_BYTES {
-        return Err("حجم فایل از ۱۰ مگابایت بیشتر است".into());
+        return Err("The file is larger than 10 MB".into());
     }
     let dir = atria_root().join("uploads");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -463,7 +470,7 @@ pub fn memory_list(state: State<'_, AppState>) -> Vec<Note> {
 pub fn memory_add(title: String, content: String, state: State<'_, AppState>) -> Result<(), String> {
     let (title, content) = (title.trim().to_string(), content.trim().to_string());
     if title.is_empty() || content.is_empty() {
-        return Err("عنوان و متن یادداشت لازم است".into());
+        return Err("A note needs a title and a text".into());
     }
     MemoryStore::open(&state.mem_path).add(title, content)
 }
@@ -652,7 +659,7 @@ pub fn open_link(url: String) -> Result<(), String> {
 #[tauri::command]
 pub fn reveal_path(path: PathBuf) -> Result<(), String> {
     if !path.is_dir() {
-        return Err("این مسیر یک پوشهٔ موجود نیست".into());
+        return Err("This path is not an existing folder".into());
     }
     #[cfg(target_os = "windows")]
     let spawned = std::process::Command::new("explorer").arg(&path).spawn();
@@ -673,7 +680,7 @@ pub async fn chat_send(
     payload: ChatPayload,
 ) -> Result<(), String> {
     if state.running.swap(true, Ordering::SeqCst) {
-        return Err("یک پاسخ دیگر در حال تولید است".to_string());
+        return Err("Another answer is still being written".to_string());
     }
     state.stop.store(false, Ordering::Relaxed);
 
@@ -890,7 +897,7 @@ pub async fn github_repo_info(owner: String, repo: String, state: State<'_, AppS
     let owner = owner.trim().to_string();
     let repo = repo.trim().to_string();
     if owner.is_empty() || repo.is_empty() {
-        return Err("فرمت owner/repo کامل نیست".into());
+        return Err("The owner/repo form is not complete".into());
     }
     let root = state.mem_path.parent().unwrap_or_else(|| std::path::Path::new("."));
     let token = crate::secrets::get(root, "github-api-token").ok().flatten().unwrap_or_default();
@@ -997,7 +1004,7 @@ pub fn files_read(paths: Vec<String>) -> Vec<FileReadOut> {
                 let is_image = ["png", "jpg", "jpeg", "gif", "webp", "bmp"].contains(&ext.as_str());
                 if is_image {
                     if size > MAX_DROP_BINARY {
-                        FileReadOut { name, size, kind: "image".into(), text: None, b64: None, error: Some("تصویر بزرگ‌تر از ۱۰ مگابایت است".into()) }
+                        FileReadOut { name, size, kind: "image".into(), text: None, b64: None, error: Some("The image is larger than 10 MB".into()) }
                     } else {
                         match std::fs::read(&p) {
                             Ok(bytes) => FileReadOut {
@@ -1008,11 +1015,11 @@ pub fn files_read(paths: Vec<String>) -> Vec<FileReadOut> {
                                 b64: Some(base64::engine::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes)),
                                 error: None,
                             },
-                            Err(e) => FileReadOut { name, size, kind: "image".into(), text: None, b64: None, error: Some(format!("خواندن تصویر نشد: {e}")) },
+                            Err(e) => FileReadOut { name, size, kind: "image".into(), text: None, b64: None, error: Some(format!("The image could not be read: {e}")) },
                         }
                     }
                 } else if size > MAX_DROP_BINARY {
-                    FileReadOut { name, size, kind: "binary".into(), text: None, b64: None, error: Some("فایل بزرگ‌تر از ۱۰ مگابایت است".into()) }
+                    FileReadOut { name, size, kind: "binary".into(), text: None, b64: None, error: Some("The file is larger than 10 MB".into()) }
                 } else {
                     match std::fs::read(&p) {
                         // Small UTF-8 files go into the message; anything else is
@@ -1024,12 +1031,12 @@ pub fn files_read(paths: Vec<String>) -> Vec<FileReadOut> {
                             Ok(t) => file_read_binary(name, size, t.as_bytes()),
                             Err(e) => file_read_binary(name, size, e.as_bytes()),
                         },
-                        Err(e) => FileReadOut { name, size, kind: "binary".into(), text: None, b64: None, error: Some(format!("خواندن فایل نشد: {e}")) },
+                        Err(e) => FileReadOut { name, size, kind: "binary".into(), text: None, b64: None, error: Some(format!("The file could not be read: {e}")) },
                     }
                 }
             }
-            Ok(_) => FileReadOut { name, size: 0, kind: "binary".into(), text: None, b64: None, error: Some("فقط فایل‌های عادی مجاز است".into()) },
-            Err(e) => FileReadOut { name, size: 0, kind: "binary".into(), text: None, b64: None, error: Some(format!("دسترسی به فایل نشد: {e}")) },
+            Ok(_) => FileReadOut { name, size: 0, kind: "binary".into(), text: None, b64: None, error: Some("Only regular files are allowed".into()) },
+            Err(e) => FileReadOut { name, size: 0, kind: "binary".into(), text: None, b64: None, error: Some(format!("The file could not be opened: {e}")) },
         };
         out
     }).collect()
@@ -1046,16 +1053,16 @@ pub fn schedule_list() -> Vec<crate::scheduler::ScheduledJob> {
 pub fn schedule_upsert(job: crate::scheduler::ScheduledJob) -> Result<Vec<crate::scheduler::ScheduledJob>, String> {
     let id_ok = !job.id.is_empty() && job.id.len() <= 96 && job.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
     if !id_ok {
-        return Err("شناسهٔ وظیفه نامعتبر است".into());
+        return Err("The task ID is not valid".into());
     }
     if job.label.trim().is_empty() || job.label.chars().count() > 200 {
-        return Err("برچسب وظیفه خالی یا بیش‌ازحد بلند است".into());
+        return Err("The task name is empty or too long".into());
     }
     if job.prompt.trim().is_empty() || job.prompt.chars().count() > 4_000 {
-        return Err("متن وظیفه خالی یا بیش‌ازحد بلند است".into());
+        return Err("The task text is empty or too long".into());
     }
     if crate::scheduler::next_run_epoch(&job).is_none() {
-        return Err("زمان اجرا باید به صورت ISO-8601 باشد (مثلاً 2026-10-23T09:30:00Z)".into());
+        return Err("The run time must be in ISO-8601 form (for example 2026-10-23T09:30:00Z)".into());
     }
     let root = crate::commands::atria_root();
     let _guard = crate::scheduler::jobs_lock();
@@ -1065,7 +1072,7 @@ pub fn schedule_upsert(job: crate::scheduler::ScheduledJob) -> Result<Vec<crate:
         None => jobs.push(job),
     }
     if jobs.len() > 32 {
-        return Err("حداکثر 32 وظیفهٔ زمان‌بندی مجاز است".into());
+        return Err("At most 32 scheduled tasks are allowed".into());
     }
     crate::scheduler::save_jobs(&root, &jobs)?;
     Ok(jobs)
@@ -1084,7 +1091,7 @@ pub fn schedule_delete(id: String) -> Result<Vec<crate::scheduler::ScheduledJob>
 #[tauri::command]
 pub fn schedule_set_connection(conn: crate::scheduler::SchedulerConn) -> Result<(), String> {
     if conn.base_url.trim().is_empty() || conn.model.trim().is_empty() {
-        return Err("پایگاه و مدل ارتباط زمان‌بندی لازم است".into());
+        return Err("The connection for scheduled tasks needs a base URL and a model".into());
     }
     crate::scheduler::save_conn(&crate::commands::atria_root(), &conn)
 }

@@ -25,7 +25,7 @@ pub async fn net_test_conn(base_url: String) -> Result<serde_json::Value, String
     if url.is_empty() {
         return Ok(serde_json::json!({
             "ok": false,
-            "message": "اول آدرس سرور را در تب «اتصال‌ها» مشخص کنید.",
+            "message": "Set the server address in “Connections & models” first.",
         }));
     }
     let mut b = reqwest::Client::builder()
@@ -40,7 +40,7 @@ pub async fn net_test_conn(base_url: String) -> Result<serde_json::Value, String
         Ok(_r) => Ok(serde_json::json!({
             "ok": true,
             "message": format!(
-                "وصل شد ✓ — شبکه به سرور شما پاسخ می‌دهد ({} ms)",
+                "Connected ✓ The network reaches your server ({} ms)",
                 started.elapsed().as_millis()
             ),
         })),
@@ -48,10 +48,10 @@ pub async fn net_test_conn(base_url: String) -> Result<serde_json::Value, String
             let hint = if atria_core::proxy::current().is_some() {
                 String::new()
             } else {
-                " — اگر اینترنتتان از پروکسی/VPN می‌رود، آدرسش را در همین بخش «پروکسی» وارد کنید (مثلاً http://127.0.0.1:7890)."
+                " If your internet goes through a proxy or VPN, enter its address here under “Proxy” (for example http://127.0.0.1:7890)."
                     .to_string()
             };
-            Ok(serde_json::json!({ "ok": false, "message": format!("اتصال ممکن نشد: {e}{hint}") }))
+            Ok(serde_json::json!({ "ok": false, "message": format!("Could not connect: {e}.{hint}") }))
         }
     }
 }

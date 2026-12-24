@@ -256,7 +256,7 @@
         li.className = 'task-item' + (done ? ' done' : '');
         const box = el('span', 'task ' + (done ? 'done' : 'open'));
         box.setAttribute('role', 'img');
-        box.setAttribute('aria-label', done ? 'انجام شده' : 'باز');
+        box.setAttribute('aria-label', done ? t('Finished') : t('Not finished yet'));
         li.appendChild(box);
       }
       const blocks = parse(text);
@@ -391,14 +391,14 @@
     head.appendChild(el('span', 'code-lang')).textContent = b.lang || 'code';
     const copy = head.appendChild(el('button', 'code-copy'));
     copy.type = 'button';
-    copy.textContent = 'کپی';
+    copy.textContent = t('Copy');
     const box = node.appendChild(el('div', 'code-lines'));
     let source = [];
     const states = [];
     copy.addEventListener('click', async () => {
       if (!await copyWithFeedback(copy, source.join('\n'))) return;
-      copy.textContent = 'کپی شد';
-      setTimeout(() => { copy.textContent = 'کپی'; }, 1400);
+      copy.textContent = t('Copied');
+      setTimeout(() => { copy.textContent = t('Copy'); }, 1400);
     });
     // Rewrites the lines that changed. Text only grows at its end, so usually
     // that is the last line and the new ones.

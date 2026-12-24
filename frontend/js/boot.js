@@ -76,7 +76,7 @@ function onLinkClick(e) {
   e.preventDefault();
   const url = a.getAttribute('href') || '';
   if (!/^https?:/i.test(url)) return;
-  window.__atria.open_link({ url }).catch((err) => toast('لینک باز نشد: ' + errText(err), 'err'));
+  window.__atria.open_link({ url }).catch((err) => toast(t('Could not open the link: {0}', errText(err)), 'err'));
 }
 
 // Before the window goes away: what is on screen reaches the disk, including the
@@ -100,7 +100,7 @@ function watchMaximized() {
     let on;
     try { on = await window.__atria.invoke('plugin:window|is_maximized', { label: 'main' }); } catch { return; }
     document.body.classList.toggle('maxed', on === true);
-    const name = on === true ? 'برگشت به اندازهٔ قبلی' : 'بزرگ‌کردن';
+    const name = on === true ? t('Restore the previous size') : t('Maximize');
     els.btnMax.title = name;
     els.btnMax.setAttribute('aria-label', name);
   };
@@ -188,11 +188,16 @@ async function boot() {
     const meta = await window.__atria.app_meta();
     if (meta && meta.version) els.spVersion.textContent = meta.version;
   });
-  if (bootErrors.length) toast('بخشی از برنامه بالا نیامد (' + ltr(bootErrors.join(', ')) + '). برنامه را دوباره باز کن.', 'err');
+  if (bootErrors.length) toast(t('Part of the app did not start ({0}). Restart the app.', ltr(bootErrors.join(', '))), 'err');
 
   // Scheduled results are added to the chats from the disk, never before them.
   part('disk', () => restoreFromDisk().then(collectScheduleResults));
   setTimeout(() => checkForUpdate(true), 1500);
+  part('language', offerLanguage);
+  // After a change of language the settings open again where they were.
+  const reopen = sessionStorage.getItem('atria.reopen');
+  sessionStorage.removeItem('atria.reopen');
+  if (reopen) { openSettings(reopen); return; }
   // A first launch goes straight to the one thing that is missing.
   const conn = activeConn();
   if (connProblem(conn)) openConns(conn ? conn.id : null);

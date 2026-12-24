@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Atria</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="theme-terminal.css">
-  <!-- before the first paint, or the other design would flash -->
-  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), d = document.documentElement.dataset; d.theme = s.theme === 'terminal' ? 'terminal' : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
+  <!-- before the first paint, or the other design or language would flash -->
+  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = s.theme === 'terminal' ? 'terminal' : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
 </head>
 <body>
   <svg class="ic-sprite" aria-hidden="true">
@@ -36,6 +36,9 @@
     <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.5 6.2a4 4 0 0 1 5-1l-2.7 2.7 1.3 1.3 2.7-2.7a4 4 0 0 1-5.5 4.8L8 18.6a1.9 1.9 0 0 1-2.7-2.7l7.3-7.3a4 4 0 0 1 1.9-2.4z"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 14.5l6-6 6 6"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4.5 7.5h3l1.5-2.5h6l1.5 2.5h3a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.3"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M13.5 4.5h6v6M19.5 4.5l-8.5 8.5M17.5 14v4.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1H10"/></symbol>
+    <symbol id="i-windows" viewBox="0 0 24 24"><rect x="3.5" y="4" width="13" height="10.5" rx="1.8"/><path d="M8 17.5v.7a1.8 1.8 0 0 0 1.8 1.8h9a1.8 1.8 0 0 0 1.8-1.8V11a1.8 1.8 0 0 0-1.1-1.7M3.5 7.5h13"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
     <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4.5 9.5v5h3.3l4.2 3.7V5.8L7.8 9.5zM15.5 9.5a3.6 3.6 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></symbol>
     <symbol id="i-retry" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15"/></symbol>
@@ -65,42 +68,42 @@
   <div class="frame home" id="frame">
     <header class="titlebar" data-tauri-drag-region>
       <div class="win-controls">
-        <button class="wc" id="btnMin" type="button" title="کوچک‌کردن" aria-label="کوچک‌کردن"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></button>
-        <button class="wc" id="btnMax" type="button" title="بزرگ‌کردن" aria-label="بزرگ‌کردن"><svg class="wc-grow" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1"/></svg><svg class="wc-shrink" viewBox="0 0 12 12"><rect x="1.5" y="3.5" width="7" height="7" rx="1"/><path d="M3.8 1.5h5.7a1 1 0 0 1 1 1v5.7"/></svg></button>
-        <button class="wc wc-close" id="btnClose" type="button" title="بستن" aria-label="بستن برنامه"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></button>
+        <button class="wc" id="btnMin" type="button" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></button>
+        <button class="wc" id="btnMax" type="button" title="Maximize" aria-label="Maximize"><svg class="wc-grow" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1"/></svg><svg class="wc-shrink" viewBox="0 0 12 12"><rect x="1.5" y="3.5" width="7" height="7" rx="1"/><path d="M3.8 1.5h5.7a1 1 0 0 1 1 1v5.7"/></svg></button>
+        <button class="wc wc-close" id="btnClose" type="button" title="Close" aria-label="Close the app"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></button>
       </div>
       <div class="brand">
         <img class="brand-logo" src="logo.svg" alt="">
         <span class="brand-name">Atria</span>
         <span class="brand-sub">DAWN</span>
       </div>
-      <button class="icon-btn" id="btnSide" type="button" title="نمایش یا پنهان‌کردن نوار کناری" aria-label="نوار کناری" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-side"/></svg></button>
-      <button class="tb-find" id="btnPalette" type="button" title="جست‌وجوی گفتگوها و کارها"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>جست‌وجو</span><kbd>Ctrl K</kbd></button>
-      <button class="icon-btn bench-toggle hidden" id="btnBench" type="button" title="محیط کد: تغییرها، فایل‌ها و فرایندها" aria-label="محیط کد" aria-controls="bench" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-bench"/></svg></button>
+      <button class="icon-btn" id="btnSide" type="button" title="Show or hide the sidebar" aria-label="Sidebar" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-side"/></svg></button>
+      <button class="tb-find" id="btnPalette" type="button" title="Search chats and actions"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
+      <button class="icon-btn bench-toggle hidden" id="btnBench" type="button" title="Workbench: changes, files and processes" aria-label="Workbench" aria-controls="bench" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-bench"/></svg></button>
     </header>
 
     <div class="layout">
-      <aside class="sidebar" aria-label="گفتگوها">
-        <button class="new-chat" id="btnNew" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>گفتگوی جدید</button>
-        <nav class="conv-list" id="convList" aria-label="فهرست گفتگوها"></nav>
+      <aside class="sidebar" aria-label="Chats">
+        <button class="new-chat" id="btnNew" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>New chat</button>
+        <nav class="conv-list" id="convList" aria-label="Chat list"></nav>
         <div class="side-nav">
-          <button class="side-btn" id="btnProjects" type="button"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>پروژه‌ها</button>
-          <button class="side-btn" id="btnSchedule" type="button"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>زمان‌بندی</button>
-          <button class="side-btn" id="btnMemory" type="button"><svg class="ic" aria-hidden="true"><use href="#i-memory"/></svg>حافظهٔ بلندمدت</button>
-          <button class="side-btn" id="btnSettings" type="button"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>تنظیمات<i class="side-flag"></i></button>
+          <button class="side-btn" id="btnProjects" type="button"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Projects</button>
+          <button class="side-btn" id="btnSchedule" type="button"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Schedule</button>
+          <button class="side-btn" id="btnMemory" type="button"><svg class="ic" aria-hidden="true"><use href="#i-memory"/></svg>Long-term memory</button>
+          <button class="side-btn" id="btnSettings" type="button"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>Settings<i class="side-flag"></i></button>
         </div>
       </aside>
 
-      <section class="chat" aria-label="گفتگو">
+      <section class="chat" aria-label="Chat">
         <div class="dawn" aria-hidden="true"><i class="dawn-sky"></i><i class="dawn-rim"></i></div>
 
         <div class="chat-search hidden" id="chatSearchBar" role="search">
           <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
-          <input type="text" id="chatSearchInput" placeholder="جست‌وجو در این گفتگو" aria-label="جست‌وجو در این گفتگو" dir="auto" autocomplete="off">
+          <input type="text" id="chatSearchInput" placeholder="Search this chat" aria-label="Search this chat" dir="auto" autocomplete="off">
           <span class="cs-count" id="chatSearchCount" aria-live="polite"></span>
-          <button class="icon-btn" id="chatSearchPrev" type="button" title="نتیجهٔ قبلی" aria-label="نتیجهٔ قبلی"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button>
-          <button class="icon-btn" id="chatSearchNext" type="button" title="نتیجهٔ بعدی" aria-label="نتیجهٔ بعدی"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
-          <button class="icon-btn" id="chatSearchClose" type="button" title="بستن" aria-label="بستن جست‌وجو"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+          <button class="icon-btn" id="chatSearchPrev" type="button" title="Previous result" aria-label="Previous result"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button>
+          <button class="icon-btn" id="chatSearchNext" type="button" title="Next result" aria-label="Next result"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
+          <button class="icon-btn" id="chatSearchClose" type="button" title="Close" aria-label="Close search"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
         </div>
         <div class="messages" id="messages"></div>
 
@@ -108,41 +111,41 @@
           <div class="wl-name" aria-hidden="true" dir="ltr">Atria <span>Dawn</span></div>
           <div class="wl-hello">
             <div class="wl-only" id="wlArt"></div>
-            <h1>سلام! من <bdi class="grad-text">Atria</bdi> هستم</h1>
-            <p id="homeText">بپرس، یا کاری را به من بسپار.</p>
+            <h1 data-t="hello">Hi! I'm <bdi class="grad-text">Atria</bdi></h1>
+            <p id="homeText">Ask a question, or hand me a task.</p>
             <div class="wl-only wl-facts" id="wlFacts"></div>
           </div>
           <div class="wl-only wl-list" id="wlList"></div>
         </div>
 
         <div class="composer-zone">
-          <button class="scroll-btn hidden" id="btnScroll" type="button" title="رفتن به آخر گفتگو" aria-label="رفتن به آخر گفتگو"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
+          <button class="scroll-btn hidden" id="btnScroll" type="button" title="Go to the end of the chat" aria-label="Go to the end of the chat"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <div class="mode-note hidden" id="modeNote" role="status"><span id="modeNoteText"></span><button class="linkish" id="modeNoteBtn" type="button"></button></div>
-          <div class="ask-bar hidden" id="askBar" role="group" aria-label="آتریا منتظر اجازهٔ توست">
-            <div class="ask-copy"><b id="askBarText"></b><button class="ask-desc" id="askBarShow" type="button" title="دیدن در گفتگو"><bdi id="askBarDesc" dir="ltr"></bdi></button></div>
-            <button class="btn tiny" id="askBarNo" type="button">رد</button>
-            <button class="btn tiny" id="askBarAll" type="button">تا پایان این پاسخ نپرس</button>
-            <button class="btn tiny primary" id="askBarYes" type="button">اجازه بده</button>
+          <div class="ask-bar hidden" id="askBar" role="group" aria-label="Atria is waiting for your permission">
+            <div class="ask-copy"><b id="askBarText"></b><button class="ask-desc" id="askBarShow" type="button" title="Show it in the chat"><bdi id="askBarDesc" dir="ltr"></bdi></button></div>
+            <button class="btn tiny" id="askBarNo" type="button">Reject</button>
+            <button class="btn tiny" id="askBarAll" type="button">Don't ask again for this answer</button>
+            <button class="btn tiny primary" id="askBarYes" type="button">Allow</button>
           </div>
           <div class="composer">
             <div class="img-tray hidden" id="imgTray"></div>
-            <textarea id="input" rows="1" dir="auto" aria-label="پیام به آتریا" placeholder="پیامت را بنویس…"></textarea>
+            <textarea id="input" rows="1" dir="auto" aria-label="Message to Atria" placeholder="Write a message…"></textarea>
             <div class="composer-bar">
               <input type="file" id="fileInput" multiple hidden>
-              <button class="icon-btn" id="btnAttach" type="button" title="پیوست فایل و تصویر" aria-label="پیوست فایل و تصویر"><svg class="ic" aria-hidden="true"><use href="#i-clip"/></svg></button>
+              <button class="icon-btn" id="btnAttach" type="button" title="Attach files and images" aria-label="Attach files and images"><svg class="ic" aria-hidden="true"><use href="#i-clip"/></svg></button>
               <div class="more-wrap">
-                <button class="icon-btn" id="btnMore" type="button" title="ابزارها و حالت‌ها" aria-label="ابزارها و حالت‌ها" aria-haspopup="true" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button>
+                <button class="icon-btn" id="btnMore" type="button" title="Tools and modes" aria-label="Tools and modes" aria-haspopup="true" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button>
                 <div class="menu more-menu hidden" id="moreMenu" role="menu">
-                  <button class="menu-item" id="btnClipboard" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span>آوردن متن کلیپ‌بورد</span></button>
-                  <button class="menu-item" id="btnMic" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><span>نوشتن با گفتار</span></button>
-                  <button class="menu-item" id="btnChatSearch" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>جست‌وجو در این گفتگو</span></button>
-                  <button class="menu-item toggle" id="chipThink" type="button" role="menuitemcheckbox" aria-checked="false"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg><span>نمایش تفکر مدل</span><i class="tick"></i></button>
+                  <button class="menu-item" id="btnClipboard" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span>Paste clipboard text</span></button>
+                  <button class="menu-item" id="btnMic" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><span>Dictate</span></button>
+                  <button class="menu-item" id="btnChatSearch" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>Search this chat</span></button>
+                  <button class="menu-item toggle" id="chipThink" type="button" role="menuitemcheckbox" aria-checked="false"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg><span>Show the model's thinking</span><i class="tick"></i></button>
                   <button class="menu-item toggle full" id="fullAccessIndicator" type="button" role="menuitemcheckbox" aria-checked="false"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>Full Access</span><i class="tick"></i></button>
                 </div>
               </div>
-              <div class="codex-switch" id="codexSwitch" role="group" aria-label="حالت آتریا">
-                <button type="button" class="cs-btn on" id="codexChatBtn" aria-pressed="true" title="گفتگو و کارهای روزمره">گفتگو</button>
-                <button type="button" class="cs-btn" id="codexCodeBtn" aria-pressed="false" title="برنامه‌نویسی روی پوشهٔ پروژه، با ویرایش فایل و ترمینال">کدکس</button>
+              <div class="codex-switch" id="codexSwitch" role="group" aria-label="Atria's mode">
+                <button type="button" class="cs-btn on" id="codexChatBtn" aria-pressed="true" title="Chat and everyday tasks">Chat</button>
+                <button type="button" class="cs-btn" id="codexCodeBtn" aria-pressed="false" title="Programming in the project folder, with file edits and a terminal">Codex</button>
               </div>
               <button class="access-pick hidden" id="accessPick" type="button" aria-haspopup="menu" aria-controls="accessMenu" aria-expanded="false"></button>
               <button class="project-chip" id="projectChip" type="button" aria-haspopup="true" aria-expanded="false"></button>
@@ -151,17 +154,17 @@
               <button class="model-pick" id="modelPick" type="button" aria-haspopup="dialog" aria-controls="modelMenu" aria-expanded="false">
                 <span class="mp-name" id="mpName" dir="ltr"></span><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>
               </button>
-              <button class="send-btn" id="btnSend" type="button" title="ارسال (Enter)" aria-label="ارسال" disabled><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button>
-              <button class="send-btn stop hidden" id="btnStop" type="button" title="توقف پاسخ" aria-label="توقف پاسخ"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg></button>
+              <button class="send-btn" id="btnSend" type="button" title="Send (Enter)" aria-label="Send" disabled><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></button>
+              <button class="send-btn stop hidden" id="btnStop" type="button" title="Stop the answer" aria-label="Stop the answer"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg></button>
             </div>
           </div>
           <div class="key-hints" id="keyHints" aria-hidden="true"></div>
-          <div class="suggestions" aria-label="پیشنهادها">
+          <div class="suggestions" aria-label="Suggestions">
             <div class="idea-row" id="ideasChat">
-            <button class="chip" type="button" data-q="خبرهای مهم این هفتهٔ هوش مصنوعی را از وب پیدا کن و با لینک منبع خلاصه کن."><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg>خبرهای این هفته</button>
-            <button class="chip" type="button" data-q="این متن را روان‌تر و کوتاه‌تر بنویس:&#10;"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg>بازنویسی متن</button>
-            <button class="chip" type="button" data-q="این کد را بررسی کن، باگش را پیدا کن و نسخهٔ درست را بده:&#10;"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>بررسی کد</button>
-            <button class="chip" type="button" data-q="این مخزن GitHub را بررسی کن و بگو چه می‌کند و از کجا باید شروع کرد: owner/repo"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>آشنایی با یک مخزن</button>
+            <button class="chip" type="button" data-q="Find this week's important AI news on the web and summarize it with links to the sources."><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg>This week's news</button>
+            <button class="chip" type="button" data-q="Rewrite this text so it is clearer and shorter:&#10;"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg>Rewrite a text</button>
+            <button class="chip" type="button" data-q="Review this code, find the bug and give me the corrected version:&#10;"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>Review code</button>
+            <button class="chip" type="button" data-q="Look at this GitHub repository and tell me what it does and where to start: owner/repo"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>Get to know a repo</button>
             </div>
             <div class="ideas hidden" id="ideasCode"></div>
           </div>
@@ -169,18 +172,18 @@
       </section>
 
       <!-- Codex: the project next to the conversation -->
-      <aside class="bench hidden" id="bench" aria-label="محیط کد">
+      <aside class="bench hidden" id="bench" aria-label="Workbench">
         <div class="bench-grip" id="benchGrip" aria-hidden="true"></div>
         <header class="bench-head">
           <div class="bench-title"><b id="benchName" dir="auto"></b><bdi id="benchPath" dir="ltr"></bdi></div>
-          <button class="icon-btn" id="benchOpen" type="button" title="بازکردن پوشه" aria-label="بازکردن پوشه در مدیر فایل"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg></button>
-          <button class="icon-btn" id="benchRefresh" type="button" title="خواندن دوباره" aria-label="خواندن دوباره"><svg class="ic" aria-hidden="true"><use href="#i-retry"/></svg></button>
-          <button class="icon-btn" id="benchClose" type="button" title="بستن" aria-label="بستن محیط کد"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+          <button class="icon-btn" id="benchOpen" type="button" title="Open folder" aria-label="Open the folder in the file manager"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg></button>
+          <button class="icon-btn" id="benchRefresh" type="button" title="Read again" aria-label="Read again"><svg class="ic" aria-hidden="true"><use href="#i-retry"/></svg></button>
+          <button class="icon-btn" id="benchClose" type="button" title="Close" aria-label="Close the workbench"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
         </header>
-        <button class="btn" id="benchPick" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>انتخاب پوشهٔ پروژه</button>
+        <button class="btn" id="benchPick" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Choose the project folder</button>
         <div class="bench-facts hidden" id="benchFacts"></div>
         <div class="bench-plan hidden" id="benchPlan"></div>
-        <div class="bench-tabs" id="benchTabs" role="tablist" aria-label="محیط کد"></div>
+        <div class="bench-tabs" id="benchTabs" role="tablist" aria-label="Workbench"></div>
         <div class="bench-pane" id="benchPane" role="tabpanel"></div>
       </aside>
     </div>
@@ -190,35 +193,35 @@
   <div class="settings-page hidden" id="settingsModal">
     <section class="sp-window" role="dialog" aria-modal="true" aria-labelledby="settingsName">
       <header class="sp-top">
-        <h1 id="settingsName">تنظیمات</h1>
-        <button class="icon-btn" id="settingsX" type="button" data-close title="بستن" aria-label="بستن"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <h1 id="settingsName">Settings</h1>
+        <button class="icon-btn" id="settingsX" type="button" data-close title="Close" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
       </header>
 
       <aside class="sp-side">
         <div class="sp-find">
           <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
-          <input type="search" id="settingsFind" dir="auto" autocomplete="off" spellcheck="false" placeholder="جست‌وجو" aria-label="جست‌وجو در تنظیمات">
+          <input type="search" id="settingsFind" dir="auto" autocomplete="off" spellcheck="false" placeholder="Search" aria-label="Search settings">
         </div>
         <div class="sp-hits hidden" id="settingsHits" aria-live="polite"></div>
-        <nav class="sp-nav" id="settingsNav" aria-label="بخش‌های تنظیمات">
+        <nav class="sp-nav" id="settingsNav" aria-label="Settings sections">
           <i class="sp-pill" id="settingsPill" aria-hidden="true"></i>
-          <button class="stab active" type="button" data-tab="conn"><svg class="ic" aria-hidden="true"><use href="#i-conn"/></svg><span>اتصال‌ها و مدل‌ها</span><i class="stab-flag hidden" id="navConnFlag"></i></button>
-          <button class="stab" type="button" data-tab="behavior"><svg class="ic" aria-hidden="true"><use href="#i-tune"/></svg><span>رفتار و پاسخ‌گویی</span></button>
-          <button class="stab" type="button" data-tab="look"><svg class="ic" aria-hidden="true"><use href="#i-look"/></svg><span>ظاهر</span></button>
+          <button class="stab active" type="button" data-tab="conn"><svg class="ic" aria-hidden="true"><use href="#i-conn"/></svg><span>Connections &amp; models</span><i class="stab-flag hidden" id="navConnFlag"></i></button>
+          <button class="stab" type="button" data-tab="behavior"><svg class="ic" aria-hidden="true"><use href="#i-tune"/></svg><span>Behavior</span></button>
+          <button class="stab" type="button" data-tab="look"><svg class="ic" aria-hidden="true"><use href="#i-look"/></svg><span>Appearance</span></button>
           <hr>
-          <button class="stab" type="button" data-tab="access"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>دسترسی و ابزارها</span><i class="stab-flag hidden" id="navAccessFlag"></i></button>
-          <button class="stab" type="button" data-tab="integrations"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg><span>GitHub و MCP</span></button>
+          <button class="stab" type="button" data-tab="access"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>Access &amp; tools</span><i class="stab-flag hidden" id="navAccessFlag"></i></button>
+          <button class="stab" type="button" data-tab="integrations"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg><span>GitHub &amp; MCP</span></button>
           <hr>
-          <button class="stab" type="button" data-tab="sys"><svg class="ic" aria-hidden="true"><use href="#i-system"/></svg><span>سیستم</span><i class="stab-flag hidden" id="navSysFlag"></i></button>
+          <button class="stab" type="button" data-tab="sys"><svg class="ic" aria-hidden="true"><use href="#i-system"/></svg><span>System</span><i class="stab-flag hidden" id="navSysFlag"></i></button>
         </nav>
-        <p class="sp-save-note">تغییرات خودکار ذخیره می‌شوند.</p>
+        <p class="sp-save-note">Changes are saved automatically.</p>
       </aside>
 
       <main class="sp-main">
       <header class="sp-head">
         <div class="sp-head-copy">
-          <h2 id="settingsTitle">اتصال‌ها و مدل‌ها</h2>
-          <p id="settingsSubtitle">سرویس‌هایی که آتریا با آن‌ها حرف می‌زند، کلیدها و مدل‌هایشان.</p>
+          <h2 id="settingsTitle">Connections &amp; models</h2>
+          <p id="settingsSubtitle">The services Atria talks to, their keys and models.</p>
         </div>
         <div class="conn-summary" id="connSummary" aria-live="polite"></div>
       </header>
@@ -228,14 +231,14 @@
         <!-- ===== connections & models ===== -->
         <div class="stab-body cx active" data-tab="conn">
           <aside class="cx-side">
-            <button class="btn cx-add" id="connAdd" type="button"><svg class="ic"><use href="#i-plus"/></svg>اتصال جدید</button>
+            <button class="btn cx-add" id="connAdd" type="button"><svg class="ic"><use href="#i-plus"/></svg>New connection</button>
             <div class="conn-list" id="connList"></div>
           </aside>
 
           <section class="cx-gallery hidden" id="connGallery">
             <div class="cx-gallery-head">
-              <h3>یک سرویس انتخاب کن</h3>
-              <p>آدرس و گویش API خودکار پر می‌شود؛ بعد فقط کلید را وارد می‌کنی.</p>
+              <h3>Choose a service</h3>
+              <p>The address and API format are filled in for you; then you only enter the key.</p>
             </div>
             <div id="connPresets"></div>
           </section>
@@ -244,83 +247,83 @@
             <div class="cx-form-head">
               <span class="cx-mark lg" id="cfMark" aria-hidden="true"></span>
               <div class="cx-title">
-                <input type="text" id="cfName" dir="auto" spellcheck="false" aria-label="نام اتصال" placeholder="نام اتصال">
+                <input type="text" id="cfName" dir="auto" spellcheck="false" aria-label="Connection name" placeholder="Connection name">
                 <span class="cx-state" id="cfState"></span>
               </div>
-              <button class="btn" id="cfSetActive" type="button">استفاده در چت</button>
+              <button class="btn" id="cfSetActive" type="button">Use in chat</button>
             </div>
 
             <section class="cx-sec">
-              <h3>سرویس</h3>
+              <h3>Service</h3>
               <div class="cx-sec-body">
                 <div class="row2">
                   <div class="field">
-                    <label class="flabel" for="cfTemplate">ارائه‌دهنده</label>
+                    <label class="flabel" for="cfTemplate">Provider</label>
                     <select id="cfTemplate"></select>
                   </div>
                   <div class="field">
-                    <label class="flabel" for="cfKind">گویش API</label>
+                    <label class="flabel" for="cfKind">API format</label>
                     <select id="cfKind">
                       <option value="openai">OpenAI Chat Completions</option>
                       <option value="anthropic">Anthropic Messages</option>
-                      <option value="deepseek_web">حساب وب DeepSeek</option>
+                      <option value="deepseek_web">DeepSeek web account</option>
                     </select>
                   </div>
                 </div>
                 <div class="field">
-                  <label class="flabel" for="cfBase">آدرس پایه (Base URL)</label>
+                  <label class="flabel" for="cfBase">Base URL</label>
                   <input type="text" id="cfBase" dir="ltr" spellcheck="false" autocomplete="off" placeholder="https://api.example.com/v1">
-                  <span class="fhint">پیام‌ها به این نشانی می‌روند: <bdi class="cx-endpoint" id="cfEndpoint" dir="ltr"></bdi></span>
+                  <span class="fhint">Messages go to this address: <bdi class="cx-endpoint" id="cfEndpoint" dir="ltr"></bdi></span>
                 </div>
               </div>
             </section>
 
             <section class="cx-sec">
-              <h3>کلید</h3>
+              <h3>Key</h3>
               <div class="cx-sec-body">
                 <div class="field" data-find="api key توکن">
-                  <label class="flabel" for="cfKey" id="cfKeyLabel">کلید API</label>
+                  <label class="flabel" for="cfKey" id="cfKeyLabel">API key</label>
                   <div class="key-row">
                     <div class="key-box">
-                      <input type="password" id="cfKey" dir="ltr" spellcheck="false" autocomplete="off" placeholder="کلید همین اتصال">
-                      <button class="eye" id="cfKeyEye" type="button" title="نمایش کلید" aria-label="نمایش کلید"><svg class="ic"><use href="#i-eye"/></svg></button>
+                      <input type="password" id="cfKey" dir="ltr" spellcheck="false" autocomplete="off" placeholder="Key for this connection">
+                      <button class="eye" id="cfKeyEye" type="button" title="Show key" aria-label="Show key"><svg class="ic"><use href="#i-eye"/></svg></button>
                     </div>
-                    <button class="btn" id="cfTestConn" type="button">آزمون اتصال</button>
+                    <button class="btn" id="cfTestConn" type="button">Test connection</button>
                   </div>
-                  <span class="fhint"><span class="prov-help hidden" id="cfHint"></span> کلید در <span class="secret-place">مخزن امن سیستم‌عامل</span> ذخیره می‌شود. آزمون یک درخواست کوتاه واقعی به مدل پیش‌فرض می‌فرستد.</span>
-                  <button class="linkish hidden" id="cfTokenGuide" type="button">توکن را از کجا بیاورم؟</button>
+                  <span class="fhint" data-t="key-place"><span class="prov-help hidden" id="cfHint"></span> The key is stored in <span class="secret-place">the system's secure store</span>. A test sends one short real request to the default model.</span>
+                  <button class="linkish hidden" id="cfTokenGuide" type="button">Where do I get the token?</button>
                 </div>
                 <div class="cx-note hidden" id="cfTestBox" role="status">
                   <span id="cfTestStatus"></span>
                   <code class="hidden" id="cfTestDetail" dir="ltr"></code>
-                  <button class="linkish hidden" id="cfTestProxy" type="button">تنظیم پروکسی</button>
+                  <button class="linkish hidden" id="cfTestProxy" type="button">Set a proxy</button>
                 </div>
               </div>
             </section>
 
             <section class="cx-sec" id="cfModelsSec">
-              <h3>مدل‌ها</h3>
+              <h3>Models</h3>
               <div class="cx-sec-body">
                 <div class="model-tags" id="cfTags"></div>
                 <div class="key-row">
-                  <input type="text" id="cfModelInput" dir="ltr" spellcheck="false" autocomplete="off" aria-label="نام مدل" placeholder="نام دقیق مدل">
-                  <button class="btn" id="cfModelAdd" type="button">افزودن</button>
-                  <button class="btn" id="cfFetchModels" type="button">دریافت از سرور</button>
+                  <input type="text" id="cfModelInput" dir="ltr" spellcheck="false" autocomplete="off" aria-label="Model name" placeholder="Exact model name">
+                  <button class="btn" id="cfModelAdd" type="button">Add</button>
+                  <button class="btn" id="cfFetchModels" type="button">Get from server</button>
                 </div>
                 <div class="srv-models hidden" id="cfSrvWrap">
                   <div class="srv-head">
-                    <input type="search" id="cfSrvSearch" dir="auto" autocomplete="off" aria-label="جست‌وجو در مدل‌های سرور" placeholder="جست‌وجو در مدل‌های سرور" spellcheck="false">
+                    <input type="search" id="cfSrvSearch" dir="auto" autocomplete="off" aria-label="Search the server's models" placeholder="Search the server's models" spellcheck="false">
                     <span class="srv-count" id="cfSrvCount"></span>
-                    <button class="eye" id="cfSrvClose" type="button" title="بستن فهرست" aria-label="بستن فهرست"><svg class="ic"><use href="#i-close"/></svg></button>
+                    <button class="eye" id="cfSrvClose" type="button" title="Close the list" aria-label="Close the list"><svg class="ic"><use href="#i-close"/></svg></button>
                   </div>
                   <div class="srv-list" id="cfSrvList"></div>
                 </div>
-                <span class="fhint">فقط مدل‌های این فهرست در منوی چت دیده می‌شوند. «تصویر»، «ابزار» و «استدلال» از روی نام مدل حدس زده می‌شوند؛ اگر اشتباه بودند عوضشان کن.</span>
+                <span class="fhint">The chat menu shows only the models in this list. “Image”, “Tools” and “Reasoning” are guessed from the model name; change them if they are wrong.</span>
               </div>
             </section>
 
             <div class="cx-form-foot">
-              <button class="btn danger" id="cfDelete" type="button">حذف این اتصال</button>
+              <button class="btn danger" id="cfDelete" type="button">Delete this connection</button>
             </div>
           </section>
         </div>
@@ -328,66 +331,66 @@
         <!-- ===== behavior ===== -->
         <div class="stab-body" data-tab="behavior">
           <section class="set-group">
-            <h3>پاسخ</h3>
+            <h3>Answer</h3>
             <div class="set-row">
               <div class="set-row-text">
-                <label class="set-label" for="tempVal">خلاقیت (دما)</label>
-                <div class="set-desc">پایین‌تر یعنی پاسخ منظم‌تر و پیش‌بینی‌پذیرتر.</div>
+                <label class="set-label" for="tempVal">Creativity (temperature)</label>
+                <div class="set-desc">Lower means more regular and predictable answers.</div>
               </div>
               <div class="range-wrap"><input type="range" id="tempVal" min="0" max="1" step="0.1"><output id="tempOut" for="tempVal">0.7</output></div>
             </div>
             <label class="set-row">
-              <span class="set-row-text"><span class="set-label">نمایش تفکر مدل</span><span class="set-desc">مسیر فکر کردن مدل را جدا از پاسخ اصلی نشان بده.</span></span>
+              <span class="set-row-text"><span class="set-label">Show the model's thinking</span><span class="set-desc">Show how the model thinks, separate from the answer itself.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="thinkVal"><span class="switch"></span></span>
             </label>
             <label class="set-row">
-              <span class="set-row-text"><span class="set-label">نمایش زنده</span><span class="set-desc">پاسخ همان‌طور که تولید می‌شود دیده شود.</span></span>
+              <span class="set-row-text"><span class="set-label">Live answers</span><span class="set-desc">See the answer while it is being written.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="streamVal"><span class="switch"></span></span>
             </label>
             <label class="set-row hidden" id="dsSearchRow">
-              <span class="set-row-text"><span class="set-label">جست‌وجوی وب DeepSeek</span><span class="set-desc">فقط برای اتصال «حساب وب DeepSeek».</span></span>
+              <span class="set-row-text"><span class="set-label">DeepSeek web search</span><span class="set-desc">Only for the “DeepSeek web account” connection.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="dsSearchVal"><span class="switch"></span></span>
             </label>
             <label class="set-row">
-              <span class="set-row-text"><span class="set-label">دکمهٔ خواندن با صدا</span><span class="set-desc">کنار هر پاسخ؛ متن با صدای خود سیستم خوانده می‌شود.</span></span>
+              <span class="set-row-text"><span class="set-label">Read-aloud button</span><span class="set-desc">Next to every answer; the text is read with the system's own voice.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="speechOutVal" checked><span class="switch"></span></span>
             </label>
           </section>
 
           <section class="set-group">
-            <h3>طول و حافظهٔ گفتگو</h3>
+            <h3>Length and chat memory</h3>
             <div class="set-row">
               <div class="set-row-text">
-                <label class="set-label" for="maxTokVal">بیشترین طول هر بخش پاسخ</label>
-                <div class="set-desc">به توکن، حداکثر ۶۵۵۳۶. اگر پاسخ به سقف برسد، آتریا تا ۳ بار ادامه‌اش می‌دهد.</div>
+                <label class="set-label" for="maxTokVal">Longest part of an answer</label>
+                <div class="set-desc">In tokens, at most 65536. If an answer reaches the limit, Atria continues it up to 3 times.</div>
               </div>
               <input type="number" id="maxTokVal" min="256" max="65536" step="256" inputmode="numeric" dir="ltr">
             </div>
             <div class="set-row">
               <div class="set-row-text">
-                <label class="set-label" for="ctxLimitVal">بودجهٔ گفتگو</label>
-                <div class="set-desc">توکن تقریبی. پیام‌های قدیمی‌ترِ بیرون از این بودجه خلاصه می‌شوند.</div>
+                <label class="set-label" for="ctxLimitVal">Chat budget</label>
+                <div class="set-desc">Approximate tokens. Older messages outside this budget are summarized.</div>
               </div>
               <input type="number" id="ctxLimitVal" min="4096" max="200000" step="1024" inputmode="numeric" dir="ltr">
             </div>
             <label class="set-row">
-              <span class="set-row-text"><span class="set-label">حافظهٔ خودکار</span><span class="set-desc">نکته‌هایی را که دربارهٔ خودت می‌گویی به‌خاطر بسپارد. بعد از هر پاسخ یک درخواست کوچک اضافه به مدل می‌رود.</span></span>
+              <span class="set-row-text"><span class="set-label">Automatic memory</span><span class="set-desc">Remembers the things you say about yourself. After each answer, one small extra request goes to the model.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="autoMemVal"><span class="switch"></span></span>
             </label>
           </section>
 
           <section class="set-group">
-            <h3>شخصیت و متن‌های آماده</h3>
+            <h3>Personality and snippets</h3>
             <div class="field whole" data-find="system prompt پرامپت لحن">
-              <div class="flabel-row"><label class="flabel" for="sysVal">دستور سیستمی</label><button class="linkish" id="sysReset" type="button">بازگرداندن متن پیش‌فرض</button></div>
-              <textarea id="sysVal" rows="8" dir="auto" spellcheck="false" placeholder="بگو آتریا چطور باشد و چه قاعده‌هایی را رعایت کند. خالی یعنی بدون دستور اضافه."></textarea>
+              <div class="flabel-row"><label class="flabel" for="sysVal">System prompt</label><button class="linkish" id="sysReset" type="button">Restore the default text</button></div>
+              <textarea id="sysVal" rows="8" dir="auto" spellcheck="false" placeholder="Say how Atria should be and which rules it should follow. Empty means no extra instructions."></textarea>
             </div>
             <div class="set-row">
               <div class="set-row-text">
-                <div class="set-label">متن‌های آماده</div>
-                <div class="set-desc">در جعبهٔ نوشتن <bdi dir="ltr">/</bdi> بزن تا متن‌های ذخیره‌شده‌ات بیایند.</div>
+                <div class="set-label">Snippets</div>
+                <div class="set-desc" data-t="snippets">Type <bdi dir="ltr">/</bdi> in the message box to see your saved snippets.</div>
               </div>
-              <button class="btn" id="snippetsManageBtn" type="button">مدیریت</button>
+              <button class="btn" id="snippetsManageBtn" type="button">Manage</button>
             </div>
           </section>
         </div>
@@ -395,76 +398,76 @@
         <!-- ===== access & tools ===== -->
         <div class="stab-body" data-tab="access">
           <section class="set-group">
-            <h3>سطح دسترسی</h3>
-            <div class="acc-list" role="radiogroup" aria-label="سطح دسترسی">
+            <h3>Access level</h3>
+            <div class="acc-list" role="radiogroup" aria-label="Access level">
               <label class="acc">
                 <input type="radio" name="accessMode" id="accessAsk" value="ask">
-                <span class="acc-copy"><b>پرسش پیش از اقدام</b><span>وب را جست‌وجو می‌کند و می‌خواند. بازکردن پیوند، اجرای دستور و تغییر در GitHub فقط با تأیید تو انجام می‌شود.</span></span>
+                <span class="acc-copy"><b>Ask before acting</b><span>Searches and reads the web. Opening links, running commands and changing GitHub happen only after your approval.</span></span>
               </label>
               <label class="acc">
                 <input type="radio" name="accessMode" id="accessAuto" value="autonomous">
-                <span class="acc-copy"><b>خودکار محدود</b><span>مثل حالت قبل، ولی پیوندهای عمومی را بدون پرسش باز می‌کند. دستور ترمینال و تغییر GitHub همچنان تأیید می‌خواهند.</span></span>
+                <span class="acc-copy"><b>Limited automatic</b><span>Like the mode above, but opens public links without asking. Terminal commands and GitHub changes still need approval.</span></span>
               </label>
               <label class="acc acc-full">
                 <input type="radio" name="accessMode" id="fullAccessVal" value="full">
-                <span class="acc-copy"><b>Full Access</b><span>فایل، حافظه، MCP و ابزارهای سیستم هم فعال می‌شوند و همهٔ ابزارهای روشن بدون تأیید تک‌به‌تک کار می‌کنند، از جمله دانلود تصویر/مستند در پوشهٔ دسکتاپ. هر اقدام و نتیجه‌اش در گفتگو ثبت می‌شود.</span></span>
+                <span class="acc-copy"><b>Full Access</b><span>Files, memory, MCP and system tools are enabled too, and every tool that is on works without asking each time, including downloading images and documents to the Desktop. Every action and its result is logged in the chat.</span></span>
               </label>
             </div>
           </section>
 
           <section class="set-group">
-            <h3>ابزارها</h3>
+            <h3>Tools</h3>
             <label class="set-row">
-              <span class="set-row-text"><span class="set-label">وب</span><span class="set-desc">جست‌وجو و خواندن صفحه‌های عمومی؛ بدون اجرای اسکریپت و بدون استفاده از حساب‌های مرورگرت.</span></span>
+              <span class="set-row-text"><span class="set-label">Web</span><span class="set-desc">Search and read public pages, without running scripts and without using your browser's accounts.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="webToolsVal"><span class="switch"></span></span>
             </label>
             <label class="set-row">
-              <span class="set-row-text"><span class="set-label">GitHub</span><span class="set-desc">خواندن مخزن، issue و PR و آماده‌کردن تغییر.</span></span>
+              <span class="set-row-text"><span class="set-label">GitHub</span><span class="set-desc">Read repositories, issues and PRs, and prepare changes.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="githubToolsVal"><span class="switch"></span></span>
             </label>
             <label class="set-row">
-              <span class="set-row-text"><span class="set-label">ترمینال</span><span class="set-desc">اجرای دستور در پوشهٔ پروژه یا ورک‌اسپیس، حداکثر ۱۰ دقیقه و بدون دسترسی مدیر. متن دستور و خروجی در گفتگو می‌ماند.</span></span>
+              <span class="set-row-text"><span class="set-label">Terminal</span><span class="set-desc">Runs commands in the project folder or workspace, for at most 10 minutes and without admin rights. The command and its output stay in the chat.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="terminalToolsVal"><span class="switch"></span></span>
             </label>
             <label class="set-row">
-              <span class="set-row-text"><span class="set-label">اطلاعات و تنظیمات سیستم <em class="need-full">فقط در Full Access</em></span><span class="set-desc">دیدن نسخهٔ سیستم‌عامل و مشخصات کلی، و بازکردن صفحه‌های تنظیمات ویندوز. به ماوس و کیبورد دست نمی‌زند.</span></span>
+              <span class="set-row-text"><span class="set-label">Computer control <em class="need-full">Full Access only</em></span><span class="set-desc">See the system, open apps, list and switch windows, use the clipboard, media keys and screenshots, and open Windows settings pages. It never moves the mouse or types on the keyboard.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="computerToolsVal"><span class="switch"></span></span>
             </label>
             <div class="set-row">
               <div class="set-row-text">
-                <div class="set-label">ایجنت و ابزارهای فایل <em class="need-full">فقط در Full Access</em></div>
-                <div class="set-desc">خواندن و نوشتن فایل، ماشین‌حساب، ساعت و حافظه. کلید جدا ندارد و با Full Access روشن و خاموش می‌شود.</div>
+                <div class="set-label">Agent and file tools <em class="need-full">Full Access only</em></div>
+                <div class="set-desc">Reading and writing files, calculator, clock and memory. There is no separate switch; it goes on and off with Full Access.</div>
               </div>
-              <span class="set-value" id="agentToolsState">خاموش</span>
+              <span class="set-value" id="agentToolsState">Off</span>
             </div>
           </section>
 
           <section class="set-group">
-            <h3>فایل‌ها و پوشه‌ها</h3>
+            <h3>Files and folders</h3>
             <div class="field">
-              <label class="flabel" for="fullAccessProfileVal">محدودهٔ نوشتن خودکار فایل</label>
+              <label class="flabel" for="fullAccessProfileVal">Where files may be written automatically</label>
               <select id="fullAccessProfileVal">
-                <option value="workspace">فقط ورک‌اسپیس</option>
-                <option value="profile">پوشهٔ کاربر — گسترده</option>
-                <option value="system">کل سیستم — مسیر مطلق (با محافظت)</option>
+                <option value="workspace">Workspace only</option>
+                <option value="profile">User folder — wide</option>
+                <option value="system">Whole system — absolute paths (with protection)</option>
               </select>
-              <span class="fhint">از هر فایلی که عوض می‌شود نسخهٔ پشتیبان می‌ماند.</span>
+              <span class="fhint">A backup is kept of every file that is changed.</span>
               <details class="more">
-                <summary>چه جاهایی همیشه بسته‌اند؟</summary>
-                <p>این محدوده فقط برای نوشتن خودکار است. در محدودهٔ «کل سیستم» خواندن هم مسیر مطلق می‌پذیرد؛ در بقیهٔ حالت‌ها خواندن/فهرست‌کردن همیشه به ورک‌اسپیس محدود است.</p>
-                <p>در همهٔ حالت‌ها مسیرهای کلید و رمز (<bdi dir="ltr">AppData، .ssh، .env</bdi>)، پوشه‌های سیستمی ویندوز و symlinkها بسته‌اند. دسترسی مدیر، حذف مستقیم، و merge یا تنظیمات و secrets در GitHub هیچ‌وقت فعال نمی‌شوند.</p>
-                <p>محتوای فایل‌هایی که خوانده می‌شوند ممکن است برای تحلیل به مدل فعال فرستاده شود.</p>
+                <summary>Which places are always closed?</summary>
+                <p>This range is only for automatic writing. With “Whole system”, reading accepts absolute paths too; in every other mode, reading and listing stay inside the workspace.</p>
+                <p data-t="closed">Key and password paths (<bdi dir="ltr">AppData, .ssh, .env</bdi>), Windows system folders and symlinks are closed in every mode. Admin rights, deleting files directly, and merging, settings or secrets on GitHub are never enabled.</p>
+                <p>The content of files that are read may be sent to the active model for analysis.</p>
               </details>
             </div>
             <div class="field">
-              <label class="flabel" for="wsVal">ورک‌اسپیس</label>
+              <label class="flabel" for="wsVal">Workspace</label>
               <input type="text" id="wsVal" dir="ltr" spellcheck="false" placeholder=".atria/workspace">
-              <span class="fhint">خالی یعنی پوشهٔ پیش‌فرض آتریا در پوشهٔ کاربر.</span>
+              <span class="fhint">Empty means Atria's default folder in your user folder.</span>
             </div>
             <div class="field">
-              <label class="flabel" for="dlRootVal">پوشهٔ دانلود فایل‌های وب</label>
+              <label class="flabel" for="dlRootVal">Download folder for web files</label>
               <input type="text" id="dlRootVal" dir="ltr" spellcheck="false" placeholder="Desktop">
-              <span class="fhint">پیش‌فرض: دسکتاپ. فقط در Full Access، و فقط تصویر و مستند تا ۲۵ مگابایت؛ برنامه، اسکریپت و فایل فشرده دانلود نمی‌شود.</span>
+              <span class="fhint">Default: the Desktop. Only in Full Access, and only images and documents up to 25 MB; programs, scripts and archives are not downloaded.</span>
               <span class="fhint" id="dlRootInfo" dir="auto"></span>
             </div>
           </section>
@@ -474,39 +477,39 @@
         <div class="stab-body" data-tab="integrations">
           <section class="set-group">
             <h3>GitHub</h3>
-            <div class="gh-status" id="githubStatus" aria-live="polite">در حال بررسی…</div>
+            <div class="gh-status" id="githubStatus" aria-live="polite">Checking…</div>
             <div class="field">
-              <label class="flabel" for="githubTokenInput">توکن Fine-grained</label>
+              <label class="flabel" for="githubTokenInput">Fine-grained token</label>
               <div class="key-row">
                 <input type="password" id="githubTokenInput" dir="ltr" spellcheck="false" autocomplete="off" placeholder="github_pat_…">
-                <button class="btn primary" id="githubConnect" type="button">ذخیره و آزمون</button>
-                <button class="btn danger" id="githubDisconnect" type="button">قطع اتصال</button>
+                <button class="btn primary" id="githubConnect" type="button">Save and test</button>
+                <button class="btn danger" id="githubDisconnect" type="button">Disconnect</button>
               </div>
-              <span class="fhint">توکن در <span class="secret-place">مخزن امن سیستم‌عامل</span> ذخیره می‌شود و به مدل فرستاده نمی‌شود؛ آن را در چت ننویس.</span>
+              <span class="fhint" data-t="token-place">The token is stored in <span class="secret-place">the system's secure store</span> and is never sent to the model. Do not write it in the chat.</span>
               <details class="more">
-                <summary>چه دسترسی‌هایی به توکن بدهم؟</summary>
-                <p>برای خواندن، Metadata کافی است. برای نوشتن فقط Contents، Issues و Pull requests را روی read/write بگذار و فقط برای مخزن‌هایی که لازم داری.</p>
-                <p>محتوای خصوصی‌ای که این ابزار می‌خواند برای تحلیل به مدل فعال فرستاده می‌شود.</p>
+                <summary>Which permissions should the token have?</summary>
+                <p>For reading, Metadata is enough. For writing, set only Contents, Issues and Pull requests to read/write, and only for the repositories you need.</p>
+                <p>Private content that this tool reads is sent to the active model for analysis.</p>
               </details>
             </div>
           </section>
 
           <section class="set-group">
-            <h3>سرورهای MCP <em class="need-full">فقط در Full Access</em></h3>
-            <p class="group-lead">هر سرور یک برنامه است که با یک دستور روی همین رایانه اجرا می‌شود و ابزار تازه به آتریا می‌دهد.</p>
+            <h3>MCP servers <em class="need-full">Full Access only</em></h3>
+            <p class="group-lead">Each server is a program that one command starts on this computer. It gives Atria new tools.</p>
             <div id="mcpList"></div>
             <div class="mcp-form">
               <div class="mcp-hub">
-                <span class="flabel">افزودن سرور</span>
+                <span class="flabel">Add a server</span>
                 <div class="mcp-hub-row" id="mcpHub"></div>
               </div>
               <div class="mcp-grid">
-                <div class="field"><label class="flabel" for="mcpName">نام</label><input type="text" id="mcpName" dir="ltr" spellcheck="false" placeholder="filesystem"></div>
-                <div class="field"><label class="flabel" for="mcpCmd">دستور</label><input type="text" id="mcpCmd" dir="ltr" spellcheck="false" placeholder="npx"></div>
-                <div class="field wide"><label class="flabel" for="mcpArgs">آرگومان‌ها</label><input type="text" id="mcpArgs" dir="ltr" spellcheck="false" placeholder="-y @modelcontextprotocol/server-filesystem C:/files"></div>
-                <div class="field wide"><label class="flabel" for="mcpEnv">متغیرهای محیطی (اختیاری)</label><input type="password" id="mcpEnv" dir="ltr" spellcheck="false" autocomplete="off" placeholder="K=V K2=V2"><span class="fhint">مقدارها در <span class="secret-place">مخزن امن سیستم‌عامل</span> ذخیره می‌شوند.</span></div>
+                <div class="field"><label class="flabel" for="mcpName">Name</label><input type="text" id="mcpName" dir="ltr" spellcheck="false" placeholder="filesystem"></div>
+                <div class="field"><label class="flabel" for="mcpCmd">Command</label><input type="text" id="mcpCmd" dir="ltr" spellcheck="false" placeholder="npx"></div>
+                <div class="field wide"><label class="flabel" for="mcpArgs">Arguments</label><input type="text" id="mcpArgs" dir="ltr" spellcheck="false" placeholder="-y @modelcontextprotocol/server-filesystem C:/files"></div>
+                <div class="field wide"><label class="flabel" for="mcpEnv">Environment variables (optional)</label><input type="password" id="mcpEnv" dir="ltr" spellcheck="false" autocomplete="off" placeholder="K=V K2=V2"><span class="fhint" data-t="env-place">The values are stored in <span class="secret-place">the system's secure store</span>.</span></div>
               </div>
-              <button class="btn" id="mcpAddBtn" type="button">افزودن و آزمون</button>
+              <button class="btn" id="mcpAddBtn" type="button">Add and test</button>
             </div>
           </section>
         </div>
@@ -514,113 +517,127 @@
         <!-- ===== the two designs ===== -->
         <div class="stab-body" data-tab="look">
           <section class="set-group">
-            <h3>طراحی برنامه</h3>
-            <div class="looks" role="radiogroup" aria-label="طراحی برنامه">
+            <h3>Language</h3>
+            <div class="set-row" data-find="language زبان فارسی persian farsi english انگلیسی">
+              <div class="set-row-text">
+                <div class="set-label" id="languageLabel">App language</div>
+                <div class="set-desc">Atria opens again in the other language. Your chats stay as they are.</div>
+              </div>
+              <div class="seg" role="radiogroup" aria-labelledby="languageLabel">
+                <label><input type="radio" name="language" value="en"><span lang="en">English</span></label>
+                <label><input type="radio" name="language" value="fa"><span lang="fa">فارسی</span></label>
+              </div>
+            </div>
+          </section>
+
+          <section class="set-group">
+            <h3>App design</h3>
+            <div class="looks" role="radiogroup" aria-label="App design">
               <label class="look" data-find="تم تاریک تیره dark theme dawn">
                 <input type="radio" name="theme" value="dawn">
                 <span class="look-shot shot-dawn" aria-hidden="true"><i class="s-side"></i><i class="s-sun"></i><i class="s-hi"></i><i class="s-box"></i></span>
-                <span class="look-copy"><b>سپیده‌دم</b><span>پنجره‌ای با افق صبح، حباب پیام و کارت‌های گرد.</span></span>
+                <span class="look-copy"><b>Dawn</b><span>A window with a morning horizon, message bubbles and rounded cards.</span></span>
               </label>
               <label class="look" data-find="تم تاریک تیره dark theme terminal">
                 <input type="radio" name="theme" value="terminal">
                 <span class="look-shot shot-term" aria-hidden="true"><i class="s-me"></i><i class="s-a"></i><i class="s-b"></i><i class="s-diff"></i><i class="s-c"></i><i class="s-ask"></i></span>
-                <span class="look-copy"><b>ترمینال</b><span>به سبک <bdi dir="ltr">Claude Code</bdi>: خط فرمان، هر کار در یک خط و نتیجه‌اش زیر همان خط.</span></span>
+                <span class="look-copy"><b>Terminal</b><span data-t="terminal">In the style of <bdi dir="ltr">Claude Code</bdi>: a prompt line, one line per action and its result right below it.</span></span>
               </label>
             </div>
           </section>
 
           <section class="set-group">
-            <h3>دسترسی‌پذیری</h3>
+            <h3>Accessibility</h3>
             <div class="set-row" data-find="فونت بزرگ‌نمایی زوم zoom font size">
               <div class="set-row-text">
-                <div class="set-label" id="zoomLabel">اندازهٔ نوشته‌ها</div>
-                <div class="set-desc">همهٔ برنامه با هم بزرگ یا کوچک می‌شود. با <kbd>Ctrl +</kbd> و <kbd>Ctrl −</kbd> هم کار می‌کند.</div>
+                <div class="set-label" id="zoomLabel">Text size</div>
+                <div class="set-desc" data-t="zoom">The whole app gets larger or smaller. <kbd>Ctrl +</kbd> and <kbd>Ctrl −</kbd> do the same.</div>
               </div>
               <div class="seg" role="radiogroup" aria-labelledby="zoomLabel">
-                <label><input type="radio" name="zoom" value="0.9"><span>کوچک</span></label>
-                <label><input type="radio" name="zoom" value="1"><span>معمولی</span></label>
-                <label><input type="radio" name="zoom" value="1.15"><span>بزرگ</span></label>
-                <label><input type="radio" name="zoom" value="1.3"><span>خیلی بزرگ</span></label>
+                <label><input type="radio" name="zoom" value="0.9"><span>Small</span></label>
+                <label><input type="radio" name="zoom" value="1"><span>Normal</span></label>
+                <label><input type="radio" name="zoom" value="1.15"><span>Large</span></label>
+                <label><input type="radio" name="zoom" value="1.3"><span>Extra large</span></label>
               </div>
             </div>
             <label class="set-row" data-find="contrast رنگ خوانایی">
-              <span class="set-row-text"><span class="set-label">کنتراست بیشتر</span><span class="set-desc">نوشته‌های کم‌رنگ و خط‌های جداکننده پررنگ‌تر می‌شوند.</span></span>
+              <span class="set-row-text"><span class="set-label">More contrast</span><span class="set-desc">Faint text and dividing lines become stronger.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="contrastVal"><span class="switch"></span></span>
             </label>
             <label class="set-row" data-find="انیمیشن motion animation">
-              <span class="set-row-text"><span class="set-label">حرکت کمتر</span><span class="set-desc">انیمیشن‌ها کنار می‌روند. اگر در خود ویندوز هم خاموششان کرده باشی، همین‌طور است.</span></span>
+              <span class="set-row-text"><span class="set-label">Less motion</span><span class="set-desc">Turns animations off. The same happens if you turned them off in Windows itself.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="motionVal"><span class="switch"></span></span>
             </label>
           </section>
 
           <section class="set-group">
-            <h3>کلیدها</h3>
+            <h3>Keys</h3>
             <dl class="keys">
-              <div><dt>جست‌وجو و کارها</dt><dd><kbd>Ctrl K</kbd></dd></div>
-              <div><dt>گفتگوی جدید</dt><dd><kbd>Ctrl N</kbd></dd></div>
-              <div><dt>جست‌وجو در همین صفحه</dt><dd><kbd>Ctrl F</kbd></dd></div>
-              <div><dt>تنظیمات</dt><dd><kbd>Ctrl ,</kbd></dd></div>
-              <div><dt>دستورها در جعبهٔ نوشتن</dt><dd><kbd>/</kbd></dd></div>
-              <div><dt>عوض کردن ظاهر</dt><dd><kbd>/theme</kbd></dd></div>
+              <div><dt>Search and actions</dt><dd><kbd>Ctrl K</kbd></dd></div>
+              <div><dt>New chat</dt><dd><kbd>Ctrl N</kbd></dd></div>
+              <div><dt>Search this page</dt><dd><kbd>Ctrl F</kbd></dd></div>
+              <div><dt>Settings</dt><dd><kbd>Ctrl ,</kbd></dd></div>
+              <div><dt>Commands in the message box</dt><dd><kbd>/</kbd></dd></div>
+              <div><dt>Switch design</dt><dd><kbd>/theme</kbd></dd></div>
             </dl>
-            <p class="fhint">در طراحی ترمینال این‌ها هم هست: <kbd>Shift Tab</kbd> دسترسی کدکس را عوض می‌کند، <kbd>Esc</kbd> پاسخ را متوقف می‌کند و <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> به سؤال اجازه جواب می‌دهد.</p>
+            <p class="fhint" data-t="terminal-keys">The terminal design adds more: <kbd>Shift Tab</kbd> switches Codex access, <kbd>Esc</kbd> stops the answer, and <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> answer the permission question.</p>
           </section>
         </div>
 
         <!-- ===== system ===== -->
         <div class="stab-body" data-tab="sys">
           <section class="set-group">
-            <h3>به‌روزرسانی</h3>
+            <h3>Update</h3>
             <div class="set-row">
               <div class="set-row-text">
-                <div class="set-label">آتریا <bdi dir="ltr" id="spVersion"></bdi></div>
-                <div class="set-desc" id="updateStatus" aria-live="polite">هنگام اجرای برنامه خودکار بررسی می‌شود.</div>
+                <div class="set-label">Atria <bdi dir="ltr" id="spVersion"></bdi></div>
+                <div class="set-desc" id="updateStatus" aria-live="polite">Checked automatically when the app starts.</div>
               </div>
               <div class="btn-pair">
-                <button class="btn primary hidden" id="btnInstallUpdate" type="button">دیدن نسخهٔ تازه</button>
-                <button class="btn" id="btnCheckUpdate" type="button">بررسی نسخه</button>
+                <button class="btn primary hidden" id="btnInstallUpdate" type="button">View the new version</button>
+                <button class="btn" id="btnCheckUpdate" type="button">Check for updates</button>
               </div>
             </div>
-            <p class="fhint">پیش از هر نصب، امضای <bdi dir="ltr">Ed25519</bdi> و <bdi dir="ltr">SHA-256</bdi> فایل بررسی می‌شود.</p>
+            <p class="fhint" data-t="signature">The <bdi dir="ltr">Ed25519</bdi> signature and <bdi dir="ltr">SHA-256</bdi> hash of the file are checked before every install.</p>
           </section>
 
           <section class="set-group">
-            <h3>شبکه</h3>
+            <h3>Network</h3>
             <div class="field" data-find="proxy vpn فیلترشکن وی‌پی‌ان اینترنت">
-              <label class="flabel" for="netProxy">پروکسی (اختیاری)</label>
+              <label class="flabel" for="netProxy">Proxy (optional)</label>
               <div class="key-row">
                 <input type="text" id="netProxy" dir="ltr" placeholder="http://127.0.0.1:7890" spellcheck="false" autocomplete="off">
-                <button class="btn" id="netProxySave" type="button">ذخیره</button>
-                <button class="btn" id="netConnTest" type="button">آزمون شبکه</button>
+                <button class="btn" id="netProxySave" type="button">Save</button>
+                <button class="btn" id="netConnTest" type="button">Test the network</button>
               </div>
-              <span class="fhint">برای گفتگو با مدل‌ها، ابزارهای وب، <bdi dir="ltr">GitHub</bdi> و به‌روزرسانی برنامه به کار می‌رود. <bdi dir="ltr">http</bdi>، <bdi dir="ltr">https</bdi> و <bdi dir="ltr">socks5</bdi> پذیرفته می‌شود؛ خالی یعنی اتصال مستقیم.</span>
+              <span class="fhint" data-t="proxy">Used for chats, web tools, <bdi dir="ltr">GitHub</bdi> and app updates. Accepts <bdi dir="ltr">http</bdi>, <bdi dir="ltr">https</bdi> and <bdi dir="ltr">socks5</bdi>. Empty means a direct connection.</span>
               <div class="net-result" id="netConnResult" role="status"></div>
             </div>
           </section>
 
           <section class="set-group">
-            <h3>داده‌های روی این رایانه</h3>
-            <div class="storage-box" id="storageBox">در حال آماده‌سازی…</div>
+            <h3>Data on this computer</h3>
+            <div class="storage-box" id="storageBox">Getting ready…</div>
             <div class="set-row">
               <div class="set-row-text">
-                <div class="set-label">پوشهٔ آتریا</div>
-                <div class="set-desc">گفتگوها، ورک‌اسپیس و حافظه در پوشهٔ <bdi dir="ltr">.atria</bdi> کاربر نگه‌داری می‌شوند.</div>
+                <div class="set-label">Atria folder</div>
+                <div class="set-desc" data-t="home-folder">Chats, workspace and memory are kept in the <bdi dir="ltr">.atria</bdi> folder of your user account.</div>
               </div>
-              <button class="btn" id="btnRevealAtria" type="button">بازکردن پوشه</button>
+              <button class="btn" id="btnRevealAtria" type="button">Open folder</button>
             </div>
             <div class="set-row">
               <div class="set-row-text">
-                <div class="set-label">مصرف توکن تا امروز</div>
-                <div class="set-desc">فقط عددهایی که خود سرویس‌ها گزارش کرده‌اند.</div>
+                <div class="set-label">Tokens used so far</div>
+                <div class="set-desc">Only the numbers the services reported themselves.</div>
               </div>
               <span class="set-value" id="usageTotal"></span>
             </div>
             <div class="set-row">
               <div class="set-row-text">
-                <div class="set-label">حذف همهٔ گفتگوها</div>
-                <div class="set-desc">برگشت‌پذیر نیست. اتصال‌ها، تنظیمات و حافظه می‌مانند.</div>
+                <div class="set-label">Delete all chats</div>
+                <div class="set-desc">This cannot be undone. Connections, settings and memory stay.</div>
               </div>
-              <button class="btn danger" id="btnWipe" type="button">حذف همه</button>
+              <button class="btn danger" id="btnWipe" type="button">Delete all</button>
             </div>
           </section>
         </div>
@@ -633,44 +650,44 @@
   <div class="modal-backdrop hidden" id="projectsModal">
     <section class="modal wide" role="dialog" aria-modal="true" aria-labelledby="projectsTitle">
       <header class="modal-head">
-        <div><h2 id="projectsTitle">پروژه‌ها</h2><p>یادداشت، کارهای باز و نقطهٔ ذخیرهٔ هر پروژه به چت‌های همان پروژه داده می‌شود.</p></div>
-        <button class="icon-btn" id="projectsX" type="button" data-close title="بستن" aria-label="بستن"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <div><h2 id="projectsTitle">Projects</h2><p>The notes, open tasks and checkpoint of a project are given to that project's chats.</p></div>
+        <button class="icon-btn" id="projectsX" type="button" data-close title="Close" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
       </header>
       <div class="split">
         <aside class="split-side">
-          <button class="btn full" id="projectCreate" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>پروژهٔ جدید</button>
+          <button class="btn full" id="projectCreate" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Create project</button>
           <div class="pick-list" id="projectList"></div>
         </aside>
         <div class="split-main">
-          <div class="empty-note hidden" id="projectEmpty">هنوز پروژه‌ای نداری. با «پروژهٔ جدید» یکی بساز و پوشهٔ کارش را انتخاب کن.</div>
+          <div class="empty-note hidden" id="projectEmpty">You have no projects. Make one with “Create project” and choose its working folder.</div>
           <div class="project-detail" id="projectDetail">
-            <div class="field"><label class="flabel" for="projectName">نام پروژه</label><input id="projectName" type="text" dir="auto" maxlength="100"></div>
-            <div class="field"><label class="flabel" for="projectFolder">پوشهٔ کار (اختیاری)</label>
+            <div class="field"><label class="flabel" for="projectName">Project name</label><input id="projectName" type="text" dir="auto" maxlength="100"></div>
+            <div class="field"><label class="flabel" for="projectFolder">Working folder (optional)</label>
               <div class="key-row">
                 <input id="projectFolder" type="text" dir="ltr" spellcheck="false" placeholder="C:/Projects/my-app">
-                <button class="btn" id="projectFolderPick" type="button">انتخاب</button>
-                <button class="btn" id="projectFolderClear" type="button">خالی</button>
+                <button class="btn" id="projectFolderPick" type="button">Choose</button>
+                <button class="btn" id="projectFolderClear" type="button">Clear</button>
               </div>
-              <span class="fhint">فایل‌ها، دانلودها و دستورهای این پروژه در همین پوشه‌اند. خالی یعنی ورک‌اسپیس.</span>
+              <span class="fhint">The files, downloads and commands of this project stay in this folder. Empty means the workspace.</span>
             </div>
-            <div class="field"><label class="flabel" for="projectRepo">مخزن GitHub (اختیاری)</label>
+            <div class="field"><label class="flabel" for="projectRepo">GitHub repository (optional)</label>
               <div class="key-row">
                 <input id="projectRepo" type="text" dir="ltr" spellcheck="false" placeholder="owner/repo">
-                <button class="btn" id="projectRepoCheck" type="button">بررسی</button>
+                <button class="btn" id="projectRepoCheck" type="button">Check</button>
               </div>
               <div class="repo-status" id="projectRepoStatus" role="status" hidden></div>
             </div>
-            <div class="field"><label class="flabel" for="projectNotes">یادداشت ماندگار</label><textarea id="projectNotes" rows="4" dir="auto" placeholder="هدف، تصمیم‌ها، محدودیت‌ها"></textarea></div>
+            <div class="field"><label class="flabel" for="projectNotes">Lasting notes</label><textarea id="projectNotes" rows="4" dir="auto" placeholder="Goal, decisions, limits"></textarea></div>
             <div class="field">
-              <div class="flabel-row"><span class="flabel">کارها</span><span class="fhint" id="projectTaskCount"></span></div>
+              <div class="flabel-row"><span class="flabel">Actions</span><span class="fhint" id="projectTaskCount"></span></div>
               <div class="project-tasks" id="projectTasks"></div>
-              <div class="key-row"><input id="projectTaskInput" type="text" dir="auto" placeholder="کار بعدی" aria-label="کار بعدی"><button class="btn" id="projectTaskAdd" type="button">افزودن</button></div>
+              <div class="key-row"><input id="projectTaskInput" type="text" dir="auto" placeholder="Next task" aria-label="Next task"><button class="btn" id="projectTaskAdd" type="button">Add</button></div>
             </div>
-            <div class="project-checkpoint"><span id="projectCheckpoint"></span><button class="btn tiny" id="projectCheckpointSave" type="button">ذخیره از همین چت</button></div>
+            <div class="project-checkpoint"><span id="projectCheckpoint"></span><button class="btn tiny" id="projectCheckpointSave" type="button">Save from this chat</button></div>
             <div class="project-actions">
-              <button class="btn primary" id="projectResume" type="button">گفتگوی تازه با این پروژه</button>
-              <button class="btn" id="projectAttach" type="button">وصل‌کردن چت فعلی</button>
-              <button class="btn danger" id="projectDelete" type="button">حذف پروژه</button>
+              <button class="btn primary" id="projectResume" type="button">New chat with this project</button>
+              <button class="btn" id="projectAttach" type="button">Link the current chat</button>
+              <button class="btn danger" id="projectDelete" type="button">Delete project</button>
             </div>
           </div>
         </div>
@@ -682,25 +699,25 @@
   <div class="modal-backdrop hidden" id="memoryModal">
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="memoryTitle">
       <header class="modal-head">
-        <div><h2 id="memoryTitle">حافظهٔ بلندمدت</h2><p>نکته‌هایی که آتریا در همهٔ گفتگوها به یاد دارد.</p></div>
-        <button class="icon-btn" id="memoryX" type="button" data-close title="بستن" aria-label="بستن"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <div><h2 id="memoryTitle">Long-term memory</h2><p>Things Atria remembers in every chat.</p></div>
+        <button class="icon-btn" id="memoryX" type="button" data-close title="Close" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
       </header>
       <div class="modal-body">
         <div class="key-row mem-add">
-          <textarea id="memInput" rows="2" dir="auto" aria-label="یادداشت تازه" placeholder="مثلاً: جواب‌ها را کوتاه و فارسی می‌خواهم"></textarea>
-          <button class="btn primary" id="memAdd" type="button">افزودن</button>
+          <textarea id="memInput" rows="2" dir="auto" aria-label="New note" placeholder="For example: I like short answers"></textarea>
+          <button class="btn primary" id="memAdd" type="button">Add</button>
         </div>
-        <input class="hidden" type="search" id="memSearch" dir="auto" autocomplete="off" placeholder="جست‌وجو در یادداشت‌ها" aria-label="جست‌وجو در یادداشت‌ها">
+        <input class="hidden" type="search" id="memSearch" dir="auto" autocomplete="off" placeholder="Search notes" aria-label="Search notes">
         <div class="mem-list" id="memList"></div>
-        <button class="btn danger hidden" id="memClear" type="button">پاک‌کردن همه</button>
+        <button class="btn danger hidden" id="memClear" type="button">Delete all notes</button>
       </div>
     </section>
   </div>
 
   <!-- palette -->
   <div class="modal-backdrop top hidden" id="cmdk">
-    <section class="modal cmdk" role="dialog" aria-modal="true" aria-label="جست‌وجو">
-      <div class="cmdk-field"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="text" id="cmdkInput" dir="auto" autocomplete="off" placeholder="گفتگو یا کاری را پیدا کن" aria-label="جست‌وجوی گفتگوها و کارها" spellcheck="false"></div>
+    <section class="modal cmdk" role="dialog" aria-modal="true" aria-label="Search">
+      <div class="cmdk-field"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="text" id="cmdkInput" dir="auto" autocomplete="off" placeholder="Find a chat or an action" aria-label="Search chats and actions" spellcheck="false"></div>
       <div class="cmdk-list" id="cmdkList"></div>
     </section>
   </div>
@@ -709,19 +726,19 @@
   <div class="modal-backdrop hidden" id="tokenGuide">
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="tokenGuideTitle">
       <header class="modal-head">
-        <div><h2 id="tokenGuideTitle">توکن حساب DeepSeek</h2></div>
-        <button class="icon-btn" id="tokenGuideX" type="button" data-close title="بستن" aria-label="بستن"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <div><h2 id="tokenGuideTitle">DeepSeek account token</h2></div>
+        <button class="icon-btn" id="tokenGuideX" type="button" data-close title="Close" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
       </header>
       <div class="modal-body">
         <ol class="guide-list">
-          <li>در مرورگر وارد <bdi dir="ltr">chat.deepseek.com</bdi> شو.</li>
-          <li>با <bdi dir="ltr">F12</bdi> ابزار توسعه را باز کن و به زبانهٔ <bdi dir="ltr">Console</bdi> برو.</li>
-          <li>این دستور را بزن و متنی را که برمی‌گردد کپی کن:
+          <li data-t="token-1">Sign in to <bdi dir="ltr">chat.deepseek.com</bdi> in your browser.</li>
+          <li data-t="token-2">Open the developer tools with <bdi dir="ltr">F12</bdi> and go to the <bdi dir="ltr">Console</bdi> tab.</li>
+          <li>Run this command and copy the text it returns:
             <code class="code-hint" dir="ltr">JSON.parse(localStorage.getItem("userToken")).value</code></li>
-          <li>متن را در خانهٔ توکن همین اتصال بگذار.</li>
+          <li>Paste the text into the token field of this connection.</li>
         </ol>
-        <p class="fhint">مقدار کامل <bdi dir="ltr">userToken</bdi> از <bdi dir="ltr">Application › Local Storage</bdi> هم پذیرفته می‌شود.</p>
-        <p class="note-warn">این راه رسمی نیست. DeepSeek ممکن است آن را محدود کند، و توکن حدود یک روز اعتبار دارد.</p>
+        <p class="fhint" data-t="token-3">The complete <bdi dir="ltr">userToken</bdi> value from <bdi dir="ltr">Application › Local Storage</bdi> is accepted too.</p>
+        <p class="note-warn">This route is unofficial. DeepSeek may restrict it, and a token lasts about one day.</p>
       </div>
     </section>
   </div>
@@ -730,35 +747,35 @@
   <div class="modal-backdrop hidden" id="scheduleModal">
     <section class="modal wide" role="dialog" aria-modal="true" aria-labelledby="scheduleTitle">
       <header class="modal-head">
-        <div><h2 id="scheduleTitle">زمان‌بندی</h2><p>آتریا سر وقت کار را انجام می‌دهد و جواب را در چت «نتیجهٔ زمان‌بندی‌ها» می‌گذارد. اگر برنامه بسته باشد، نوبت عقب‌افتاده یک بار بعد از بازشدن اجرا می‌شود.</p></div>
-        <button class="icon-btn" id="scheduleX" type="button" data-close title="بستن" aria-label="بستن"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <div><h2 id="scheduleTitle">Schedule</h2><p>Atria does the task on time and puts the answer in the “Schedule results” chat. If the app was closed, a missed run happens once after it opens.</p></div>
+        <button class="icon-btn" id="scheduleX" type="button" data-close title="Close" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
       </header>
       <div class="split even">
         <div class="split-main sched-form">
-          <h3 id="schedFormTitle">کار تازه</h3>
-          <div class="field"><label class="flabel" for="schedLabel">نام</label><input type="text" id="schedLabel" dir="auto" maxlength="120" placeholder="مثلاً خبرهای صبح"></div>
-          <div class="field"><label class="flabel" for="schedPrompt">آتریا چه کند؟</label><textarea id="schedPrompt" rows="4" dir="auto" maxlength="4000" placeholder="مثلاً: سه خبر مهم فناوری را پیدا کن و خلاصه‌شان را با لینک بنویس"></textarea></div>
+          <h3 id="schedFormTitle">New task</h3>
+          <div class="field"><label class="flabel" for="schedLabel">Name</label><input type="text" id="schedLabel" dir="auto" maxlength="120" placeholder="For example: morning news"></div>
+          <div class="field"><label class="flabel" for="schedPrompt">What should Atria do?</label><textarea id="schedPrompt" rows="4" dir="auto" maxlength="4000" placeholder="For example: find three important technology stories and summarize them with links"></textarea></div>
           <div class="row2">
-            <div class="field"><label class="flabel" for="schedWhen">نوبت اول</label><input type="datetime-local" id="schedWhen" dir="ltr" step="60"></div>
-            <div class="field"><label class="flabel" for="schedRepeat">تکرار</label>
-              <select id="schedRepeat"><option value="0">یک‌بار</option><option value="60">هر ساعت</option><option value="1440">هر روز</option><option value="10080">هر هفته</option><option value="custom">فاصلهٔ دلخواه</option></select></div>
+            <div class="field"><label class="flabel" for="schedWhen">First run</label><input type="datetime-local" id="schedWhen" dir="ltr" step="60"></div>
+            <div class="field"><label class="flabel" for="schedRepeat">Repeat</label>
+              <select id="schedRepeat"><option value="0">Once</option><option value="60">Every hour</option><option value="1440">Every day</option><option value="10080">Every week</option><option value="custom">Custom interval</option></select></div>
           </div>
-          <div class="field hidden" id="schedEveryRow"><label class="flabel" for="schedEvery">هر چند دقیقه؟</label><input type="number" id="schedEvery" min="1" max="525600" step="1" dir="ltr" value="30"></div>
+          <div class="field hidden" id="schedEveryRow"><label class="flabel" for="schedEvery">Every how many minutes?</label><input type="number" id="schedEvery" min="1" max="525600" step="1" dir="ltr" value="30"></div>
           <div class="form-actions">
-            <button class="btn primary" id="schedAdd" type="button">افزودن کار</button>
-            <button class="btn hidden" id="schedCancel" type="button">انصراف از ویرایش</button>
+            <button class="btn primary" id="schedAdd" type="button">Add task</button>
+            <button class="btn hidden" id="schedCancel" type="button">Cancel editing</button>
           </div>
         </div>
         <div class="split-main sched-side">
-          <h3>کارهای ثبت‌شده</h3>
+          <h3>Scheduled tasks</h3>
           <div class="sched-list" id="schedList"></div>
           <div class="sched-conn" id="schedConn">
-            <h3>اتصال زمان‌بندی‌ها</h3>
+            <h3>Connection for scheduled tasks</h3>
             <span class="fhint" id="schedConnLabel"></span>
             <div class="key-row">
-              <select id="schedConnPick" aria-label="اتصال"></select>
-              <button class="btn" id="schedConnSave" type="button">استفاده</button>
-              <button class="btn danger hidden" id="schedConnClear" type="button">حذف</button>
+              <select id="schedConnPick" aria-label="Connection"></select>
+              <button class="btn" id="schedConnSave" type="button">Use</button>
+              <button class="btn danger hidden" id="schedConnClear" type="button">Delete it</button>
             </div>
           </div>
         </div>
@@ -770,21 +787,21 @@
   <div class="modal-backdrop hidden" id="snippetsModal">
     <section class="modal wide" role="dialog" aria-modal="true" aria-labelledby="snippetsTitle">
       <header class="modal-head">
-        <div><h2 id="snippetsTitle">متن‌های آماده</h2><p>در جعبهٔ نوشتن <bdi dir="ltr">/</bdi> و نام متن را بزن تا جایش بنشیند.</p></div>
-        <button class="icon-btn" id="snippetsX" type="button" data-close title="بستن" aria-label="بستن"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <div><h2 id="snippetsTitle">Snippets</h2><p data-t="snippet-use">Type <bdi dir="ltr">/</bdi> and a snippet's name in the message box to insert it.</p></div>
+        <button class="icon-btn" id="snippetsX" type="button" data-close title="Close" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
       </header>
       <div class="split">
         <aside class="split-side">
-          <button class="btn full" id="snipNew" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>متن جدید</button>
+          <button class="btn full" id="snipNew" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Add snippet</button>
           <div class="pick-list" id="snipList"></div>
         </aside>
         <div class="split-main">
           <h3 id="snipTitle"></h3>
-          <div class="field"><label class="flabel" for="snipName">نام</label><input type="text" id="snipName" dir="auto" maxlength="40" spellcheck="false" autocomplete="off" placeholder="report"></div>
-          <div class="field"><label class="flabel" for="snipText">متن</label><textarea id="snipText" rows="8" dir="auto" placeholder="متنی که جای نام می‌نشیند"></textarea></div>
+          <div class="field"><label class="flabel" for="snipName">Name</label><input type="text" id="snipName" dir="auto" maxlength="40" spellcheck="false" autocomplete="off" placeholder="report"></div>
+          <div class="field"><label class="flabel" for="snipText">Text</label><textarea id="snipText" rows="8" dir="auto" placeholder="The text that replaces the name"></textarea></div>
           <div class="form-actions">
-            <button class="btn primary" id="snipSave" type="button">ذخیره</button>
-            <button class="btn danger" id="snipDelete" type="button">حذف</button>
+            <button class="btn primary" id="snipSave" type="button">Save</button>
+            <button class="btn danger" id="snipDelete" type="button">Delete it</button>
           </div>
         </div>
       </div>
@@ -796,13 +813,13 @@
     <section class="modal small" role="dialog" aria-modal="true" aria-labelledby="updatePromptTitle">
       <header class="modal-head">
         <div><h2 id="updatePromptTitle"></h2></div>
-        <button class="icon-btn" id="updateModalX" type="button" data-close title="بستن" aria-label="بستن"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <button class="icon-btn" id="updateModalX" type="button" data-close title="Close" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
       </header>
       <div class="modal-body">
         <p id="updatePromptBody"></p>
         <div class="form-actions">
           <button class="btn primary" id="updatePromptYes" type="button"></button>
-          <button class="btn" id="updatePromptNo" type="button" data-close>بعداً</button>
+          <button class="btn" id="updatePromptNo" type="button" data-close>Later</button>
         </div>
         <p class="fhint" id="updatePromptStatus" aria-live="polite"></p>
       </div>
@@ -823,11 +840,14 @@
     </section>
   </div>
 
-  <div class="menu model-menu hidden" id="modelMenu" role="dialog" aria-label="انتخاب مدل"></div>
-  <div class="menu access-menu hidden" id="accessMenu" role="menu" aria-label="دسترسی کدکس"></div>
-  <div class="menu project-menu hidden" id="projectMenu" aria-label="انتخاب پروژه"></div>
+  <div class="menu model-menu hidden" id="modelMenu" role="dialog" aria-label="Choose a model"></div>
+  <div class="menu access-menu hidden" id="accessMenu" role="menu" aria-label="Codex access"></div>
+  <div class="menu project-menu hidden" id="projectMenu" aria-label="Choose project"></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
+  <script src="js/lang.fa.js"></script>
+  <script src="js/lang.fa.engine.js"></script>
+  <script src="js/lang.js"></script>
   <script src="js/md.js"></script>
   <script src="js/bridge.js"></script>
   <script src="js/core.js"></script>

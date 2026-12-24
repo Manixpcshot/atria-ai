@@ -15,7 +15,7 @@
   for (const name of ['chat_send', 'chat_stop', 'chats_load', 'chats_sync', 'dirs_info',
     'memory_list', 'memory_add', 'memory_delete', 'memory_clear', 'app_meta',
     'list_models', 'test_connection', 'secret_set', 'secret_get', 'secret_delete',
-    'file_apply_edit', 'file_reject_edit', 'file_restore_backup',
+    'file_apply_edit', 'file_reject_edit', 'file_restore_backup', 'screenshot_read',
     'github_connect', 'github_status', 'github_disconnect', 'github_apply_action', 'github_reject_action',
     'open_pending_url', 'reject_pending_url', 'open_link', 'command_apply_command', 'command_reject_command', 'command_stop_command',
     'code_decide', 'project_overview', 'project_entries', 'project_file', 'project_diff', 'project_suggest',

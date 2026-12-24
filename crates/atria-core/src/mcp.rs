@@ -60,27 +60,27 @@ impl McpServer {
 
     pub fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() {
-            return Err("نام سرور MCP خالی است".into());
+            return Err("The MCP server name is empty".into());
         }
         if self.command.trim().is_empty() {
-            return Err("دستور (Command) سرور MCP خالی است".into());
+            return Err("The MCP server command is empty".into());
         }
         if self.args.len() > MAX_ARGS {
-            return Err(format!("حداکثر {MAX_ARGS} آرگومان مجاز است"));
+            return Err(format!("At most {MAX_ARGS} arguments are allowed"));
         }
         if self.args.iter().any(|a| a.chars().count() > MAX_ARG_LEN) {
-            return Err(format!("هر آرگومان حداکثر {MAX_ARG_LEN} کاراکتر"));
+            return Err(format!("Each argument can have at most {MAX_ARG_LEN} characters"));
         }
         if self.env.len() > 16 {
-            return Err("حداکثر 16 متغیر محیطی مجاز است".into());
+            return Err("At most 16 environment variables are allowed".into());
         }
         for e in &self.env {
             if e.chars().count() > 512 {
-                return Err("هر متغیر محیطی حداکثر 512 کاراکتر (K=V)".into());
+                return Err("Each environment variable can have at most 512 characters (K=V)".into());
             }
-            let (k, _v) = e.split_once('=').ok_or("متغیر محیطی باید به شکل K=V باشد")?;
+            let (k, _v) = e.split_once('=').ok_or("An environment variable must look like K=V")?;
             if k.is_empty() || k != k.trim() || k.chars().any(|c| c.is_whitespace()) {
-                return Err("نام متغیر محیطی نامعتبر است".into());
+                return Err("The environment variable name is not valid".into());
             }
         }
         Ok(())
@@ -223,13 +223,13 @@ impl Rpc {
         cmd.process_group(0);
         let mut child = cmd.spawn().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                format!("برنامهٔ «{command}» روی این کامپیوتر پیدا نشد؛ اول باید نصب شود")
+                format!("The program “{command}” was not found on this computer. Install it first")
             } else {
-                format!("اجرای «{command}» ممکن نبود: {e}")
+                format!("“{command}” could not be started: {e}")
             }
         })?;
         let stdin = child.stdin.take();
-        let stdout = child.stdout.take().ok_or("stdout در دسترس نیست")?;
+        let stdout = child.stdout.take().ok_or("stdout is not available")?;
         let complaints = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         if let Some(mut stderr) = child.stderr.take() {
             let kept = complaints.clone();
@@ -268,7 +268,7 @@ impl Rpc {
                 Ok(()) => stdin.flush().await,
                 Err(e) => Err(e),
             },
-            None => return Err("گفتگو با سرور MCP تمام شده است".into()),
+            None => return Err("The session with the MCP server has ended".into()),
         };
         match sent {
             Ok(()) => Ok(()),
@@ -280,9 +280,9 @@ impl Rpc {
     /// Why the server is gone, in its own words when it left any.
     async fn ended(&mut self) -> String {
         let status = tokio::time::timeout(Duration::from_secs(2), self.child.wait()).await;
-        let mut message = "سرور MCP پیش از پاسخ بسته شد".to_string();
+        let mut message = "The MCP server closed before it answered".to_string();
         if let Some(code) = status.ok().and_then(Result::ok).and_then(|s| s.code()) {
-            message.push_str(&format!(" (کد خروجی {code})"));
+            message.push_str(&format!(" (exit code {code})"));
         }
         tokio::time::sleep(Duration::from_millis(100)).await; // the last lines arrive late
         message + &self.last_words()
@@ -305,8 +305,8 @@ impl Rpc {
             line.clear();
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             let n = match tokio::time::timeout(remaining, self.stdout.read_until(b'\n', &mut line)).await {
-                Ok(read) => read.map_err(|e| format!("خواندن خروجی سرور MCP شکست خورد: {e}"))?,
-                Err(_) => return Err(format!("سرور MCP در {} ثانیه جواب نداد{}", timeout.as_secs(), self.last_words())),
+                Ok(read) => read.map_err(|e| format!("The output of the MCP server could not be read: {e}"))?,
+                Err(_) => return Err(format!("The MCP server did not answer within {} seconds{}", timeout.as_secs(), self.last_words())),
             };
             if n == 0 {
                 return Err(self.ended().await);
@@ -331,7 +331,7 @@ impl Rpc {
             if v.get("id").and_then(serde_json::Value::as_u64) == Some(id) {
                 if let Some(err) = v.get("error") {
                     let msg = err.get("message").and_then(serde_json::Value::as_str).unwrap_or("unknown");
-                    return Err(format!("خطای سرور MCP: {msg}"));
+                    return Err(format!("MCP server error: {msg}"));
                 }
                 return Ok(v.get("result").cloned().unwrap_or(serde_json::Value::Null));
             }
@@ -411,7 +411,7 @@ async fn call_tool_impl(server: &McpServer, tool: &str, args: &serde_json::Value
     let result = rpc.wait(2, CALL_TIMEOUT).await?;
     rpc.close().await;
     if result.get("isError").and_then(serde_json::Value::as_bool) == Some(true) {
-        return Err(collapse_content(&result).unwrap_or("سرور MCP خطا گزارش کرد".into()));
+        return Err(collapse_content(&result).unwrap_or("The MCP server reported an error".into()));
     }
     Ok(collapse_content(&result).unwrap_or_default())
 }
@@ -439,7 +439,7 @@ fn collapse_content(result: &serde_json::Value) -> Option<String> {
                     if !out.is_empty() {
                         out.push('\n');
                     }
-                    out.push_str(&format!("[محتوای {other} — فقط متن پشتیبانی می‌شود]"));
+                    out.push_str(&format!("[{other} content; only text is supported]"));
                 }
                 _ => {}
             }
@@ -453,7 +453,7 @@ fn truncate_chars(s: &str, max: usize) -> String {
         return s.to_string();
     }
     let cut: String = s.chars().take(max).collect();
-    format!("{cut} … [متن ابزار بیشتر از {max} کاراکتر بود و کوتاه شد]")
+    format!("{cut} … [the tool text was longer than {max} characters and was cut]")
 }
 
 /// The tools of every configured server, asked all at the same time unless the
@@ -682,6 +682,6 @@ require('readline').createInterface({ input: process.stdin }).on('line', (line) 
         let s = "a".repeat(20_000);
         let t = truncate_chars(&s, 16_000);
         assert!(t.chars().count() < 16_200);
-        assert!(t.contains("کوتاه شد"));
+        assert!(t.contains("was cut"));
     }
 }

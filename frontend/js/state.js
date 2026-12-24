@@ -9,6 +9,7 @@ const DEFAULTS = {
   model: 'Atria-Dawn-Preview',
   thinking: true,
   codex: false,
+  language: LANG, // 'en' or 'fa'
   theme: 'dawn', // or 'terminal'
   zoom: 1,
   more_contrast: false,
@@ -38,6 +39,7 @@ const DEFAULTS = {
 };
 const ZOOMS = [0.9, 1, 1.15, 1.3];
 const LS_SETTINGS = 'atria.settings.v2';
+const LS_LANG_SEEN = 'atria.lang.v1';
 const LS_CHATS = 'atria.chats.v1';
 const LS_CURRENT = 'atria.current.v1';
 const LS_CONNS = 'atria.conns.v1';
@@ -80,6 +82,7 @@ function loadSettings() {
   if (!['read', 'ask', 'auto'].includes(s.code_access)) s.code_access = DEFAULTS.code_access;
   if (!['dawn', 'terminal'].includes(s.theme)) s.theme = DEFAULTS.theme;
   if (!ZOOMS.includes(s.zoom)) s.zoom = 1;
+  s.language = LANG;
   s.downloads_root = typeof s.downloads_root === 'string' ? s.downloads_root : '';
   s.mcp_servers = Array.isArray(s.mcp_servers) ? s.mcp_servers : [];
   return s;
@@ -96,16 +99,23 @@ function saveSettingsSoon() {
   clearTimeout(saveSetTimer);
   saveSetTimer = setTimeout(() => { saveSetTimer = 0; saveSettings(); }, 250);
 }
-// Moves users who are still on the old stock persona (or an empty one) to the
-// current text. Custom prompts are left alone.
+// Moves users who are still on a stock persona to the current text of their
+// language. Custom prompts are left alone; an empty one is filled only once,
+// because later it is a choice.
 function migratePersona() {
-  if (localStorage.getItem('atria.persona.v2')) return;
-  const cur = st.settings.system || '';
-  if (!cur.trim() || cur.trim() === PERSONA_LEGACY.trim()) {
+  const cur = String(st.settings.system || '').trim();
+  const stock = [PERSONA_LEGACY, PERSONA_FA, PERSONA_EN].some((x) => x.trim() === cur);
+  const first = !localStorage.getItem('atria.persona.v2');
+  if (cur !== PERSONA.trim() && (stock || (!cur && first))) {
     st.settings.system = PERSONA;
     saveSettings();
   }
   localStorage.setItem('atria.persona.v2', '1');
+}
+// The names the app gives to chats follow its language; the user's own do not.
+function localTitle(chat) {
+  for (const own of [t('New chat'), t('Schedule results')]) if (chat.title !== own && sameText(chat.title, own)) chat.title = own;
+  return chat;
 }
 
 /* ---------------- conversations ---------------- */
@@ -113,7 +123,7 @@ function migratePersona() {
 function loadChats() {
   try {
     const list = JSON.parse(localStorage.getItem(LS_CHATS) || '[]');
-    return Array.isArray(list) ? list.filter((c) => c && c.id && Array.isArray(c.messages)) : [];
+    return Array.isArray(list) ? list.filter((c) => c && c.id && Array.isArray(c.messages)).map(localTitle) : [];
   } catch { return []; }
 }
 function currentChat() { return st.chats.find((c) => c.id === st.currentId) || null; }
@@ -199,6 +209,7 @@ async function restoreFromDisk() {
       try { c = JSON.parse(raw); } catch { continue; }
       if (!c || !c.id || !Array.isArray(c.messages) || goneChats.has(c.id)) continue;
       found++;
+      localTitle(c);
       const local = byId.get(c.id);
       const keep = local ? newerChat(local, c) : c;
       if (keep === local) dirtyChats.add(c.id); // the last write before closing did not reach the disk
@@ -218,13 +229,13 @@ async function restoreFromDisk() {
     renderProjectChip();
     syncChips();
   } catch (e) {
-    toast('خواندن گفتگوها از دیسک ناموفق بود: ' + errText(e), 'err');
+    toast(t('Could not read the chats from disk: {0}', errText(e)), 'err');
   }
 }
 function renderStorage() {
   if (!els.storageBox || !diskDirs) return;
   els.storageBox.innerHTML = '';
-  for (const [label, value] of [['گفتگوها', diskDirs.chats], ['ورک‌اسپیس', diskDirs.workspace], ['حافظه', diskDirs.memory]]) {
+  for (const [label, value] of [[t('Chats'), diskDirs.chats], [t('Workspace'), diskDirs.workspace], [t('Memory'), diskDirs.memory]]) {
     els.storageBox.appendChild(h('div.st-row', null, h('b', { text: label }), h('span', { text: String(value || '') })));
   }
 }

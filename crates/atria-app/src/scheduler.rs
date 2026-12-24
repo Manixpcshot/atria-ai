@@ -210,7 +210,7 @@ fn fire_job(root: &Path, job: &ScheduledJob) -> ScheduleResult {
             label: job.label.clone(),
             ran_at,
             prompt: job.prompt.clone(),
-            output: "زمان اجرای وظیفه فرا رسید ولی برنامه بسته بود یا ارتباط زمان‌بندی ذخیره نشده است؛ این ثبت در اولین بازگشایی آتریا به چت «⏰ زمان‌بندی‌ها» منتقل می‌شود.".to_string(),
+            output: "The task was due, but the app was closed or no connection is saved for scheduled tasks. This note moves to the “Schedule results” chat the next time Atria opens.".to_string(),
             is_error: false,
             caught_up: true,
         };
@@ -223,7 +223,7 @@ fn fire_job(root: &Path, job: &ScheduledJob) -> ScheduleResult {
             label: job.label.clone(),
             ran_at,
             prompt: job.prompt.clone(),
-            output: "ارتباط زمان‌بندی نامعتبر است (آدرس پایه خالی)؛ وظیفه اجرا نشد.".to_string(),
+            output: "The connection for scheduled tasks is not valid (empty base URL), so the task did not run.".to_string(),
             is_error: true,
             caught_up: false,
         };
@@ -236,7 +236,7 @@ fn fire_job(root: &Path, job: &ScheduledJob) -> ScheduleResult {
         model: conn.model,
         max_tokens: 2048,
         temperature: 0.4,
-        system: "تو دستیار آتریای داری یک وظیفهٔ زمان‌بندی‌شدهٔ کوتاه را اجرا می‌کنی. پاسخ خلاصه و کاربردی بده.".to_string(),
+        system: "You are Atria, carrying out a short scheduled task for the user. Give a brief, useful answer in the language of the task.".to_string(),
         stream: false,
         tools: false,
         tool_use_enabled: false,
@@ -264,7 +264,7 @@ fn fire_job(root: &Path, job: &ScheduledJob) -> ScheduleResult {
         mcp_servers: Vec::new(),
     };
     let prompt = format!(
-        "[وظیفهٔ زمان‌بندی‌شده: {}] {}\n\nخروجی کوتاه بده.",
+        "[Scheduled task: {}] {}\n\nKeep the output short.",
         job.label, job.prompt
     );
     let messages = vec![atria_core::Message {
@@ -290,7 +290,7 @@ fn fire_job(root: &Path, job: &ScheduledJob) -> ScheduleResult {
             ran_at,
             prompt: job.prompt.clone(),
             output: if out.final_text.trim().is_empty() {
-                "(بدون خروجی)".to_string()
+                "(no output)".to_string()
             } else {
                 out.final_text.chars().take(8_000).collect()
             },
@@ -302,7 +302,7 @@ fn fire_job(root: &Path, job: &ScheduledJob) -> ScheduleResult {
             label: job.label.clone(),
             ran_at,
             prompt: job.prompt.clone(),
-            output: format!("اجرای وظیفه ناکام بود: {e}"),
+            output: format!("The task failed: {e}"),
             is_error: true,
             caught_up: false,
         },

@@ -940,11 +940,11 @@ fn plain_letters(text: &str) -> String {
 /// Readable text of a PDF, pages separated by an empty line.
 pub fn text(bytes: &[u8]) -> Result<String, String> {
     if !bytes[..bytes.len().min(1024)].windows(5).any(|w| w == b"%PDF-") {
-        return Err("این فایل PDF معتبر نیست".into());
+        return Err("This PDF file is not valid".into());
     }
     let encrypted = find(bytes, 0, b"/Encrypt").is_some_and(|at| bytes.get(at + 8).is_some_and(|c| is_space(*c) || *c == b'<'));
     if encrypted {
-        return Err("این PDF رمزگذاری شده است و متن آن خوانده نمی‌شود".into());
+        return Err("This PDF is encrypted, so its text cannot be read".into());
     }
     let doc = Doc::load(bytes);
     let mut pages = Vec::new();
@@ -967,7 +967,7 @@ pub fn text(bytes: &[u8]) -> Result<String, String> {
         }
     }
     if pages.is_empty() {
-        return Err("متنی در این PDF پیدا نشد؛ احتمالاً صفحه‌ها تصویر اسکن‌شده هستند (تصویر صفحه را با مدل بینایی‌دار بفرست)".into());
+        return Err("No text found in this PDF. The pages are probably scanned images (send a picture of the page to a model that can see images)".into());
     }
     Ok(pages.join("\n\n"))
 }
@@ -1064,6 +1064,6 @@ mod tests {
     #[test]
     fn encrypted_files_are_refused() {
         let error = text(b"%PDF-1.4\ntrailer << /Encrypt 5 0 R >>").unwrap_err();
-        assert!(error.contains("رمزگذاری"), "{error}");
+        assert!(error.contains("encrypted"), "{error}");
     }
 }

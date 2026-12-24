@@ -3,42 +3,63 @@
 'use strict';
 
 const TOOL_META = {
-  calculator: ['ماشین‌حساب', 'calc'],
-  current_time: ['ساعت و تاریخ', 'clock'],
-  remember: ['ذخیره در حافظه', 'memory'],
-  recall: ['جست‌وجوی حافظه', 'memory'],
-  list_files: ['فهرست فایل‌ها', 'folder'],
-  read_file: ['خواندن فایل', 'file'],
-  write_file: ['نوشتن فایل', 'edit'],
-  edit_file: ['ویرایش فایل', 'edit'],
-  extract_text: ['بازیافت متن از فایل', 'file'],
-  run_command: ['اجرای دستور', 'terminal'],
-  run_code: ['اجرای کد', 'terminal'],
-  bash: ['اجرای دستور', 'terminal'],
-  start_process: ['اجرا در پس‌زمینه', 'terminal'],
-  process_output: ['خروجی فرایند', 'terminal'],
-  stop_process: ['توقف فرایند', 'stop'],
-  search_files: ['جست‌وجو در کد', 'search'],
-  find_files: ['پیدا کردن فایل', 'folder'],
-  git_changes: ['تغییرهای git', 'branch'],
-  update_plan: ['نقشهٔ کار', 'plan'],
-  system_info: ['اطلاعات سیستم', 'system'],
-  open_windows_settings: ['بازکردن تنظیمات ویندوز', 'system'],
-  web_search: ['جست‌وجوی وب', 'search'],
-  multi_search: ['چند جست‌وجوی وب', 'search'],
-  open_web_page: ['خواندن صفحهٔ وب', 'globe'],
-  open_url: ['بازکردن در مرورگر', 'globe'],
-  download_web_file: ['دانلود فایل وب', 'download'],
-  pinterest_tag_images: ['دانلود تصاویر پینترست', 'download'],
-  github_search: ['جست‌وجوی GitHub', 'branch'],
-  github_get_repository: ['اطلاعات مخزن GitHub', 'branch'],
-  github_list_issues: ['فهرست issueهای GitHub', 'branch'],
-  github_list_pull_requests: ['فهرست pull requestها', 'branch'],
-  github_read_file: ['خواندن فایل GitHub', 'branch'],
-  github_propose_change: ['پیش‌نویس تغییر GitHub', 'branch'],
+  calculator: [t('Calculator'), 'calc'],
+  current_time: [t('Time and date'), 'clock'],
+  remember: [t('Save to memory'), 'memory'],
+  recall: [t('Search memory'), 'memory'],
+  list_files: [t('List files'), 'folder'],
+  read_file: [t('Read file'), 'file'],
+  write_file: [t('Write file'), 'edit'],
+  edit_file: [t('Edit file'), 'edit'],
+  extract_text: [t('Extract text from file'), 'file'],
+  run_command: [t('Run command'), 'terminal'],
+  run_code: [t('Run code'), 'terminal'],
+  bash: [t('Run command'), 'terminal'],
+  start_process: [t('Run in background'), 'terminal'],
+  process_output: [t('Process output'), 'terminal'],
+  stop_process: [t('Stop process'), 'stop'],
+  search_files: [t('Search code'), 'search'],
+  find_files: [t('Find a file'), 'folder'],
+  git_changes: [t('Git changes'), 'branch'],
+  update_plan: [t('Plan'), 'plan'],
+  system_info: [t('System info'), 'system'],
+  list_apps: [t('List apps'), 'list'],
+  open_app: [t('Open app'), 'open'],
+  open_path: [t('Open file or folder'), 'open'],
+  list_windows: [t('List windows'), 'windows'],
+  window_action: [t('Switch window'), 'windows'],
+  clipboard: [t('Clipboard'), 'paste'],
+  media_control: [t('Media keys'), 'speaker'],
+  screenshot: [t('Screenshot'), 'camera'],
+  open_windows_settings: [t('Open Windows settings'), 'system'],
+  web_search: [t('Web search'), 'search'],
+  multi_search: [t('Several web searches'), 'search'],
+  open_web_page: [t('Read web page'), 'globe'],
+  open_url: [t('Open in browser'), 'globe'],
+  download_web_file: [t('Download web file'), 'download'],
+  pinterest_tag_images: [t('Download Pinterest images'), 'download'],
+  github_search: [t('Search GitHub'), 'branch'],
+  github_get_repository: [t('GitHub repository info'), 'branch'],
+  github_list_issues: [t('List GitHub issues'), 'branch'],
+  github_list_pull_requests: [t('List pull requests'), 'branch'],
+  github_read_file: [t('Read GitHub file'), 'branch'],
+  github_propose_change: [t('Draft GitHub change'), 'branch'],
 };
+const COMPUTER_TOOLS = ['system_info', 'list_apps', 'open_app', 'open_path', 'list_windows', 'window_action', 'clipboard',
+  'media_control', 'screenshot', 'open_windows_settings'];
+// What an action or a filter of a tool is called.
+const TOOL_WORDS = {
+  read: t('Read'), write: t('Copy text'),
+  focus: t('Bring to front'), minimize: t('Minimize'), maximize: t('Maximize'), restore: t('Restore size'),
+  play_pause: t('Play or pause'), next: t('Next track'), previous: t('Previous track'), stop: t('Stop'),
+  mute: t('Mute'), volume_up: t('Louder'), volume_down: t('Quieter'), set_volume: t('Volume'),
+  day: t('last day'), week: t('last week'), month: t('last month'), year: t('last year'),
+};
+function toolWord(key) { return Object.hasOwn(TOOL_WORDS, key) ? TOOL_WORDS[key] : ''; }
 function isMcpTool(name) { return String(name || '').startsWith('mcp__'); }
-function toolLabel(name) { return isMcpTool(name) ? 'ابزار MCP' : (TOOL_META[name] || ['ابزار'])[0]; }
+// Saved chats carry the title of their time; a known tool is named in the language of now.
+function toolTitle(name, given) { return TOOL_META[name] ? toolLabel(name) : given || toolLabel(name); }
+function toolLabel(name) { return isMcpTool(name) ? t('MCP tool') : (TOOL_META[name] || [t('Tool')])[0]; }
 function toolIcon(name) { return isMcpTool(name) ? 'conn' : (TOOL_META[name] || ['', 'tool'])[1]; }
 
 // The one thing worth reading about a call: the command, path, query or link.
@@ -48,27 +69,33 @@ function toolDesc(name, input) {
     case 'start_process':
     case 'run_command': return v('command');
     case 'run_code': return (v('lang') ? v('lang') + ': ' : '') + clip(v('code').trim().split('\n')[0], 120);
-    case 'multi_search': return Array.isArray(input && input.queries) ? input.queries.join(' + ') : '';
-    case 'web_search':
+    case 'multi_search':
+    case 'web_search': return [Array.isArray(input && input.queries) ? input.queries.join(' + ') : v('query'), v('site'), toolWord(v('recency'))].filter(Boolean).join(' · ');
     case 'recall': return v('query');
-    case 'open_web_page':
+    case 'open_web_page': return v('url') + (v('find') ? ' · ' + t('look for “{0}”', v('find')) : Number(v('start')) ? ' · ' + t('from character {0}', num(v('start'))) : '');
     case 'open_url': return v('url');
     case 'download_web_file': return v('url') || v('path');
     case 'search_files': return v('query') + (v('glob') || v('path') ? ' · ' + [v('path'), v('glob')].filter(Boolean).join('/') : '');
-    case 'find_files': return v('pattern') || v('path') || 'همهٔ پروژه';
+    case 'find_files': return v('pattern') || v('path') || t('Whole project');
     case 'git_changes': return v('path');
     case 'process_output':
     case 'stop_process': return v('id');
     case 'update_plan': return planSummary(planSteps(input));
-    case 'read_file': return v('path') + (v('offset') ? ' · از خط ' + faNum(v('offset')) : '');
+    case 'read_file': return v('path') + (v('offset') ? t(' · from line {0}', num(v('offset'))) : '');
     case 'extract_text':
     case 'write_file':
     case 'edit_file': return v('path');
-    case 'list_files': return v('path') || 'ورک‌اسپیس';
+    case 'list_files': return v('path') || t('Workspace');
     case 'calculator': return v('expression');
     case 'remember': return v('title') || v('text') || v('content');
     case 'open_windows_settings': return v('area');
-    case 'current_time':
+    case 'open_app': return v('name');
+    case 'list_apps': return v('search');
+    case 'open_path': return v('path');
+    case 'clipboard': case 'window_action': return toolWord(v('action'));
+    case 'media_control': return toolWord(v('action')) + (v('action') === 'set_volume' && v('level') ? ' ' + num(v('level')) + '%' : '');
+    case 'screenshot': return input && input.all_screens ? t('All screens') : '';
+    case 'current_time': case 'list_windows':
     case 'system_info': return '';
     default: {
       const first = input && typeof input === 'object'
@@ -83,7 +110,7 @@ function fmtInput(input, name) {
   try { s = JSON.stringify(input ?? {}, null, 2); } catch { s = String(input); }
   // A GitHub change is approved from this text, so it must be complete.
   const limit = name === 'github_propose_change' ? 36000 : name === 'update_plan' ? 14000 : 4000;
-  return s.length > limit ? s.slice(0, limit) + '\n… (' + faNum(s.length) + ' نویسه؛ پیش‌نمایش ناقص است)' : s;
+  return s.length > limit ? t('{0}\n… ({1} characters; the preview is incomplete)', s.slice(0, limit), num(s.length)) : s;
 }
 // Long output is cut before it is saved, but never its markers: the one that
 // allows undoing an automatic edit comes last.
@@ -98,10 +125,13 @@ function clipOutput(name, output) {
 /* ---------------- what a finished call says ---------------- */
 
 const COMMAND_TOOLS = ['run_command', 'run_code', 'bash'];
+// Up to 0.32 the engine wrote these lines in Persian; saved chats still have them.
+const COMMAND_REPORT = /(?:Exit code|کد خروجی): (-?\d+)(?:\n(?:Folder|پوشهٔ اجرا): ([^\n]*))?\n(?:Output|خروجی):\n?([\s\S]*)$/;
+const EXIT_LINE = /(?:Exit code|کد خروجی): (-?\d+)/;
 // The engine's report of a command: its exit code, folder and output.
 function commandResult(name, output) {
   if (!COMMAND_TOOLS.includes(name)) return null;
-  const m = /کد خروجی: (-?\d+)(?:\nپوشهٔ اجرا: ([^\n]*))?\nخروجی:\n?([\s\S]*)$/.exec(String(output || ''));
+  const m = COMMAND_REPORT.exec(String(output || ''));
   return m ? { exit: Number(m[1]), cwd: m[2] || '', text: m[3] } : null;
 }
 // Terminal text as it looks at the end: without colour codes, and with only the
@@ -142,9 +172,9 @@ function planSteps(input) {
 function planSummary(steps) {
   if (!steps.length) return '';
   const now = steps.find((x) => x.status === 'active');
-  return `${faNum(steps.filter((x) => x.status === 'done').length)} از ${faNum(steps.length)}` + (now ? ' · ' + now.title : '');
+  return t('{0} of {1}{2}', num(steps.filter((x) => x.status === 'done').length), num(steps.length), now ? ' · ' + now.title : '');
 }
-const PLAN_STATE = { done: 'انجام شد', active: 'در حال انجام', pending: 'مانده' };
+const PLAN_STATE = { done: t('Done'), active: t('In progress'), pending: t('To do') };
 function planEl(steps) {
   return h('ol.plan', null, steps.map((x) => h('li.plan-step', { cls: x.status, title: PLAN_STATE[x.status] },
     h('i.plan-dot', null, x.status === 'done' ? iconEl('check') : null), h('span', { text: x.title, attrs: { dir: 'auto' } }))));
@@ -152,7 +182,7 @@ function planEl(steps) {
 
 function planCardEl(steps) {
   return h('div.plan-card', null, h('div.plan-head', null, iconEl('plan'), h('b', { text: toolLabel('update_plan') }),
-    h('span', { text: `${faNum(steps.filter((x) => x.status === 'done').length)} از ${faNum(steps.length)}` })), planEl(steps));
+    h('span', { text: t('{0} of {1}', num(steps.filter((x) => x.status === 'done').length), num(steps.length)) })), planEl(steps));
 }
 
 /* ---------------- the card ---------------- */
@@ -164,7 +194,7 @@ function toolCardEl(item, pending) {
   const card = h('div.tool-card', { cls: pending ? 'pending' : '', data: { tool: item.name || '' } },
     h('button.tool-head', { onclick: toggle },
       iconEl(toolIcon(item.name), 'tool-ic'),
-      h('span.tool-label', { text: item.title || toolLabel(item.name) }),
+      h('span.tool-label', { text: toolTitle(item.name, item.title) }),
       h('span.tool-desc', { attrs: { dir: 'auto' } }),
       h('span.tool-stat'),
       h('span.tool-state'),
@@ -178,7 +208,7 @@ function toolCardEl(item, pending) {
       h('pre.tool-out.hidden', { attrs: { dir: 'auto' } })));
   card._item = item;
   card._t0 = Date.now();
-  setToolState(card, pending ? 'در حال آماده‌سازی…' : 'در حال اجرا…');
+  setToolState(card, pending ? t('Getting ready…') : t('Running…'));
   if (item.in) paintToolInput(card);
   return card;
 }
@@ -200,7 +230,8 @@ function inputText(name, input) {
     case 'read_file': case 'list_files': case 'extract_text': case 'search_files': case 'find_files': case 'git_changes':
     case 'web_search': case 'multi_search': case 'open_web_page': case 'open_url': case 'recall': case 'calculator':
     case 'process_output': case 'stop_process': case 'update_plan': return '';
-    default: return null;
+    case 'clipboard': return String(input.text || '');
+    default: return COMPUTER_TOOLS.includes(name) ? '' : null;
   }
 }
 function paintToolInput(card) {
@@ -216,6 +247,25 @@ function paintToolInput(card) {
   const line = card.querySelector('.tool-desc');
   line.textContent = item.desc || toolDesc(item.name, input);
   line.title = line.textContent;
+}
+// The engine's own sentences in the language of the app. What a file, page or
+// command holds stays as it is.
+function saidByEngine(item, text) {
+  return item.ok === false || COMPUTER_TOOLS.includes(item.name) || reviewKind(item.name) === 'edit' ? engineText(text) : text;
+}
+// The picture of a screenshot, read from disk when the card is opened.
+const SHOT = /\[ATRIA_SCREENSHOT:(shot-\d+\.png)\]\s*$/;
+function paintShot(card, item) {
+  const m = item.name === 'screenshot' && item.ok && SHOT.exec(String(item.out || ''));
+  if (!m || card.querySelector('.tool-shot')) return;
+  const box = h('button.tool-shot', { title: t('Full size'), onclick: (e) => { e.stopPropagation(); box.classList.toggle('full'); } });
+  card.querySelector('.tool-io').appendChild(box);
+  const load = () => window.__atria.screenshot_read({ name: m[1] })
+    .then((data) => box.appendChild(h('img', { alt: t('Screenshot'), src: 'data:image/png;base64,' + data })))
+    .catch((e) => box.replaceWith(h('div.tool-shot-gone', { text: errText(e) })));
+  if (typeof IntersectionObserver !== 'function') { load(); return; }
+  const seen = new IntersectionObserver((entries) => { if (entries.some((x) => x.isIntersecting)) { seen.disconnect(); load(); } });
+  seen.observe(box);
 }
 function setToolOutput(card, text) {
   const node = card.querySelector('.tool-out');
@@ -234,8 +284,9 @@ function paintToolResult(card, item) {
   const diffAt = raw.indexOf(DIFF_HEAD);
   const run = commandResult(item.name, raw);
   setToolTail(card, run ? run.text : '');
-  if (run) setToolOutput(card, cleanTerminal(run.text).trim() || 'بدون خروجی');
-  else setToolOutput(card, stagedText(diffAt >= 0 ? raw.slice(0, diffAt) : raw));
+  if (run) setToolOutput(card, cleanTerminal(run.text).trim() || t('No output'));
+  else setToolOutput(card, saidByEngine(item, stagedText(diffAt >= 0 ? raw.slice(0, diffAt) : raw)));
+  paintShot(card, item);
   if (diffAt >= 0) {
     renderDiff(card, raw);
     setHidden(card.querySelector('.tool-in'), true); // the diff already shows the content
@@ -243,20 +294,20 @@ function paintToolResult(card, item) {
     stat.textContent = '';
     stat.appendChild(statEl(diffStat(raw)));
   }
-  const took = item.ms >= 2000 ? '، ' + tookText(item.ms) : ''; // «·» beside a Persian digit looks like «۰»
+  const took = item.ms >= 2000 ? t(', {0}', tookText(item.ms)) : ''; // “·” beside a Persian digit looks like “۰”
   if (review) paintReview(card, review.kind, review.id);
   else if (item.state) paintDecision(card, item);
-  else if (run && run.exit) setToolState(card, 'کد خروجی ' + faNum(run.exit) + took, 'bad');
-  else if (item.ok === false) setToolState(card, 'خطا' + took, 'bad');
-  else if (item.ok) setToolState(card, 'انجام شد' + took, 'ok');
-  else setToolState(card, 'ناتمام', '');
+  else if (run && run.exit) setToolState(card, t('Exit code {0}{1}', num(run.exit), took), 'bad');
+  else if (item.ok === false) setToolState(card, t('Error{0}', took), 'bad');
+  else if (item.ok) setToolState(card, t('Done{0}', took), 'ok');
+  else setToolState(card, t('Not finished'), '');
   if (!review && !item.state && item.ok !== null) setToolSum(card, resultText(item), failed ? 'bad' : 'ok');
   if (!review && canUndo(item)) paintUndo(card, item);
 }
 
 /* ---------------- an action that waits for the user right now ---------------- */
 
-// With «با اجازهٔ من» the engine stops at each edit and command until the user
+// With “Ask me first” the engine stops at each edit and command until the user
 // decides. The card shows what it is about; the buttons are above the composer.
 function paintQuestion(card, preview) {
   if (preview) {
@@ -268,7 +319,7 @@ function paintQuestion(card, preview) {
   }
   card.classList.remove('pending');
   card.classList.add('needs-approval', 'open');
-  setToolState(card, 'منتظر اجازهٔ تو', 'warn');
+  setToolState(card, t('Waiting for your permission'), 'warn');
 }
 
 /* ---------------- diff ---------------- */
@@ -276,11 +327,11 @@ function paintQuestion(card, preview) {
 const DIFF_HEAD = '--- current\n+++ proposed\n';
 const STAGED_NOTE = /^This edit is staged only and has NOT been applied\.[^\n]*\n?/;
 // The card shows the command and its state already; only the folder is new.
-const STAGED_COMMAND = /^این دستور هنوز اجرا نشده است\.[^\n]*\n\s*دستور: [\s\S]*\n(پوشهٔ اجرا: [^\n]*)$/;
+const STAGED_COMMAND = /^(?:This command has not run yet|این دستور هنوز اجرا نشده است)\.[^\n]*\n\s*(?:Command|دستور): [\s\S]*\n(?:Folder|پوشهٔ اجرا): ([^\n]*)$/;
 function stagedText(output) {
   const text = clearMarkerOutput(output).replace(STAGED_NOTE, '').trim();
   const command = STAGED_COMMAND.exec(text);
-  return command ? command[1] : text;
+  return command ? t('Folder: {0}', command[1]) : text;
 }
 const DIFF_MAX_LINES = 600;
 const DIFF_FIRST_LINES = 13; // what the terminal design shows of a closed card; the same number is in its stylesheet
@@ -295,7 +346,7 @@ function renderDiff(card, rawOutput) {
   const io = card.querySelector('.tool-io');
   io.appendChild(box);
   card.classList.add('has-diff');
-  if (lines.length > DIFF_FIRST_LINES) io.dataset.more = `… ${faNum(lines.length - DIFF_FIRST_LINES)} خط دیگر`;
+  if (lines.length > DIFF_FIRST_LINES) io.dataset.more = t('… {0} more line{s}', num(lines.length - DIFF_FIRST_LINES));
 }
 // Each line carries its number in the file as `data-n`; the text stays as it is,
 // so a copied diff is still a diff.
@@ -314,7 +365,7 @@ function addDiffLines(box, lines) {
     }
     box.appendChild(node);
   }
-  if (lines.length > DIFF_MAX_LINES) box.appendChild(h('div.dl-head', { text: `… ${faNum(lines.length - DIFF_MAX_LINES)} خط دیگر نمایش داده نشد`, attrs: { dir: 'rtl' } }));
+  if (lines.length > DIFF_MAX_LINES) box.appendChild(h('div.dl-head', { text: t('… {0} more line{s} not shown', num(lines.length - DIFF_MAX_LINES)), attrs: { dir: 'rtl' } }));
 }
 
 /* ---------------- approval ---------------- */
@@ -324,31 +375,31 @@ function addDiffLines(box, lines) {
 const REVIEWS = {
   edit: {
     marker: 'PENDING_EDIT', tools: ['write_file', 'edit_file'],
-    note: 'فایل هنوز تغییر نکرده است.', yes: 'اعمال تغییر', no: 'رد', busy: 'در حال اعمال…',
+    note: t('The file has not changed yet.'), yes: t('Apply change'), no: t('Reject'), busy: t('Applying…'),
     apply: (id) => window.__atria.file_apply_edit({ id }), reject: (id) => window.__atria.file_reject_edit({ id }),
-    applied: 'اعمال شد', rejected: 'رد شد', undone: 'برگردانده شد', failed: 'اعمال نشد', retry: true,
+    applied: t('Applied'), rejected: t('Rejected'), undone: t('Reverted'), failed: t('Not applied'), retry: true,
   },
   command: {
     marker: 'PENDING_COMMAND', tools: ['run_command', 'run_code'],
-    note: 'دستور هنوز اجرا نشده است.', yes: 'اجرا', no: 'رد', busy: 'در حال اجرا…',
+    note: t('The command has not run yet.'), yes: t('Run'), no: t('Reject'), busy: t('Running…'),
     apply: (id) => window.__atria.command_apply_command({ id }), reject: (id) => window.__atria.command_reject_command({ id }),
     stop: (id) => window.__atria.command_stop_command({ id }),
-    applied: 'اجرا شد', rejected: 'رد شد', failed: 'اجرا نشد',
+    applied: t('Ran'), rejected: t('Rejected'), failed: t('Did not run'),
   },
   github: {
     marker: 'PENDING_GITHUB', tools: ['github_propose_change'],
-    note: 'هنوز چیزی به GitHub فرستاده نشده است.', yes: 'ارسال به GitHub', no: 'رد', busy: 'در حال ارسال…',
+    note: t('Nothing has been sent to GitHub yet.'), yes: t('Send to GitHub'), no: t('Reject'), busy: t('Sending…'),
     apply: (id) => window.__atria.github_apply_action({ id }), reject: (id) => window.__atria.github_reject_action({ id }),
-    applied: 'به GitHub فرستاده شد', rejected: 'رد شد', failed: 'نتیجه نامشخص',
+    applied: t('Sent to GitHub'), rejected: t('Rejected'), failed: t('Result unknown'),
   },
   url: {
     marker: 'PENDING_URL', tools: ['open_url'],
-    note: 'مرورگر هنوز باز نشده است.', yes: 'بازکردن', no: 'رد', busy: 'در حال بازکردن…',
+    note: t('The browser has not opened yet.'), yes: t('Open'), no: t('Reject'), busy: t('Opening…'),
     apply: (id) => window.__atria.open_pending_url({ id }), reject: (id) => window.__atria.reject_pending_url({ id }),
-    applied: 'باز شد', rejected: 'رد شد', failed: 'باز نشد',
+    applied: t('Opened'), rejected: t('Rejected'), failed: t('Did not open'),
   },
 };
-const MARKERS = /\[ATRIA_(?:PENDING_EDIT|PENDING_COMMAND|PENDING_GITHUB|PENDING_URL|BACKUP|GITHUB_APPLIED|DIFF_STAT):[A-Za-z0-9_-]+\]/g;
+const MARKERS = /\[ATRIA_(?:PENDING_EDIT|PENDING_COMMAND|PENDING_GITHUB|PENDING_URL|BACKUP|GITHUB_APPLIED|DIFF_STAT|SCREENSHOT):[A-Za-z0-9_.-]+\]/g;
 function clearMarkerOutput(value) { return String(value || '').replace(MARKERS, '').trim(); }
 function reviewKind(name) { return Object.keys(REVIEWS).find((k) => REVIEWS[k].tools.includes(name)) || ''; }
 function pendingReview(name, output) {
@@ -366,7 +417,7 @@ function saveFlowItem(item) {
 }
 function reviewBox(card) {
   let box = card.querySelector('.tool-review');
-  if (!box) { box = h('div.tool-review', { attrs: { role: 'group', 'aria-label': 'بازبینی' } }); card.appendChild(box); }
+  if (!box) { box = h('div.tool-review', { attrs: { role: 'group', 'aria-label': t('Review') } }); card.appendChild(box); }
   box.innerHTML = '';
   return box;
 }
@@ -374,7 +425,7 @@ function paintReview(card, kind, id) {
   const spec = REVIEWS[kind];
   const item = card._item;
   card.classList.add('needs-approval', 'open');
-  setToolState(card, 'منتظر تأیید تو', 'warn');
+  setToolState(card, t('Waiting for your approval'), 'warn');
   const box = reviewBox(card);
   const note = h('span.review-note', { text: spec.note, attrs: { role: 'status' } });
   const yes = h('button.btn.primary.review-yes', { text: spec.yes });
@@ -391,17 +442,17 @@ function paintReview(card, kind, id) {
     lock(true);
     note.textContent = spec.busy;
     if (spec.stop) { // a build may take minutes
-      no.textContent = 'توقف';
+      no.textContent = t('Stop');
       no.disabled = false;
-      no.onclick = () => { no.disabled = true; note.textContent = 'در حال توقف…'; spec.stop(id).catch(() => {}); };
+      no.onclick = () => { no.disabled = true; note.textContent = t('Stopping…'); spec.stop(id).catch(() => {}); };
       no.focus();
     }
     try {
       decide('applied', appliedOutput(kind, item.out, String(await spec.apply(id) || '')));
     } catch (e) {
       const message = errText(e);
-      if (spec.retry || message.includes('توکن GitHub در تنظیمات ذخیره نشده')) {
-        note.textContent = 'انجام نشد: ' + message;
+      if (spec.retry || /No GitHub token is saved/.test(String((e && e.message) || e))) {
+        note.textContent = t('Not done: {0}', message);
         lock(false);
         return;
       }
@@ -410,8 +461,8 @@ function paintReview(card, kind, id) {
       if (kind === 'github') spec.reject(id).catch(() => {});
       decide('failed', (stagedText(item.out) + '\n\n' + message).trim());
       reviewBox(card).appendChild(h('span.review-note', { text: kind === 'github'
-        ? 'معلوم نیست GitHub تغییر را گرفته یا نه. مخزن را ببین و اگر لازم بود از آتریا پیش‌نویس تازه بخواه.'
-        : 'برای تلاش دوباره همین کار را از آتریا بخواه.' }));
+        ? t('It is not known whether GitHub received the change. Check the repository and ask Atria for a new draft if needed.')
+        : t('To try again, ask Atria for the same thing.') }));
     }
   };
   no.onclick = async () => {
@@ -419,7 +470,7 @@ function paintReview(card, kind, id) {
     try {
       await spec.reject(id);
       decide('rejected', stagedText(item.out));
-    } catch (e) { note.textContent = 'رد نشد: ' + errText(e); lock(false); }
+    } catch (e) { note.textContent = t('Not rejected: {0}', errText(e)); lock(false); }
   };
   box.appendChild(note);
   box.appendChild(no);
@@ -443,13 +494,13 @@ function paintDecision(card, item) {
   card.dataset.state = item.state || '';
   const box = card.querySelector('.tool-review');
   if (box) box.remove();
-  const exit = kind === 'command' && item.state === 'applied' ? /کد خروجی: (-?\d+)/.exec(item.out || '') : null;
-  if (exit && exit[1] !== '0') setToolState(card, 'اجرا شد، کد خروجی ' + faNum(exit[1]), 'bad');
+  const exit = kind === 'command' && item.state === 'applied' ? EXIT_LINE.exec(item.out || '') : null;
+  if (exit && exit[1] !== '0') setToolState(card, t('Ran, exit code {0}', num(exit[1])), 'bad');
   else setToolState(card, spec[item.state] || '', { applied: 'ok', failed: 'bad' }[item.state] || '');
   if (String(item.out || '').includes(DIFF_HEAD)) return;
   const run = commandResult(item.name, item.out);
   setToolTail(card, run ? run.text : '');
-  setToolOutput(card, run ? cleanTerminal(run.text).trim() || 'بدون خروجی' : clearMarkerOutput(item.out));
+  setToolOutput(card, run ? cleanTerminal(run.text).trim() || t('No output') : clearMarkerOutput(item.out));
 }
 async function undoEdit(item) {
   const backup = /\[ATRIA_BACKUP:([A-Za-z0-9_-]+)\]/.exec(item.out || '');
@@ -464,14 +515,14 @@ function paintUndo(card, item) {
   const backup = /\[ATRIA_BACKUP:([A-Za-z0-9_-]+)\]/.exec(item.out || '');
   if (!backup) return;
   const box = reviewBox(card);
-  const note = h('span.review-note', { text: 'نسخهٔ قبلی فایل نگه داشته شده است.', attrs: { role: 'status' } });
-  const undo = h('button.btn.review-undo', { text: 'برگرداندن نسخهٔ قبلی', onclick: async () => {
+  const note = h('span.review-note', { text: t('The previous version of the file was kept.'), attrs: { role: 'status' } });
+  const undo = h('button.btn.review-undo', { text: t('Restore the previous version'), onclick: async () => {
     undo.disabled = true;
     try {
       await undoEdit(item);
       paintDecision(card, item);
       codeChanged();
-    } catch (e) { note.textContent = 'برگردانده نشد: ' + errText(e); undo.disabled = false; }
+    } catch (e) { note.textContent = t('Not reverted: {0}', errText(e)); undo.disabled = false; }
   } });
   box.appendChild(note);
   box.appendChild(undo);

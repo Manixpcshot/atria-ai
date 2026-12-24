@@ -3,7 +3,7 @@
 
 const MAX_CTX_MSGS = 48;
 
-// مدل مؤثرِ اتصال فعال: انتخاب فعلی اگر مجاز باشد، وگرنه آخرین مدل همین اتصال، وگرنه اولی
+// The model in use: the current choice if the connection has it, else its last one, else its first.
 function effModel() {
   const conn = activeConn();
   if (!conn) return '';
@@ -20,7 +20,7 @@ function roughTokens(text) {
 function summarizeOlder(messages, maxChars) {
   const lines = [];
   for (const m of messages) {
-    const role = m.role === 'user' ? 'کاربر' : 'دستیار';
+    const role = m.role === 'user' ? t('User') : t('Assistant');
     let text = msgText(m).replace(/\s+/g, ' ').trim();
     if (!text) continue;
     const cap = m.role === 'user' ? 360 : 220;
@@ -37,10 +37,10 @@ function wireMessage(m) {
   for (const im of m.images || []) if (im && im.data) content.push({ type: 'image', data: im.data, media: im.media });
   for (const fl of m.files || []) {
     if (typeof fl.text === 'string') {
-      content.push({ type: 'text', text: '📎 فایل «' + fl.name + '» (' + (fl.kind === 'text' ? 'پیوست' : 'متن استخراج‌شده از پیوست') + '):\n' + fl.text });
+      content.push({ type: 'text', text: t('📎 File “{0}” ({1}):\n{2}', fl.name, fl.kind === 'text' ? t('Attachment') : t('text extracted from the attachment'), fl.text) });
     } else {
-      const where = fl.path ? '؛ یک نسخه در «' + fl.path + '» است' : '';
-      content.push({ type: 'text', text: '📎 فایل «' + fl.name + '» (' + (fl.size || 0) + ' بایت، باینری؛ متنش در دسترس نیست)' + where });
+      const where = fl.path ? t('; a copy is at “{0}”', fl.path) : '';
+      content.push({ type: 'text', text: t('📎 File “{0}” ({1} bytes, binary; its text is not available){2}', fl.name, fl.size || 0, where) });
     }
   }
   const text = msgText(m);
@@ -84,7 +84,7 @@ function promptOverhead(chat) {
   // Codex adds its instructions and what the engine tells about the project.
   const codex = codexOn(chat) ? roughTokens(CODEX_MODE_BLOCK) + 1200 : 0;
   return codex + roughTokens(st.settings.system || '') + roughTokens(projectContextText(projectForChat(chat))) +
-    (st.settings.full_access_mode === true ? 1600 : 0);
+    (st.settings.full_access_mode === true ? 1600 + (st.settings.computer_tools ? 1500 : 0) : 0);
 }
 function systemPromptFor(chat, summary) {
   const project = projectContextText(projectForChat(chat));
@@ -100,8 +100,7 @@ function renderContextMeter(result) {
   if (!els.ctxMeter) return;
   const pct = result ? result.percent : 0;
   setHidden(els.ctxMeter, pct < 40 && !(result && result.dropped));
-  els.ctxMeter.textContent = result && result.dropped ? `${faNum(result.dropped)} پیام خلاصه شد` : `${faNum(pct)}٪ از بودجهٔ گفتگو`;
-  els.ctxMeter.title = result ? `حدود ${fmtN(result.sentTokens)} از ${fmtN(result.budget)} توکن.` +
-    (result.dropped ? ` ${faNum(result.dropped)} پیام قدیمی‌تر فقط به شکل خلاصه برای مدل می‌رود.` : '') + ' بودجه را در «رفتار و پاسخ‌گویی» عوض کن.' : '';
+  els.ctxMeter.textContent = result && result.dropped ? t('{0} message{s} summarized', num(result.dropped)) : t('{0}% of the chat budget', num(pct));
+  els.ctxMeter.title = result ? t('About {0} of {1} tokens.{2} Change the budget under “Behavior”.', fmtN(result.sentTokens), fmtN(result.budget), result.dropped ? t(' {0} older message{s} reach the model only as a summary.', num(result.dropped)) : '') : '';
   els.ctxMeter.dataset.tone = pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : '';
 }

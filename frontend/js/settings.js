@@ -4,12 +4,12 @@
 let settingsTab = 'conn';
 
 const SETTINGS_TAB_COPY = {
-  conn: ['اتصال‌ها و مدل‌ها', 'سرویس‌هایی که آتریا با آن‌ها حرف می‌زند، کلیدها و مدل‌هایشان.'],
-  behavior: ['رفتار و پاسخ‌گویی', 'لحن، طول و شکل پاسخ‌ها.'],
-  look: ['ظاهر', 'طراحی، اندازهٔ نوشته‌ها و کلیدها.'],
-  access: ['دسترسی و ابزارها', 'آتریا به چه چیزهایی دست بزند و کِی از تو اجازه بگیرد.'],
-  integrations: ['GitHub و MCP', 'حساب GitHub و ابزارهای خارجی که به آتریا وصل می‌کنی.'],
-  sys: ['سیستم', 'به‌روزرسانی، شبکه و داده‌های روی همین رایانه.'],
+  conn: [t('Connections & models'), t('The services Atria talks to, their keys and models.')],
+  behavior: [t('Behavior'), t('Tone, length and form of the answers.')],
+  look: [t('Appearance'), t('Language, design, text size and keys.')],
+  access: [t('Access & tools'), t('What Atria may touch and when it asks you first.')],
+  integrations: [t('GitHub & MCP'), t('Your GitHub account and the external tools you connect to Atria.')],
+  sys: [t('System'), t('Updates, network and the data on this computer.')],
 };
 
 function stabGo(tab) {
@@ -63,7 +63,7 @@ function settingEntries() {
   const out = [];
   for (const body of document.querySelectorAll('.stab-body')) {
     const [section, about] = SETTINGS_TAB_COPY[body.dataset.tab];
-    out.push({ tab: body.dataset.tab, section: 'بخش', title: section, box: null, text: foldText(section), all: foldText(section + ' ' + about) });
+    out.push({ tab: body.dataset.tab, section: t('Section'), title: section, box: null, text: foldText(section), all: foldText(section + ' ' + about) });
     for (const name of body.querySelectorAll('.set-group > h3, .cx-sec > h3, .set-label, .flabel, .acc-copy > b, .look-copy > b, #connAdd')) {
       const heading = name.tagName === 'H3';
       const box = heading ? name : name.closest('.set-row, .field, .acc, .look') || name;
@@ -88,7 +88,7 @@ function paintSettingsSearch() {
   if (!query) { movePill(); return; }
   const hits = findSettings(query);
   for (const x of hits) els.settingsHits.appendChild(h('button.sp-hit', { onclick: () => showSetting(x) }, h('span', { text: x.title }), h('small', { text: x.section })));
-  if (!hits.length) els.settingsHits.appendChild(h('p', { text: 'تنظیمی با این نام پیدا نشد.' }));
+  if (!hits.length) els.settingsHits.appendChild(h('p', { text: t('No setting matches this.') }));
 }
 function clearSettingsSearch() {
   if (!els.settingsFind.value) return;
@@ -195,8 +195,8 @@ function bindSettings() {
   els.sysVal.oninput = () => { st.settings.system = els.sysVal.value; saveSettingsSoon(); };
   els.sysVal.onblur = saveSettings;
   els.sysReset.onclick = async () => {
-    if (st.settings.system === PERSONA) return toast('همین حالا متن پیش‌فرض است.', 'ok');
-    if (st.settings.system.trim() && !await ask({ title: 'متن پیش‌فرض برگردد؟', body: 'متنی که خودت نوشته‌ای پاک می‌شود.', yes: 'بازگرداندن', danger: true })) return;
+    if (st.settings.system === PERSONA) return toast(t('This is already the default text.'), 'ok');
+    if (st.settings.system.trim() && !await ask({ title: t('Restore the default text?'), body: t('The text you wrote is deleted.'), yes: t('Restore'), danger: true })) return;
     st.settings.system = PERSONA;
     els.sysVal.value = PERSONA;
     saveSettings();
@@ -221,14 +221,14 @@ function bindSettings() {
   renderMcpHub();
   mcpRender();
   bindNetwork();
-  els.btnRevealAtria.onclick = () => window.__atria.reveal_dir().catch((e) => toast('پوشه باز نشد: ' + errText(e), 'err'));
+  els.btnRevealAtria.onclick = () => window.__atria.reveal_dir().catch((e) => toast(t('Could not open the folder: {0}', errText(e)), 'err'));
   els.btnWipe.onclick = async () => {
     const count = st.chats.length;
-    if (!count) return toast('گفتگویی برای حذف نیست.', 'ok');
-    if (!await ask({ title: `حذف ${faNum(count)} گفتگو؟`, body: 'همهٔ گفتگوها از این رایانه پاک می‌شوند و راه برگشتی نیست.', yes: 'حذف همه', danger: true })) return;
+    if (!count) return toast(t('There are no chats to delete.'), 'ok');
+    if (!await ask({ title: t('Delete {0} chat{s}?', num(count)), body: t('All chats are deleted from this computer. This cannot be undone.'), yes: t('Delete all'), danger: true })) return;
     if (st.sending) stop();
     wipeChats();
-    toast('همهٔ گفتگوها حذف شدند.', 'ok');
+    toast(t('All chats deleted.'), 'ok');
   };
 }
 function refreshDlRootInfo() {
@@ -236,7 +236,7 @@ function refreshDlRootInfo() {
   if (!(window.__atria && window.__atria.downloads_root_info)) { els.dlRootInfo.textContent = ''; return; }
   window.__atria.downloads_root_info((st.settings.downloads_root || '').trim()).then((r) => {
     els.dlRootInfo.dataset.tone = r && r.error ? 'bad' : 'idle';
-    els.dlRootInfo.textContent = r && r.error ? r.error : r && r.resolved ? 'پوشهٔ مؤثر: ' + ltr(r.resolved) : '';
+    els.dlRootInfo.textContent = r && r.error ? errText(r.error) : r && r.resolved ? t('Folder in use: {0}', ltr(r.resolved)) : '';
   }).catch(() => { els.dlRootInfo.textContent = ''; });
 }
 
@@ -253,10 +253,10 @@ function syncAccess() {
   if (els.fullAccessVal) els.fullAccessVal.checked = full;
   if (els.accessAuto) els.accessAuto.checked = !full && auto;
   if (els.accessAsk) els.accessAsk.checked = !full && !auto;
-  if (els.agentToolsState) els.agentToolsState.textContent = full ? 'روشن' : 'خاموش';
+  if (els.agentToolsState) els.agentToolsState.textContent = full ? t('On') : t('Off');
   if (els.navAccessFlag) {
     els.navAccessFlag.classList.toggle('hidden', !full);
-    els.navAccessFlag.title = 'Full Access روشن است';
+    els.navAccessFlag.title = t('Full Access is on');
   }
 }
 function setAccessLevel(autonomous) {
@@ -264,24 +264,21 @@ function setAccessLevel(autonomous) {
   saveSettings();
   if (st.settings.full_access_mode === true) { setFullAccessMode(false); return; }
   syncAccess();
-  toast(autonomous ? 'پیوندهای عمومی بدون پرسش باز می‌شوند.' : 'پیش از هر اقدام از تو می‌پرسد.', 'ok');
+  toast(autonomous ? t('Public links open without asking.') : t('Asks you before every action.'), 'ok');
 }
 const SCOPE_LABEL = {
-  workspace: 'فقط ورک‌اسپیس',
-  profile: 'پروفایل کاربر، به‌جز مسیرهای محافظت‌شده',
-  system: 'کل سیستم، به‌جز مسیرهای محافظت‌شده',
+  workspace: t('Workspace only'),
+  profile: t('User profile, except protected paths'),
+  system: t('Whole system, except protected paths'),
 };
 async function setFullAccessMode(enabled) {
   const next = enabled === true;
   const repaint = () => { syncAccess(); syncChips(); };
   if (next === (st.settings.full_access_mode === true)) { repaint(); return false; }
   if (next && !await ask({
-    title: 'Full Access روشن شود؟',
-    body: 'آتریا بدون تأیید تک‌به‌تک دستور ترمینال اجرا می‌کند، فایل می‌نویسد، پیوند باز می‌کند، در GitHub تغییر می‌دهد و ابزارهای MCP را صدا می‌زند.\n\n'
-      + 'محدودهٔ نوشتن فایل: ' + SCOPE_LABEL[accessScope()] + '.\n'
-      + 'هر دستور حداکثر ۱۰ دقیقه و بدون دسترسی مدیر اجرا می‌شود و متن و خروجی‌اش در گفتگو می‌ماند. حذف مستقیم فایل، merge و تنظیمات و secrets در GitHub فعال نمی‌شوند.\n\n'
-      + 'خطر اصلی: متنِ یک صفحهٔ وب یا فایلِ نامطمئن می‌تواند مدل را به اجرای دستور مخرب بکشاند (prompt injection).',
-    yes: 'روشن کن',
+    title: t('Turn on Full Access?'),
+    body: t('Atria runs terminal commands, writes files, opens links, changes GitHub and calls MCP tools without asking each time.\n\nWhere it may write files: {0}.\nEach command runs for at most 10 minutes, without admin rights, and its text and output stay in the chat. Deleting files directly, merging, and GitHub settings and secrets stay off.\n\nThe main risk: text on a web page or in an untrusted file can trick the model into running a harmful command (prompt injection).', SCOPE_LABEL[accessScope()]),
+    yes: t('Turn on'),
     danger: true,
   })) { repaint(); return false; }
   st.settings.full_access_mode = next;
@@ -290,8 +287,8 @@ async function setFullAccessMode(enabled) {
   const stopping = !next && st.sending;
   if (stopping) stop();
   toast(next
-    ? 'Full Access روشن شد و از پیام بعدی کار می‌کند.'
-    : 'Full Access خاموش شد.' + (stopping ? ' پاسخ جاری هم متوقف می‌شود.' : ''), next ? 'warn' : 'ok');
+    ? t('Full Access is on and works from the next message.')
+    : t('Full Access is off.{0}', stopping ? t(' The current answer is stopped too.') : ''), next ? 'warn' : 'ok');
   return true;
 }
 
@@ -300,20 +297,20 @@ async function setFullAccessMode(enabled) {
 function paintGithubStatus(identity, error) {
   if (!els.githubStatus) return;
   if (error) {
-    els.githubStatus.textContent = 'وضعیت GitHub: ' + error;
+    els.githubStatus.textContent = t('GitHub status: {0}', error);
     return;
   }
   if (identity && identity.login) {
-    els.githubStatus.textContent = 'متصل با حساب ' + ltr('@' + identity.login) + '.';
+    els.githubStatus.textContent = t('Connected as {0}.', ltr('@' + identity.login));
     if (els.githubDisconnect) els.githubDisconnect.disabled = false;
   } else {
-    els.githubStatus.textContent = 'متصل نیست؛ خواندن مخزن‌های عمومی بدون توکن همچنان ممکن است.';
+    els.githubStatus.textContent = t('Not connected. Public repositories can still be read without a token.');
     if (els.githubDisconnect) els.githubDisconnect.disabled = true;
   }
 }
 async function refreshGithubStatus() {
   if (!els.githubStatus || !window.__atria || !window.__atria.github_status) return;
-  els.githubStatus.textContent = 'در حال بررسی مخزن امن سیستم…';
+  els.githubStatus.textContent = t("Checking the system's secure store…");
   try { paintGithubStatus(await window.__atria.github_status()); }
   catch (e) {
     paintGithubStatus(null, errText(e));
@@ -323,19 +320,19 @@ async function refreshGithubStatus() {
 async function connectGithub() {
   if (!els.githubTokenInput || !window.__atria || !window.__atria.github_connect) return;
   let token = String(els.githubTokenInput.value || '').trim();
-  if (!token) { toast('توکن را در همین بخش تنظیمات وارد کن؛ در چت نفرست.', 'warn'); return; }
+  if (!token) { toast(t('Enter the token here in Settings. Do not send it in the chat.'), 'warn'); return; }
   els.githubConnect.disabled = true;
-  els.githubStatus.textContent = 'در حال آزمون توکن و ذخیرهٔ امن…';
+  els.githubStatus.textContent = t('Testing the token and saving it securely…');
   try {
     const identity = await window.__atria.github_connect({ token });
     els.githubTokenInput.value = '';
     paintGithubStatus(identity);
-    toast('اتصال GitHub با موفقیت ذخیره شد.', 'ok');
+    toast(t('GitHub connected and saved.'), 'ok');
   } catch (e) {
     // The token stays in its field: the network may be all that failed.
-    const message = errText(e).split(token).join('[پنهان]');
+    const message = errText(e).split(token).join(t('[hidden]'));
     paintGithubStatus(null, message);
-    toast('ذخیرهٔ GitHub ناموفق بود؛ جزئیات در تنظیمات است.', 'err');
+    toast(t('GitHub could not be saved. Details are in Settings.'), 'err');
   } finally {
     token = '';
     els.githubConnect.disabled = false;
@@ -343,12 +340,12 @@ async function connectGithub() {
 }
 async function disconnectGithub() {
   if (!window.__atria || !window.__atria.github_disconnect) return;
-  if (!await ask({ title: 'قطع اتصال GitHub؟', body: 'توکن از این رایانه پاک می‌شود. خودِ توکن در GitHub معتبر می‌ماند؛ اگر دیگر لازمش نداری همان‌جا باطلش کن.', yes: 'قطع اتصال', danger: true })) return;
+  if (!await ask({ title: t('Disconnect GitHub?'), body: t('The token is removed from this computer. It stays valid on GitHub; revoke it there if you no longer need it.'), yes: t('Disconnect'), danger: true })) return;
   try {
     await window.__atria.github_disconnect();
     if (els.githubTokenInput) els.githubTokenInput.value = '';
     paintGithubStatus(null);
-    toast('اتصال GitHub قطع شد.', 'ok');
+    toast(t('GitHub disconnected.'), 'ok');
   } catch (e) { paintGithubStatus(null, errText(e)); }
 }
 
@@ -370,39 +367,39 @@ async function storeMcpEnv(sv) {
     await window.__atria.secret_set({ id: sv._envId, value: JSON.stringify(sv.env) });
     saveSettings();
   } catch (e) {
-    toast('مقدارهای محیطی ' + iso(sv.name) + ' در مخزن امن ذخیره نشد؛ فقط تا بستن برنامه می‌مانند.', 'err');
+    toast(t('The environment values of {0} could not be stored securely; they last only until the app closes.', iso(sv.name)), 'err');
   }
 }
 async function hydrateMcpEnv() {
   for (const sv of mcpServers()) {
-    if (/^در حال آزمون/.test(sv._status)) sv._status = ''; // the app was closed during a test
+    if (/^(?:Testing|در حال آزمون)/.test(sv._status)) sv._status = ''; // the app was closed during a test
     if (sv._envId) {
       try {
         const stored = await window.__atria.secret_get({ id: sv._envId });
         if (stored) sv.env = JSON.parse(stored);
       } catch (e) { // the names stay, so the user sees what is missing
         sv._ok = false;
-        sv._status = 'مقدارهای محیطی از مخزن امن خوانده نشد: ' + errText(e);
+        sv._status = t('The environment values could not be read from the secure store: {0}', errText(e));
       }
     } else await storeMcpEnv(sv); // values saved in plain text by older versions
   }
   saveSettings();
 }
-const MCP_BUSY = 'در حال آزمون… بار اول که برنامهٔ سرور دریافت می‌شود، شاید تا سه دقیقه طول بکشد.';
+const MCP_BUSY = t('Testing… The first run downloads the server program and can take up to three minutes.');
 function mcpRender() {
   if (!els.mcpList) return;
   els.mcpList.innerHTML = '';
   const servers = mcpServers();
-  if (!servers.length) { els.mcpList.appendChild(mk('div', 'mcp-empty', 'هنوز سرور MCP تعریف نکرده‌ای.')); return; }
+  if (!servers.length) { els.mcpList.appendChild(mk('div', 'mcp-empty', t('No MCP servers yet.'))); return; }
   servers.forEach((sv, i) => {
     const command = [sv.command || '', ...(Array.isArray(sv.args) ? sv.args : [])].join(' ');
     const card = h('div.mcp-card', null,
       h('div.mcp-head', null,
         h('span.mcp-name', { text: sv.name }),
-        h('button.btn.tiny', { text: 'آزمون', disabled: sv._status === MCP_BUSY, onclick: () => mcpTestServer(i) }),
-        h('button.btn.tiny.danger', { text: 'حذف', onclick: () => mcpRemoveServer(i) })),
+        h('button.btn.tiny', { text: t('Test'), disabled: sv._status === MCP_BUSY, onclick: () => mcpTestServer(i) }),
+        h('button.btn.tiny.danger', { text: t('Delete it'), onclick: () => mcpRemoveServer(i) })),
       h('div.mcp-cmd', { text: command, dir: 'ltr' }));
-    if (Array.isArray(sv._tools) && sv._tools.length) card.appendChild(h('div.mcp-tools', { text: 'ابزارها: ' + sv._tools.map((t) => t.name).join('، ') }));
+    if (Array.isArray(sv._tools) && sv._tools.length) card.appendChild(h('div.mcp-tools', { text: t('Tools: {0}', sv._tools.map((x) => x.name).join(t(', '))) }));
     if (sv._status) card.appendChild(h('div.mcp-status', { cls: sv._ok ? 'ok' : sv._status === MCP_BUSY ? '' : 'err', text: sv._status }));
     els.mcpList.appendChild(card);
   });
@@ -424,8 +421,8 @@ function splitWords(line) {
 function parseEnv(text) {
   const out = splitWords(text);
   const bad = out.find((x) => x.indexOf('=') < 1);
-  if (bad !== undefined) throw new Error('متغیر محیطی باید به شکل K=V باشد: ' + ltr(bad));
-  if (out.length > 16) throw new Error('حداکثر ۱۶ متغیر محیطی پذیرفته می‌شود.');
+  if (bad !== undefined) throw new Error(t('An environment variable must look like K=V: {0}', ltr(bad)));
+  if (out.length > 16) throw new Error(t('At most 16 environment variables are accepted.'));
   return out;
 }
 function mcpAddServer() {
@@ -433,10 +430,10 @@ function mcpAddServer() {
   const command = String(els.mcpCmd.value || '').trim();
   let env = [];
   try { env = parseEnv(els.mcpEnv.value); } catch (e) { return toast(errText(e), 'warn'); }
-  if (!name) return toast('نام سرور MCP را بنویس.', 'warn');
-  if (!command) return toast('دستور سرور MCP را بنویس.', 'warn');
+  if (!name) return toast(t("Enter the MCP server's name."), 'warn');
+  if (!command) return toast(t("Enter the MCP server's command."), 'warn');
   const servers = mcpServers();
-  if (servers.some((s) => String(s.name).toLowerCase() === name.toLowerCase())) return toast('سروری با همین نام داری.', 'warn');
+  if (servers.some((s) => String(s.name).toLowerCase() === name.toLowerCase())) return toast(t('You already have a server with this name.'), 'warn');
   servers.push({ name, command, args: splitWords(els.mcpArgs.value), env, _status: MCP_BUSY, _tools: [] });
   saveSettings();
   storeMcpEnv(servers[servers.length - 1]);
@@ -452,28 +449,28 @@ async function mcpTestServer(i) {
     const res = await window.__atria.mcp_test_server({ name: sv.name, command: sv.command, args: sv.args || [], env: sv.env || [] });
     sv._ok = true;
     sv._tools = (res && res.tools) || [];
-    sv._status = 'وصل شد، ' + faNum(sv._tools.length) + ' ابزار';
+    sv._status = t('Connected, {0} tool{s}', num(sv._tools.length));
   } catch (e) {
     sv._ok = false;
     sv._tools = [];
-    sv._status = 'وصل نشد: ' + errText(e);
+    sv._status = t('Not connected: {0}', errText(e));
   }
   saveSettings();
   mcpRender();
 }
 async function mcpRemoveServer(i) {
   const sv = mcpServers()[i];
-  if (!sv || !await ask({ title: 'حذف سرور ' + iso(sv.name) + '؟', body: 'دستور و متغیرهای محیطی ذخیره‌شده‌اش پاک می‌شوند.', yes: 'حذف سرور', danger: true })) return;
+  if (!sv || !await ask({ title: t('Delete server {0}?', iso(sv.name)), body: t('Its command and saved environment variables are deleted.'), yes: t('Delete server'), danger: true })) return;
   st.settings.mcp_servers = mcpServers().filter((x) => x !== sv);
   if (sv._envId) window.__atria.secret_delete({ id: sv._envId }).catch(() => {});
   saveSettings();
   mcpRender();
 }
 const MCP_HUB = [
-  { name: 'filesystem', command: 'npx', args: '-y @modelcontextprotocol/server-filesystem C:/files', env: '' , hint: 'دسترسی فایل‌های یک پوشه (مسیر را با پوشهٔ خودت عوض کن)' },
-  { name: 'memory', command: 'npx', args: '-y @modelcontextprotocol/server-memory', env: '', hint: 'حافظهٔ گراف‌محور MCP' },
-  { name: 'fetch', command: 'uvx', args: 'mcp-server-fetch', env: '', hint: 'خواندن محتوای پیوندها — به uv (پایتون) نیاز دارد' },
-  { name: 'github', command: 'npx', args: '-y @modelcontextprotocol/server-github', env: 'GITHUB_PERSONAL_ACCESS_TOKEN=', hint: 'ابزارهای GitHub — توکن را جلوی = بنویس. نگه‌داری این بسته متوقف شده؛ ابزار GitHub خود آتریا جایگزین بهتری است' },
+  { name: 'filesystem', command: 'npx', args: '-y @modelcontextprotocol/server-filesystem C:/files', env: '' , hint: t('Access to the files of one folder (change the path to your own)') },
+  { name: 'memory', command: 'npx', args: '-y @modelcontextprotocol/server-memory', env: '', hint: t("MCP's graph-based memory") },
+  { name: 'fetch', command: 'uvx', args: 'mcp-server-fetch', env: '', hint: t('Reads the content of links — needs uv (Python)') },
+  { name: 'github', command: 'npx', args: '-y @modelcontextprotocol/server-github', env: 'GITHUB_PERSONAL_ACCESS_TOKEN=', hint: t("GitHub tools — put the token after =. This package is no longer maintained; Atria's own GitHub tool is the better choice") },
 ];
 function renderMcpHub() {
   if (!els.mcpHub) return;
@@ -498,17 +495,17 @@ function bindNetwork() {
   els.netProxySave.onclick = async () => {
     try {
       await store();
-      paint('ok', els.netProxy.value.trim() ? 'پروکسی ذخیره شد؛ گفتگو، وب، GitHub و به‌روزرسانی از آن می‌گذرند.' : 'پروکسی خالی شد؛ اتصال مستقیم است.');
+      paint('ok', els.netProxy.value.trim() ? t('Proxy saved. Chats, web, GitHub and updates go through it.') : t('Proxy cleared. The connection is direct.'));
     } catch (e) { paint('err', errText(e)); }
   };
   els.netConnTest.onclick = async () => {
     const btn = els.netConnTest;
     btn.disabled = true;
-    paint('', 'در حال آزمون…');
+    paint('', t('Testing…'));
     try {
       await store(); // test what the field shows, not the last saved value
       const res = await window.__atria.invoke('net_test_conn', { baseUrl: (activeConn() || {}).base || '' });
-      paint(res.ok ? 'ok' : 'err', res.message);
+      paint(res.ok ? 'ok' : 'err', engineText(res.message));
     } catch (e) { paint('err', errText(e)); }
     finally { btn.disabled = false; }
   };
