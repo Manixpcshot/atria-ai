@@ -22,8 +22,11 @@ function chatPreview(c) {
 function renderConvList() {
   // A name being typed is left alone; the list is drawn again when it is done.
   if (!els.convList || els.convList.querySelector('.conv-rename')) return;
-  els.convList.innerHTML = '';
   if (els.frame.classList.contains('home')) paintWelcome(); // it lists the last chats too
+  moveRows(els.convList, drawConvList);
+}
+function drawConvList() {
+  els.convList.innerHTML = '';
   if (!st.chats.length) { els.convList.appendChild(h('div.empty-note', { text: t('No chats yet.') })); return; }
   const sorted = [...st.chats].sort((a, b) => chatTime(b) - chatTime(a));
   for (const [key, label] of CHAT_GROUPS) {
@@ -37,7 +40,7 @@ function convItemEl(c) {
   const running = !!(st.run && st.run.chatId === c.id);
   const project = projectForChat(c);
   const title = h('span.conv-title', { text: c.title || DEFAULT_TITLE, attrs: { dir: 'auto' } });
-  const item = h('div.conv', { cls: (c.id === st.currentId ? 'active' : '') + (c.pinned ? ' pinned' : '') + (running ? ' running' : '') });
+  const item = h('div.conv', { cls: (c.id === st.currentId ? 'active' : '') + (c.pinned ? ' pinned' : '') + (running ? ' running' : ''), data: { row: c.id } });
   const act = (name, label, fn, cls) => iconButton(name, label, (e) => { if (e && e.stopPropagation) e.stopPropagation(); fn(); }, 'conv-act ' + (cls || ''));
   item.appendChild(h('button.conv-main', { onclick: () => switchChat(c.id), title: `${iso(c.title || DEFAULT_TITLE)}\n${fullDateText(chatTime(c))}` },
     title,
@@ -201,7 +204,7 @@ const PALETTE_COMMANDS = [
   ['memory', t('Long-term memory'), () => openMemory()],
   ['terminal', t('Terminal'), () => openTerminal()],
   ['snippet', t('Snippets'), () => openSnippets()],
-  ['look', t('Switch design'), () => toggleTheme()],
+  ['look', t('Next design'), () => nextTheme()],
   ['gear', t('Settings'), () => openSettings()],
   ['globe', LANG === 'fa' ? 'English' : 'فارسی', () => setLanguage(LANG === 'fa' ? 'en' : 'fa')],
 ];

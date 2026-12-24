@@ -106,7 +106,7 @@ function flowSummary(flow) {
 // One group of steps between two pieces of text.
 function runPanelEl() {
   const box = h('div.run-panel', null,
-    h('button.run-head', { attrs: { 'aria-expanded': 'false' }, onclick: () => setPanelOpen(box, !box.classList.contains('open')) },
+    h('button.run-head', { attrs: { 'aria-expanded': 'false' }, onclick: () => fold(box.querySelector('.run-body'), () => setPanelOpen(box, !box.classList.contains('open'))) },
       h('span.run-orb'),
       h('span.run-title'),
       iconEl('chev', 'chev')),
@@ -369,8 +369,10 @@ function renderHistory(scroll = 'force') {
   els.messages.innerHTML = '';
   const live = st.run && chat && st.run.chatId === chat.id ? st.run.view : null;
   const filled = !!(chat && (chat.messages.length || live));
-  setHidden(els.empty, filled);
-  if (els.frame) els.frame.classList.toggle('home', !filled);
+  moveComposer(() => {
+    setHidden(els.empty, filled);
+    if (els.frame) els.frame.classList.toggle('home', !filled);
+  });
   if (!chat) return;
   for (const m of chat.messages) els.messages.appendChild(messageEl(m));
   if (live) els.messages.appendChild(live.wrap);

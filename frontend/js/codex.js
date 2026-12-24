@@ -270,9 +270,13 @@ function paintBench() {
   if (typing) { const again = pane.querySelector('.bench-find'); if (again) { again.focus(); again.setSelectionRange(caret, caret); } }
 }
 function openBenchTab(tab) {
-  bench.tab = tab;
-  els.benchPane.scrollTop = 0;
-  paintBench();
+  const moved = bench.tab !== tab;
+  slideLit(els.benchTabs, '.on', () => {
+    bench.tab = tab;
+    els.benchPane.scrollTop = 0;
+    paintBench();
+  });
+  if (moved) freshen(els.benchPane);
   if (tab === 'files' && !bench.tree.has('')) loadFolder('').then(paintBench);
   if (tab === 'procs') readTerm().then(watchProcesses); else watchProcesses();
 }

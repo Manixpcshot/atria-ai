@@ -82,7 +82,7 @@ function checkContract(cmd, args) {
 
 // The page with its scripts put in place, so nothing has to be fetched. It gets
 // an http origin, because a file:// page has no localStorage.
-const PAGE = read('frontend/index.html').replace(/<script src="(js\/[\w.]+)"><\/script>/g,
+const PAGE = read('frontend/index.html').replace(/<script src="(js\/[\w.-]+)"><\/script>/g,
   (_, src) => `<script>${read('frontend/' + src).replace(/<\/script/gi, '<\\/script')}\n//# sourceURL=${src}\n</script>`);
 
 const CONN = { id: 'k1', name: 'آتریا (رسمی)', kind: 'anthropic', base: 'https://api.atria-asi.ai', models: ['Atria-Dawn-Preview', 'atria-mini'], enabled: true, lastModel: 'Atria-Dawn-Preview', favorites: [] };
@@ -225,7 +225,7 @@ const chatsFixture = () => [
 
 await section('ساختار صفحه', async () => {
   const html = read('frontend/index.html');
-  const scripts = [...html.matchAll(/<script src="js\/([\w.]+)"/g)].map((m) => m[1]);
+  const scripts = [...html.matchAll(/<script src="js\/([\w.-]+)"/g)].map((m) => m[1]);
   eq('هر ماژول یک بار در صفحه است', [...scripts].sort(), readdirSync(join(ROOT, 'frontend/js')).sort());
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
   eq('شناسهٔ تکراری نیست', ids.filter((x, i) => ids.indexOf(x) !== i), []);
@@ -1293,8 +1293,9 @@ await section('ظاهر: دو طراحی', async () => {
   a0.close();
   ok('همهٔ قاعده‌ها فقط برای طراحی ترمینال‌اند', css.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^\s*[.#:*[]/.test(x)).every((x) => x.includes('[data-theme="terminal"]')));
   const tokens = (text) => new Set([...text.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
-  const known = new Set([...tokens(css), ...tokens(read('frontend/styles.css')), '--bench-w', '--depth']);
-  eq('هر متغیری که استایل‌ها می‌خواهند تعریف شده است', [...new Set([...(css + read('frontend/styles.css')).matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))].filter((x) => !known.has(x)), []);
+  const every = ['styles', 'themes', 'theme-terminal', 'motion'].map((x) => read(`frontend/${x}.css`)).join('\n');
+  const known = new Set([...tokens(every), '--bench-w', '--depth']);
+  eq('هر متغیری که استایل‌ها می‌خواهند تعریف شده است', [...new Set([...every.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))].filter((x) => !known.has(x)), []);
 
   const a = await launch({ chats: chatsFixture() });
   const root = a.w.document.documentElement;
@@ -1582,8 +1583,9 @@ await section('زبان', async () => {
   const pairs = fa.ev('LANG_FA');
   const said = await wholeApp(fa);
   eq('در فارسی هیچ متنی که ترجمه دارد انگلیسی نمانده', said.filter((x) => Object.hasOwn(pairs, x) && pairs[x] !== x), []);
-  // A whole English sentence without a pair would be shown as it is.
-  eq('در فارسی جملهٔ انگلیسی نیست', said.filter((x) => !PERSIAN.test(x) && /[a-z]+ [a-z]+ [a-z]+/i.test(x) && !/^(https?:|npx |npm |-y |OpenAI )/.test(x)), []);
+  // A whole English sentence without a pair would be shown as it is. Names of services stay.
+  const brands = new Set(Object.values(fa.ev('CONN_TEMPLATES')).map((x) => x.label));
+  eq('در فارسی جملهٔ انگلیسی نیست', said.filter((x) => !PERSIAN.test(x) && /[a-z]+ [a-z]+ [a-z]+/i.test(x) && !/^(https?:|npx |npm |-y |OpenAI )/.test(x) && !brands.has(x)), []);
   eq('خطای موتور فارسی گفته می‌شود', [fa.ev("errText('The page could not be loaded: The host answered HTTP 500')"), fa.ev("errText('something unknown')")],
     ['صفحه باز نشد: میزبان پاسخ HTTP 500 داد', 'something unknown']);
   eq('نتیجهٔ ابزار هم', fa.ev("resultText({ name: 'open_app', ok: true, out: 'Opened the app “Calculator”.' })"), 'برنامهٔ «Calculator» باز شد.');

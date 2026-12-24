@@ -133,6 +133,7 @@ async function copyWithFeedback(button, text) {
 /* ---------------- toasts ---------------- */
 
 // opts.action = { label, run } adds one button (used for Undo).
+let toastCount = 0;
 function toast(message, kind, opts) {
   if (!els.toasts) return null;
   const text = String(message);
@@ -145,14 +146,15 @@ function toast(message, kind, opts) {
   const leave = () => {
     clearTimeout(timer);
     node.classList.add('out');
-    setTimeout(() => node.remove(), 220);
+    setTimeout(() => moveRows(els.toasts, () => node.remove()), 200);
   };
   if (action) node.appendChild(h('button.toast-action', { text: action.label, onclick: () => { leave(); action.run(); } }));
   if (long || action) node.appendChild(iconButton('close', t('Dismiss'), leave, 'toast-x'));
   timer = setTimeout(leave, life);
   node.addEventListener('mouseenter', () => clearTimeout(timer));
   node.addEventListener('mouseleave', () => { clearTimeout(timer); timer = setTimeout(leave, 2000); });
-  els.toasts.appendChild(node);
+  node.dataset.row = String(++toastCount);
+  moveRows(els.toasts, () => els.toasts.appendChild(node));
   while (els.toasts.children.length > 4) els.toasts.children[0].remove();
   return node;
 }
@@ -239,6 +241,8 @@ function placeMenu(menu, anchor) {
   const top = above >= 8 ? above : Math.min(r.bottom + 8, window.innerHeight - box - 8);
   menu.style.left = left + 'px';
   menu.style.top = Math.max(8, top) + 'px';
+  // It grows out of the button that opened it.
+  menu.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px ${above >= 8 ? '100%' : '0'}`;
 }
 // Arrow keys, Home and End move between the buttons of a menu.
 function menuKeys(menu, event) {

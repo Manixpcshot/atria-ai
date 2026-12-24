@@ -1,20 +1,23 @@
-/* Atria UI · the two designs of the app. «Dawn» is the window with the horizon;
+/* Atria UI · the designs of the app. «Dawn» is the window with the horizon; day,
+ * midnight and aurora are the same window under another sky (themes.css);
  * «terminal» is a session in a terminal: a prompt, one line per action with its
- * result under it, and the keys that go with that. styles.css draws the first,
- * theme-terminal.css the second. */
+ * result under it, and the keys that go with that (theme-terminal.css). */
 'use strict';
 
-const THEMES = ['dawn', 'terminal'];
+const THEME_NAMES = { dawn: t('Dawn'), day: t('Day'), midnight: t('Midnight'), aurora: t('Aurora'), terminal: t('Terminal') };
 function theme() { return THEMES.includes(st.settings.theme) ? st.settings.theme : 'dawn'; }
 function terminalOn() { return theme() === 'terminal'; }
-function setTheme(name) {
+function setTheme(name, from) {
   if (!THEMES.includes(name) || name === theme()) return;
   st.settings.theme = name;
   saveSettings();
-  paintTheme();
+  changeLook(paintTheme, from);
 }
-function toggleTheme() { setTheme(terminalOn() ? 'dawn' : 'terminal'); }
-// Both designs share the same elements, so changing the design needs no redraw,
+function nextTheme() {
+  setTheme(THEMES[(THEMES.indexOf(theme()) + 1) % THEMES.length]);
+  toast(t('Design: {0}', THEME_NAMES[theme()]));
+}
+// All designs share the same elements, so changing the design needs no redraw,
 // not even in the middle of an answer.
 function paintTheme() {
   document.documentElement.dataset.theme = theme();
@@ -46,7 +49,7 @@ function offerLanguage() {
 }
 function bindTheme() {
   document.querySelectorAll('input[name="language"]').forEach((x) => { x.checked = x.value === LANG; x.onchange = () => { if (x.checked) setLanguage(x.value); }; });
-  document.querySelectorAll('input[name="theme"]').forEach((x) => { x.onchange = () => { if (x.checked) setTheme(x.value); }; });
+  document.querySelectorAll('input[name="theme"]').forEach((x) => { x.onchange = () => { if (x.checked) setTheme(x.value, x); }; });
   paintTheme();
   document.querySelectorAll('input[name="zoom"]').forEach((x) => { x.onchange = () => { if (x.checked) setZoom(Number(x.value)); }; });
   paintZoom();
@@ -79,7 +82,7 @@ function zoomKey(e) {
   return true;
 }
 // How a jump inside the page moves: at once for people who asked for less motion.
-function glide() { return st.settings.less_motion || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'; }
+function glide() { return calm() ? 'auto' : 'smooth'; }
 function paintReading() {
   const d = document.documentElement.dataset;
   if (st.settings.more_contrast) d.contrast = 'more'; else delete d.contrast;

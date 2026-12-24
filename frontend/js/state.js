@@ -1,6 +1,7 @@
 /* Atria UI · state, storage and disk sync */
 'use strict';
 
+const THEMES = ['dawn', 'day', 'midnight', 'aurora', 'terminal']; // the same list stands at the top of index.html
 const DEFAULTS = {
   provider: 'atria',
   api_key: '',
@@ -10,7 +11,7 @@ const DEFAULTS = {
   thinking: true,
   codex: false,
   language: LANG, // 'en' or 'fa'
-  theme: 'dawn', // or 'terminal'
+  theme: 'dawn', // one of THEMES
   zoom: 1,
   more_contrast: false,
   less_motion: false,
@@ -80,11 +81,12 @@ function loadSettings() {
   for (const key of ['web_tools', 'github_tools', 'full_access_profile', 'computer_tools', 'terminal_tools', 'speech_out']) s[key] = s[key] !== false;
   for (const key of ['autonomous_mode', 'full_access_mode', 'full_access_system', 'auto_mem', 'more_contrast', 'less_motion']) s[key] = s[key] === true;
   if (!['read', 'ask', 'auto'].includes(s.code_access)) s.code_access = DEFAULTS.code_access;
-  if (!['dawn', 'terminal'].includes(s.theme)) s.theme = DEFAULTS.theme;
+  if (!THEMES.includes(s.theme)) s.theme = DEFAULTS.theme;
   if (!ZOOMS.includes(s.zoom)) s.zoom = 1;
   s.language = LANG;
   s.downloads_root = typeof s.downloads_root === 'string' ? s.downloads_root : '';
   s.mcp_servers = Array.isArray(s.mcp_servers) ? s.mcp_servers : [];
+  s.recent_models = Array.isArray(s.recent_models) ? s.recent_models.filter((x) => x && x.c && x.m) : [];
   return s;
 }
 function saveSettings() {

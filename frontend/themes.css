@@ -1,0 +1,95 @@
+/* Atria UI · day, midnight and aurora: the window of styles.css with other
+ * colours and another sky. A theme sets tokens; the few rules after them are
+ * for what a colour alone cannot say. */
+
+/* ================= day ================= */
+[data-theme="day"] {
+  --indigo: #6a50e6; --rose: #cf4f93; --amber: #c9721b;
+  --grad: linear-gradient(135deg, #6f55ee 0%, #3f7fe6 58%, #c95aa6 100%);
+  --bg: #f7f7fc; --side: #eeeff8; --field: #fff; --raise: #f0f1f9; --float: #fff;
+  --line: rgba(52, 56, 110, .12); --line-strong: rgba(52, 56, 110, .22); --line-hover: rgba(52, 56, 110, .38);
+  --hover: rgba(52, 56, 110, .055); --press: rgba(52, 56, 110, .1);
+  --bright: #171a33; --text: #2b2f4c; --soft: #565d80; --dim: #666d8e;
+  --accent: #6a53e8; --accent-text: #5538cf; --accent-soft: rgba(106, 83, 232, .11); --solid: #6049dc; --solid-hover: #5139cc;
+  --ok: #14794f; --warn: #95590a; --bad: #c02a4b;
+  --shadow: 0 24px 60px rgba(40, 44, 90, .2), 0 2px 10px rgba(40, 44, 90, .1);
+  --tint: 52, 56, 110; --accent-rgb: 106, 83, 232; --ok-rgb: 20, 121, 79; --warn-rgb: 176, 112, 20; --bad-rgb: 192, 42, 75; --amber-rgb: 214, 130, 40;
+  --white: #14172e; --ink: #22264a; --mid: #41476b; --faint: #737a9a; --edge: #8a90ad; --on-solid: #fff;
+  --cyan: #0f7290; --violet: #7a45b8; --ok-text: #0d6440; --warn-text: #7c4804; --bad-text: #a31d3c; --link: #3553c9; --code-ink: #8a4310;
+  --danger: #c02a4b; --danger-hover: #a92140; --accent-deep: #e5e0fd;
+  --sheet: #fbfbfe; --me: #e8e8f8; --pop: #fff; --ask: #fdf4e4; --chip: rgba(255, 255, 255, .78); --well: rgba(52, 56, 110, .045); --veil: rgba(38, 41, 76, .34); --code-bg: #f3f4fa;
+  --drop: 0 10px 34px rgba(50, 54, 110, .13); --brand: linear-gradient(90deg, #5f45dc, #b93c86 62%, #b25e12);
+  --c-kw: #6a3fc9; --c-str: #985110; --c-num: #1763b5; --c-typ: #0f7290; --c-add: #14794f; --c-del: #b62647; --link-hover: #20389b;
+  --card: rgba(52, 56, 110, .03); --shade: rgba(52, 56, 110, .07);
+  --sky: linear-gradient(180deg, #c6daff 0%, #e2ebff 46%, #fbe9dd 80%);
+  --rim: linear-gradient(90deg, transparent 24%, rgba(255, 255, 255, .8) 38%, #fff 50%, rgba(255, 255, 255, .8) 62%, transparent 76%);
+  --rim-glow: linear-gradient(90deg, transparent 26%, rgba(190, 170, 255, .55) 38%, rgba(255, 170, 170, .8) 46%, rgba(255, 190, 110, .95) 50%, rgba(255, 170, 170, .8) 54%, rgba(190, 170, 255, .55) 62%, transparent 74%);
+  --land: radial-gradient(38% 9% at 50% 0, #fff, transparent), #f7f7fc;
+  color-scheme: light;
+}
+:root[data-theme="day"][data-contrast="more"] {
+  --soft: #353b5e; --dim: #3f4568; --faint: #4a5073; --mid: #2a2f52; --edge: #4a5073; --text: #171a33; --ink: #12152b;
+}
+[data-theme="day"] .dawn-sky { background-color: #e2ebff; background-image: radial-gradient(42% 34% at 50% 77%, rgba(255, 196, 128, .62), transparent 72%), radial-gradient(34% 12% at 22% 26%, rgba(255, 255, 255, .75), transparent 70%), radial-gradient(26% 9% at 78% 18%, rgba(255, 255, 255, .7), transparent 70%), radial-gradient(30% 8% at 64% 44%, rgba(255, 255, 255, .5), transparent 70%), var(--sky); }
+[data-theme="day"] .send-btn.stop:hover { color: var(--danger); }
+[data-theme="day"] mark.chat-hit.cur { background: #ffc26b; color: #2a1c05; }
+[data-theme="day"] .scroll-btn { box-shadow: 0 6px 20px rgba(50, 54, 110, .2); }
+
+/* ================= midnight ================= */
+[data-theme="midnight"] {
+  --indigo: #9fb2e6; --rose: #c3cde6; --amber: #f0f3fc;
+  --grad: linear-gradient(135deg, #dfe6f7 0%, #a9b9e0 100%);
+  --bg: #000; --side: #050506; --field: #050506; --raise: #111113; --float: #131316;
+  --line: rgba(214, 220, 235, .11); --line-strong: rgba(214, 220, 235, .2); --line-hover: rgba(214, 220, 235, .36);
+  --hover: rgba(214, 220, 235, .06); --press: rgba(214, 220, 235, .11);
+  --bright: #f4f6fb; --text: #dadee8; --soft: #9da3b2; --dim: #858b9a;
+  --accent: #9fb4ea; --accent-text: #b9c9f3; --accent-soft: rgba(159, 180, 234, .13); --solid: #d5def3; --solid-hover: #ecf0fb;
+  --shadow: 0 24px 64px rgba(0, 0, 0, .8), 0 0 0 1px rgba(214, 220, 235, .04);
+  --tint: 214, 220, 235; --accent-rgb: 159, 180, 234; --amber-rgb: 214, 224, 248;
+  --ink: #e6e9f2; --mid: #c3c9d8; --faint: #787e8d; --edge: #6b707d; --on-solid: #10131c;
+  --accent-deep: #1d2333; --link: #a9c0f8;
+  --sheet: #0b0b0d; --me: #17181c; --pop: #1a1b20; --ask: #17150f; --chip: rgba(10, 10, 12, .8); --well: rgba(0, 0, 0, .4); --veil: rgba(0, 0, 0, .7); --code-bg: #060607;
+  --drop: 0 10px 34px rgba(0, 0, 0, .6); --brand: linear-gradient(90deg, #aebfec, #f4f6fd 60%, #b9c6e8); --knob: #fff;
+  --c-kw: #b3c1f5; --c-str: #d9c39a; --c-num: #8ec7ee; --link-hover: #d5e0ff;
+  --card: rgba(214, 220, 235, .035); --shade: rgba(0, 0, 0, .4);
+  --sky-glow: radial-gradient(60% 34% at 50% 84%, rgba(130, 150, 205, .16), transparent 72%);
+  --sky: linear-gradient(180deg, #000 0%, #020204 55%, #0a0c12 84%);
+  --rim: linear-gradient(90deg, transparent 27%, rgba(150, 165, 205, .4) 38%, #e6ecfb 50%, rgba(150, 165, 205, .4) 62%, transparent 73%);
+  --rim-glow: linear-gradient(90deg, transparent 28%, rgba(140, 160, 215, .3) 40%, rgba(214, 224, 248, .5) 50%, rgba(140, 160, 215, .3) 60%, transparent 72%);
+  --land: radial-gradient(38% 9% at 50% 0, #0e1016, transparent), #000;
+}
+/* the button is pale here, so the knob on it is dark */
+[data-theme="midnight"] :is(.switch-field input:checked + .switch, .menu-item.on .tick, .mp-think.on .tick)::after { background: #10131c; }
+[data-theme="midnight"] .dawn::after { content: ""; position: absolute; top: 9%; inset-inline-end: 11%; width: 74px; height: 74px; border-radius: 50%; background: #010102; box-shadow: inset -15px -7px 0 0 #edf1fb; filter: drop-shadow(0 0 22px rgba(190, 206, 246, .4)); transform: rotate(-14deg); }
+
+/* ================= aurora ================= */
+[data-theme="aurora"] {
+  --indigo: #a58cff; --rose: #49c4e0; --amber: #7df0bd;
+  --grad: linear-gradient(135deg, #2fbf8f 0%, #2f9fc4 60%, #7a6be6 100%);
+  --bg: #071519; --side: #051014; --field: #040d11; --raise: #0d2026; --float: #0f252c;
+  --line: rgba(150, 235, 215, .11); --line-strong: rgba(150, 235, 215, .21); --line-hover: rgba(150, 235, 215, .36);
+  --hover: rgba(150, 235, 215, .06); --press: rgba(150, 235, 215, .11);
+  --bright: #eafbf5; --text: #d0e6e1; --soft: #8fb0ab; --dim: #7a9995;
+  --accent: #3fd0a8; --accent-text: #7ce8c5; --accent-soft: rgba(63, 208, 168, .13); --solid: #117a61; --solid-hover: #158a6e;
+  --ok: #7fdc8f; --warn: #f2c066;
+  --shadow: 0 24px 64px rgba(1, 8, 10, .66), 0 2px 10px rgba(1, 8, 10, .4);
+  --tint: 150, 235, 215; --accent-rgb: 63, 208, 168; --ok-rgb: 127, 220, 143; --amber-rgb: 125, 240, 189;
+  --ink: #dff3ee; --mid: #b5d5ce; --faint: #6d8c87; --edge: #5f807b;
+  --ok-text: #b4ecbd; --link: #7fd6ee; --accent-deep: #0c3a33; --code-ink: #f0d9a4;
+  --sheet: #0a1b20; --me: #102a30; --pop: #14303a; --ask: #1c2119; --chip: rgba(6, 20, 25, .74); --well: rgba(3, 12, 15, .42); --veil: rgba(2, 9, 11, .68); --code-bg: #040e12;
+  --drop: 0 10px 34px rgba(1, 9, 11, .4); --brand: linear-gradient(90deg, #5fe3b0, #49c4e0 60%, #a58cff);
+  --c-kw: #a9b4ff; --c-str: #f0cf8d; --c-num: #74cff2; --c-typ: #7fe6cf; --link-hover: #b4ecfa;
+  --card: rgba(150, 235, 215, .035); --shade: rgba(2, 9, 11, .3);
+  --sky-glow: radial-gradient(75% 46% at 50% 84%, rgba(35, 150, 125, .24), transparent 72%);
+  --sky: linear-gradient(180deg, #03090f 0%, #06161f 52%, #0a2a2c 84%);
+  --rim: linear-gradient(90deg, transparent 25%, rgba(70, 180, 200, .5) 37%, #55dcae 46%, #c4ffe6 50%, #55dcae 54%, rgba(120, 110, 230, .5) 63%, transparent 75%);
+  --rim-glow: linear-gradient(90deg, transparent 26%, rgba(60, 170, 200, .4) 38%, rgba(63, 208, 168, .6) 47%, rgba(150, 255, 214, .6) 50%, rgba(63, 208, 168, .6) 53%, rgba(120, 110, 230, .45) 62%, transparent 74%);
+  --land: radial-gradient(38% 9% at 50% 0, #0b2527, transparent), #051014;
+}
+/* two curtains of light behind the stars' horizon; motion.css lets them drift */
+[data-theme="aurora"] .dawn::before, [data-theme="aurora"] .dawn::after { content: ""; position: absolute; inset: -6% -12% 30%;
+  background: repeating-linear-gradient(97deg, transparent 0 34px, rgba(120, 255, 205, .12) 60px, transparent 96px), linear-gradient(180deg, transparent 4%, rgba(120, 100, 240, .3) 24%, rgba(50, 205, 160, .42) 58%, transparent 92%);
+  mask-image: radial-gradient(56% 46% at 34% 52%, #000 12%, transparent); }
+[data-theme="aurora"] .dawn::after { inset: 2% -12% 38%; opacity: .75;
+  background: repeating-linear-gradient(84deg, transparent 0 46px, rgba(140, 220, 255, .1) 78px, transparent 122px), linear-gradient(180deg, transparent, rgba(150, 110, 245, .3) 30%, rgba(60, 165, 215, .38) 62%, transparent 94%);
+  mask-image: radial-gradient(46% 40% at 74% 44%, #000 10%, transparent); }
