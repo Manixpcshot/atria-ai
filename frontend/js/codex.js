@@ -118,7 +118,7 @@ const bench = {
   timer: 0,
   poll: 0,
 };
-const BENCH_ROOM = 1120; // narrower windows show the workbench over the chat
+const BENCH_ROOM = 1120; // in a narrower window the workbench takes the place of the chat list
 function loadBench() {
   try {
     const saved = JSON.parse(localStorage.getItem(LS_BENCH) || '{}');
@@ -128,6 +128,7 @@ function loadBench() {
 }
 function saveBench() { try { localStorage.setItem(LS_BENCH, JSON.stringify({ open: bench.open, width: bench.width })); } catch {} }
 function benchShown() { return codexOn() && (bench.open === null ? window.innerWidth >= BENCH_ROOM : bench.open); }
+function benchInPlaceOfList() { return window.innerWidth < BENCH_ROOM && benchShown(); }
 function toggleBench(open) {
   bench.open = open === undefined ? !benchShown() : open;
   saveBench();
@@ -141,6 +142,7 @@ function syncBench() {
   setHidden(els.btnBench, !codexOn());
   els.btnBench.classList.toggle('on', shown);
   els.btnBench.setAttribute('aria-expanded', String(shown));
+  paintSide();
   els.bench.style.setProperty('--bench-w', bench.width + 'px');
   const key = workFolder();
   if (bench.key !== key) {
@@ -232,16 +234,20 @@ function paintBench() {
   els.benchPath.title = els.benchPath.textContent;
   els.benchOpen.disabled = !(info && info.exists);
   els.benchFacts.innerHTML = '';
-  const fact = (name, text, title, cls) => els.benchFacts.appendChild(h('span.fact', { title, cls }, name ? iconEl(name) : null, h('bdi', { text })));
+  // Two groups, so a narrow workbench breaks the line between them.
+  const group = (cls) => els.benchFacts.appendChild(h('span.fact-group', { cls }));
+  let to = group('fact-git');
+  const fact = (name, text, title) => to.appendChild(h('span.fact', { title }, name ? iconEl(name) : null, h('bdi', { text })));
   if (info && info.git) {
     const g = info.git;
-    fact('branch', g.branch || 'HEAD', 'شاخهٔ git');
+    fact('branch', g.branch || 'HEAD', 'شاخهٔ git: ' + ltr(g.branch || 'HEAD'));
     if (g.ahead) fact('', ltr('↑' + g.ahead), `${faNum(g.ahead)} commit فرستاده نشده`);
     if (g.behind) fact('', ltr('↓' + g.behind), `${faNum(g.behind)} commit عقب‌تر از سرور`);
   }
+  to = group('');
   for (const stack of (info && info.stack) || []) fact('', stack, 'از فایل‌های پروژه پیدا شد');
   if (info && info.instructions) fact('file', info.instructions, 'دستورهای این فایل را آتریا رعایت می‌کند');
-  setHidden(els.benchFacts, !els.benchFacts.children.length);
+  setHidden(els.benchFacts, !els.benchFacts.querySelector('.fact'));
   setHidden(els.benchPick, !!projectFolder());
   paintBenchPlan();
 
@@ -423,7 +429,7 @@ function bindBench() {
     e.preventDefault();
     const from = e.clientX, width = els.bench.offsetWidth;
     const move = (ev) => { bench.width = Math.round(Math.min(760, window.innerWidth * 0.6, Math.max(300, width + ev.clientX - from))); els.bench.style.setProperty('--bench-w', bench.width + 'px'); };
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); saveBench(); };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); bench.width = els.bench.offsetWidth || bench.width; saveBench(); };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   });

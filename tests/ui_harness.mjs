@@ -1040,6 +1040,49 @@ await section('کدکس: فایل‌های تغییرکرده و برگردان�
   a.close();
 });
 
+await section('پنجرهٔ باریک و جعبه‌ای که قد می‌کشد', async () => {
+  const chats = chatsFixture();
+  Object.assign(chats[0], { codex: true, projectId: 'p1' });
+  const a = await launch({ chats, projects: [SHOP], settings: { codex: true } });
+  const state = () => [a.hidden('#bench'), a.$('#btnSide').getAttribute('aria-expanded'), a.$('#frame').classList.contains('side-hidden')];
+  eq('پنجرهٔ باریک اول فهرست گفتگوها را دارد', state(), [true, 'true', false]);
+  await a.click('#btnBench');
+  eq('میز کار جای فهرست را می‌گیرد', state(), [false, 'false', false]);
+  await a.click('#btnSide');
+  eq('دکمهٔ فهرست، فهرست را برمی‌گرداند', state(), [true, 'true', false]);
+  await a.click('#btnSide');
+  eq('و بعد مثل همیشه پنهانش می‌کند', state(), [true, 'false', true]);
+  a.w.innerWidth = 1400;
+  a.ev('paintSide(); toggleBench(true)');
+  await a.click('#btnSide');
+  eq('در پنجرهٔ پهن هر دو با هم هستند', state(), [false, 'true', false]);
+  const css = read('frontend/styles.css');
+  ok('میز کار روی گفتگو نمی‌افتد', /max-width: 1119px\) \{\s*\.sidebar:has\(~ \.bench:not\(\.hidden\)\) \{ display: none; \}/.test(css) && !/\.bench \{[^}]*position: absolute/.test(css));
+  ok('نام کامل گفتگو در راهنمای ردیف است', a.$('.conv-main').title.includes(a.ev('st.chats[0].title')), a.$('.conv-main').title);
+
+  await a.say('fix');
+  await a.emit('atria:tool_start', { id: '1', name: 'run_command', input: { command: 'cargo test --workspace' } });
+  eq('دستور در خط زنده جهت خودش را دارد', [...a.$('.live-now').children].map((x) => [x.tagName, x.textContent, x.getAttribute('dir')]), [['SPAN', 'اجرای دستور', null], ['BDI', 'cargo test --workspace', 'auto']]);
+  await a.done('ok');
+  a.close();
+});
+
+await section('ته گفتگو با بزرگ شدن جعبهٔ نوشتن', async () => {
+  const a = await launch({ chats: chatsFixture() });
+  // jsdom has no layout: the sizes are given here.
+  const size = { scrollHeight: 2000, clientHeight: 600, clientWidth: 800 };
+  a.w.__size = size;
+  a.ev(`globalThis.ResizeObserver = class { constructor(cb) { globalThis.__resized = cb; } observe() {} };
+    for (const k of Object.keys(__size)) Object.defineProperty(els.messages, k, { configurable: true, get: () => __size[k] });
+    els.messages.scrollTop = 1400; watchMessages();`);
+  const box = a.$('#messages');
+  const resize = (change, top) => { if (top !== undefined) { box.scrollTop = top; box.dispatchEvent(new a.w.Event('scroll')); } Object.assign(size, change); a.ev('__resized()'); return box.scrollTop; };
+  eq('خواننده‌ای که ته گفتگوست همان‌جا می‌ماند', resize({ clientHeight: 450 }), 2000);
+  eq('خواننده‌ای که وسط گفتگوست جابه‌جا نمی‌شود', resize({ clientHeight: 300 }, 500), 500);
+  eq('با عوض شدن پهنا هم ته می‌ماند', resize({ clientWidth: 500, scrollHeight: 3000 }, 1700), 3000);
+  a.close();
+});
+
 await section('کدکس: میز کار', async () => {
   const chats = chatsFixture();
   Object.assign(chats[0], { codex: true, projectId: 'p1' });
@@ -1361,6 +1404,7 @@ await section('پنجرهٔ تنظیمات: جست‌وجو و دسترسی‌پ
   ok('خود بخش‌ها هم پیدا می‌شوند', find('دسترسی و ابزارها').includes('دسترسی و ابزارها | بخش'));
   eq('هر تنظیم نام دارد', a.ev('settingEntries().filter((x) => !x.title).length'), 0);
   eq('نتیجه نداشت', [find('qqq').length, /پیدا نشد/.test(a.$('#settingsHits').textContent)], [0, true]);
+  ok('با «تاریک» هم طراحی‌ها پیدا می‌شوند', find('تاریک').some((x) => x.startsWith('سپیده‌دم')));
   a.key('#settingsFind', 'Escape');
   ok('Escape اول جست‌وجو را پاک می‌کند', !a.hidden('#settingsModal') && a.$('#settingsFind').value === '' && !a.hidden('#settingsNav'));
   find('حرکت');

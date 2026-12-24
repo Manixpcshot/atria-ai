@@ -39,7 +39,7 @@ function convItemEl(c) {
   const title = h('span.conv-title', { text: c.title || DEFAULT_TITLE, attrs: { dir: 'auto' } });
   const item = h('div.conv', { cls: (c.id === st.currentId ? 'active' : '') + (c.pinned ? ' pinned' : '') + (running ? ' running' : '') });
   const act = (name, label, fn, cls) => iconButton(name, label, (e) => { if (e && e.stopPropagation) e.stopPropagation(); fn(); }, 'conv-act ' + (cls || ''));
-  item.appendChild(h('button.conv-main', { onclick: () => switchChat(c.id), title: fullDateText(chatTime(c)) },
+  item.appendChild(h('button.conv-main', { onclick: () => switchChat(c.id), title: `${iso(c.title || DEFAULT_TITLE)}\n${fullDateText(chatTime(c))}` },
     title,
     h('span.conv-sub', null,
       running ? h('span.conv-run', { text: st.run.waiting ? 'منتظر اجازهٔ تو' : 'در حال پاسخ…' }) : h('span', { text: chatPreview(c), attrs: { dir: 'auto' } }),
@@ -237,7 +237,7 @@ function renderCmdkList(q) {
   if (chats.length) section('گفتگوها');
   for (const { c, note } of chats) {
     add(h('button.cmdk-item', { cls: c.id === st.currentId ? 'active' : '' }, iconEl('chat'),
-      h('span.cmdk-title', { text: c.title, attrs: { dir: 'auto' } }), h('span.cmdk-note', { text: note, attrs: { dir: 'auto' } })), () => switchChat(c.id));
+      h('span.cmdk-title', { text: c.title, attrs: { dir: 'auto' } }), h('span.cmdk-note', { text: note, title: note, attrs: { dir: 'auto' } })), () => switchChat(c.id));
   }
   if (!cmdkRows.length) els.cmdkList.appendChild(h('div.empty-note', { text: 'گفتگو یا کاری با این عبارت پیدا نشد.' }));
   paintCmdk(0);

@@ -35,6 +35,24 @@ function updateScrollButton() {
   const m = els.messages;
   setHidden(els.btnScroll, m.scrollHeight - m.scrollTop - m.clientHeight <= 240);
 }
+// The composer grows with its text, its attachments and the question above it,
+// and the workbench changes the width. A reader who was at the end stays there.
+function watchMessages() {
+  const m = els.messages;
+  let height = m.clientHeight;
+  let width = m.clientWidth;
+  let atEnd = true;
+  m.addEventListener('scroll', () => { atEnd = nearBottom(); updateScrollButton(); });
+  if (!window.ResizeObserver) return;
+  new ResizeObserver(() => {
+    // The text has other lines in another width, so only the last scroll knows.
+    const stick = m.clientWidth === width ? m.scrollHeight - m.scrollTop - height < 90 : atEnd;
+    height = m.clientHeight;
+    width = m.clientWidth;
+    scrollBottom(true, stick);
+    updateScrollButton();
+  }).observe(m);
+}
 
 /* ---------------- steps of an answer (thinking + tools) ---------------- */
 

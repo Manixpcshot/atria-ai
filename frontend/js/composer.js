@@ -274,7 +274,7 @@ function renderSnippetList() {
   els.snipList.innerHTML = '';
   if (!snippets().length) els.snipList.appendChild(h('div.empty-note', { text: 'متنی را که زیاد می‌نویسی این‌جا ذخیره کن و بعد با «/نام» صدایش بزن.' }));
   for (const it of snippets()) {
-    els.snipList.appendChild(h('button.snip-item', { cls: it.name === snipEditing ? 'active' : '', onclick: () => editSnippet(it.name) },
+    els.snipList.appendChild(h('button.snip-item', { cls: it.name === snipEditing ? 'active' : '', title: clip(it.text, 400), onclick: () => editSnippet(it.name) },
       h('span.sn-name', { text: '/' + it.name, attrs: { dir: 'ltr' } }), h('span.sn-prev', { text: clip(it.text.replace(/\s+/g, ' '), 90), attrs: { dir: 'auto' } })));
   }
 }

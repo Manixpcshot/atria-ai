@@ -112,7 +112,7 @@ function paintWelcome() {
     h('b', { text: 'برای شروع' }), ...tips.map(([k, text]) => h('p', null, k, h('span', { text }))),
     h('hr'),
     h('b', { text: 'گفتگوهای اخیر' }),
-    ...(recent.length ? recent.map((c) => h('button.wl-chat', { onclick: () => switchChat(c.id) },
+    ...(recent.length ? recent.map((c) => h('button.wl-chat', { title: c.title, onclick: () => switchChat(c.id) },
       h('span', { text: c.title, attrs: { dir: 'auto' } }), h('small', { text: whenText(chatTime(c)) })))
       : [h('p', null, h('span', { text: 'هنوز گفتگویی نیست.' }))]));
 }

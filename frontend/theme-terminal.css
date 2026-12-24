@@ -24,7 +24,7 @@
   --sheet: #1b1a17; --me: #2b2924; --pop: #312e28; --ask: #1b1a17; --chip: transparent; --well: transparent; --veil: rgba(10, 9, 7, .7); --code-bg: #141310;
   --tint: 240, 230, 210; --line: rgba(240, 230, 210, .13); --line-strong: rgba(240, 230, 210, .27); --line-hover: rgba(240, 230, 210, .45);
   --hover: rgba(240, 230, 210, .055); --press: rgba(240, 230, 210, .1);
-  --white: #fdf9f0; --bright: #f6f0e4; --ink: #ece5d7; --text: #dfd8c9; --mid: #cdc5b5; --soft: #a59e8f; --dim: #8f887a; --faint: #8a8375; --edge: #6d675b;
+  --white: #fdf9f0; --bright: #f6f0e4; --ink: #ece5d7; --text: #dfd8c9; --mid: #cdc5b5; --soft: #a59e8f; --dim: #989183; --faint: #8a8375; --edge: #6d675b;
   --accent: #e08a63; --accent-rgb: 224, 138, 99; --accent-text: #eca583; --accent-soft: rgba(224, 138, 99, .13); --accent-deep: #40291e;
   --solid: #e08a63; --solid-hover: #eb9c78; --on-solid: #1d120b; --grad: #e08a63;
   --indigo: #e08a63; --rose: #eca583; --amber: #e8b768; --amber-rgb: 232, 183, 104;
@@ -112,7 +112,8 @@
 [data-theme="terminal"] .msg-imgs, [data-theme="terminal"] .msg-files { padding-inline-start: var(--gut); }
 [data-theme="terminal"] .msg-file { background: none; }
 [data-theme="terminal"] .msg-actions { margin-inline-start: calc(var(--gut) - 6px); }
-[data-theme="terminal"] .msg.user .msg-actions { position: absolute; left: 6px; min-height: 0; margin: 3px 0 0; background: var(--me); }
+/* On the last line of the message, and at the end of its text either way. */
+[data-theme="terminal"] .msg.user .msg-actions { position: absolute; bottom: 4px; left: 6px; min-height: 0; margin: 0; background: var(--me); }
 [data-theme="terminal"] .msg.user { position: relative; }
 [data-theme="terminal"] .msg.user .msg-meta { display: none; }
 [data-theme="terminal"] .msg.ai .msg-actions { order: 9; }
@@ -121,6 +122,7 @@
 
 /* Text that runs from left to right has its marks on the left. */
 [data-theme="terminal"] .msg.user .bubble:has(> .md > :first-child:dir(ltr)) { padding: 5px 12px 5px calc(var(--gut) + 10px); }
+[data-theme="terminal"] .msg.user:has(.bubble > .md > :first-child:dir(ltr)) .msg-actions { right: 6px; left: auto; }
 [data-theme="terminal"] .msg.user .bubble:has(> .md > :first-child:dir(ltr))::before { right: auto; left: 11px; transform: scaleX(-1); }
 [data-theme="terminal"] .msg.ai .bubble:has(> .md > :first-child:not(.stream-answer):dir(ltr), > .md > .stream-answer > :first-child:dir(ltr)) { padding: 0 0 0 var(--gut); }
 [data-theme="terminal"] .msg.ai .bubble:has(> .md > :first-child:not(.stream-answer):dir(ltr), > .md > .stream-answer > :first-child:dir(ltr))::before { right: auto; left: 4px; }
@@ -271,7 +273,7 @@
   background: no-repeat right 4px top 14px / 10px 14px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' fill='none' stroke='%23e08a63' stroke-width='2'%3E%3Cpath d='M8 2L2.5 7 8 12'/%3E%3C/svg%3E");
 }
 [data-theme="terminal"] .composer::before { right: 0; left: 0; z-index: 1; height: 1px; border-radius: 0; }
-[data-theme="terminal"] .img-tray { padding: 0 0 10px; }
+[data-theme="terminal"] .img-tray { padding: 10px 0; }
 [data-theme="terminal"] .composer-bar { padding: 5px 0 0; }
 [data-theme="terminal"] .composer-bar > .icon-btn, [data-theme="terminal"] .more-wrap > .icon-btn { width: 28px; height: 28px; }
 [data-theme="terminal"] .composer-bar > .icon-btn svg.ic, [data-theme="terminal"] .more-wrap > .icon-btn svg.ic { width: 16px; height: 16px; }
@@ -308,7 +310,7 @@
 [data-theme="terminal"] .ask-bar { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; margin-bottom: 12px; padding: 10px 14px 9px; border: 1px solid var(--warn); border-radius: 7px; }
 [data-theme="terminal"] .ask-copy { flex: none; padding-bottom: 6px; }
 [data-theme="terminal"] .ask-copy b { color: var(--warn); font-size: 13px; }
-[data-theme="terminal"] .ask-desc { align-self: flex-start; max-width: 100%; color: var(--ink); font-size: 12.5px; }
+[data-theme="terminal"] .ask-desc { color: var(--ink); font-size: 12.5px; }
 [data-theme="terminal"] .ask-bar .btn { position: relative; justify-content: flex-start; order: 3; min-height: 27px; padding: 1px 24px 1px 8px; border: 0; background: none; color: var(--mid); font-weight: 400; font-size: 13px; }
 [data-theme="terminal"] #askBarYes { order: 1; }
 [data-theme="terminal"] #askBarAll { order: 2; }
@@ -349,3 +351,5 @@
   [data-theme="terminal"] .wl-hello { padding-block: 16px; }
   [data-theme="terminal"] .wl-list { padding-block: 12px; }
 }
+/* The last chats are in the list beside it as well. */
+@media (max-height: 560px) { [data-theme="terminal"] :is(.wl-list hr, .wl-list hr ~ *, .wl-facts) { display: none; } }

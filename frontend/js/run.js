@@ -37,7 +37,11 @@ function liveViewEl() {
   return { wrap: h('div.msg.ai.live', null, aiMark(), stack), stack, typing, now, clock };
 }
 function setTyping(run, on) { setHidden(run.view.typing, !on); }
-function setNow(run, text) { run.view.now.textContent = text || ''; }
+// `what` is a command, a path or a query. It has its own direction, so the end
+// of a long one is cut and not its first word.
+function setNow(run, text, what) {
+  run.view.now.replaceChildren(...(text ? [h('span', { text })] : []), ...(what ? [h('bdi', { text: what, title: what, attrs: { dir: 'auto' } })] : []));
+}
 // Runs a change to the live view and keeps following it only when the reader
 // was already at the end.
 function live(change) {
@@ -230,7 +234,7 @@ function onToolStart(id, name, label, input) {
     paintToolInput(card);
     setToolState(card, 'در حال اجرا…');
     paintGroup(run.group);
-    setNow(run, item.title + (item.desc ? ' · ' + clip(item.desc, 60) : ''));
+    setNow(run, item.title, clip(item.desc, 90));
   });
 }
 const LIVE_OUTPUT_MAX = 20000;
