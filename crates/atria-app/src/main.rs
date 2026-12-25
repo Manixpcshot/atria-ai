@@ -118,6 +118,7 @@ fn main() {
             commands::chats_load,
             commands::chats_sync,
             commands::conv_export,
+            commands::code_save,
             commands::reveal_dir,
             commands::reveal_path,
             commands::open_link,

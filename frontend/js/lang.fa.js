@@ -279,6 +279,7 @@ const LANG_FA = {
   'Finished': 'انجام شده',
   'Not finished yet': 'باز',
   'Copy': 'کپی',
+  'Download': 'دانلود',
   'Copied': 'کپی شد',
 
   /* ---- core.js ---- */

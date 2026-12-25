@@ -625,12 +625,38 @@ pub async fn conv_export(
     markdown: String,
     suggested_name: String,
 ) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
     let name = if suggested_name.trim().is_empty() {
         "goftegou.md".to_string()
     } else {
         suggested_name.trim().to_string()
     };
+    save_with_dialog(app, name, markdown.into_bytes()).await
+}
+
+/// v0.38.0: save one block of code. The name the page suggests carries the
+/// extension of the language, so Python code arrives as a `.py` file.
+#[tauri::command]
+pub async fn code_save(
+    app: AppHandle,
+    text: String,
+    suggested_name: String,
+) -> Result<Option<String>, String> {
+    let name = if suggested_name.trim().is_empty() {
+        "code.txt".to_string()
+    } else {
+        suggested_name.trim().to_string()
+    };
+    save_with_dialog(app, name, text.into_bytes()).await
+}
+
+/// The system "Save" dialog and the write, shared by both exporters. `None` is
+/// a dialog the user cancelled.
+///
+/// The dialog runs on the main thread. Waiting for the answer there would
+/// freeze the window (and never return on macOS), so the reply is waited for
+/// on a worker.
+async fn save_with_dialog(app: AppHandle, name: String, bytes: Vec<u8>) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
     let (tx, rx) = std::sync::mpsc::channel();
     app.dialog()
         .file()
@@ -638,18 +664,18 @@ pub async fn conv_export(
         .save_file(move |path| {
             let _ = tx.send(path);
         });
-    // The dialog runs on the main thread. Waiting for the answer there would
-    // freeze the window (and never return on macOS), so wait on a worker.
+    // Two layers here: the worker thread itself, then the channel the dialog
+    // answer arrives on.
     let chosen = tokio::task::spawn_blocking(move || rx.recv())
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("save worker stopped: {e}"))?
         .map_err(|e| format!("save dialog closed: {e}"))?;
     let Some(fp) = chosen else {
         return Ok(None);
     };
-    let path = fp.into_path().map_err(|e| format!("cannot resolve export path: {e}"))?;
-    std::fs::write(&path, markdown.as_bytes())
-        .map_err(|e| format!("cannot write export file: {e}"))?;
+    let path = fp.into_path().map_err(|e| format!("cannot resolve save path: {e}"))?;
+    std::fs::write(&path, &bytes)
+        .map_err(|e| format!("cannot write the file: {e}"))?;
     Ok(Some(path.to_string_lossy().to_string()))
 }
 

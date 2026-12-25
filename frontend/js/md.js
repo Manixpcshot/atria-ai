@@ -150,7 +150,7 @@
       if ((m = FENCE.exec(line))) {
         const { end, closed } = fenceEnd(lines, i);
         const pad = indentOf(line);
-        out.push({ t: 'code', at: at[start], lang: (m[2].trim().split(/[\s,{]/)[0] || '').toLowerCase(), closed,
+        out.push({ t: 'code', at: at[start], lang: (m[2].trim().split(/[\s,{]/)[0] || '').toLowerCase(), file: codeFile(m[2].trim().split(/[\s,{]/)), closed,
           lines: lines.slice(i + 1, closed ? end - 1 : end).map((l) => dedent(l, pad)) });
         i = end;
       } else if ((m = HEADING.exec(line))) {
@@ -384,21 +384,115 @@
     return '';
   }
 
+  /* the file a block stands for, so a download keeps the language's own name */
+
+  // Extension of a language. A name the model gave the block wins over this.
+  const CODE_EXT = {
+    python: 'py', py: 'py', python3: 'py', javascript: 'js', js: 'js', node: 'js', jsx: 'jsx', mjs: 'mjs', cjs: 'cjs',
+    typescript: 'ts', ts: 'ts', tsx: 'tsx', json: 'json', jsonc: 'jsonc', json5: 'json5', yaml: 'yml', yml: 'yml',
+    toml: 'toml', ini: 'ini', conf: 'conf', env: 'env', properties: 'properties', xml: 'xml', html: 'html', htm: 'html',
+    css: 'css', scss: 'scss', sass: 'sass', less: 'less', vue: 'vue', svelte: 'svelte', astro: 'astro', markdown: 'md',
+    md: 'md', mdx: 'mdx', txt: 'txt', text: 'txt', plain: 'txt', plaintext: 'txt', output: 'txt', console: 'txt', log: 'log',
+    csv: 'csv', tsv: 'tsv', jsonl: 'jsonl', bash: 'sh', sh: 'sh', shell: 'sh', zsh: 'sh', fish: 'fish', powershell: 'ps1',
+    ps1: 'ps1', ps: 'ps1', batch: 'bat', bat: 'bat', cmd: 'bat', sql: 'sql', sqlite: 'sql', rs: 'rs', rust: 'rs', go: 'go',
+    golang: 'go', java: 'java', kt: 'kt', kotlin: 'kt', swift: 'swift', c: 'c', h: 'h', cpp: 'cpp', cxx: 'cpp', hpp: 'hpp',
+    cc: 'cc', cs: 'cs', csharp: 'cs', vb: 'vb', rb: 'rb', ruby: 'rb', php: 'php', pl: 'pl', perl: 'pl', lua: 'lua', r: 'r',
+    dart: 'dart', scala: 'scala', groovy: 'groovy', elixir: 'ex', exs: 'exs', erlang: 'erl', haskell: 'hs', hs: 'hs',
+    zig: 'zig', nim: 'nim', julia: 'jl', ocaml: 'ml', solidity: 'sol', elm: 'elm', clojure: 'clj', coffee: 'coffee',
+    fsharp: 'fs', tcl: 'tcl', awk: 'awk', sed: 'sed', vim: 'vim', matlab: 'm', tex: 'tex', latex: 'tex', svg: 'svg',
+    graphql: 'graphql', proto: 'proto', tf: 'tf', terraform: 'tf', nix: 'nix', diff: 'diff', patch: 'patch',
+    dockerfile: 'dockerfile', docker: 'dockerfile', makefile: 'make', cmake: 'cmake', gradle: 'gradle',
+  };
+  // Backwards, for a block that only named its file: app.py is Python.
+  const EXT_LANG = {};
+  for (const [name, ext] of Object.entries(CODE_EXT)) if (!EXT_LANG[ext]) EXT_LANG[ext] = name;
+
+  const FILEISH = /^[\w.\-+]{1,80}\.[A-Za-z0-9]{1,7}$/;
+
+  // `app.py` in “```python app.py”, “```=notes.txt”, or the name as the language.
+  function codeFile(tokens) {
+    for (const tk of tokens) {
+      const clean = String(tk || '').replace(/^[=:/~]+/, '').split(/[\\/]/).pop();
+      if (FILEISH.test(clean)) return clean;
+    }
+    return '';
+  }
+
+  // Models often name the file in a first comment line: “# app.py”.
+  function codeNamedIn(lines) {
+    for (const line of lines.slice(0, 4)) {
+      if (/https?:\/\//.test(line) || !/^\s*(?:\/\/+|#|--|\/\*|%)/.test(line)) continue;
+      const said = line.replace(/^\s*(?:\/\/+|#|--|\/\*|%+>?)\s*(?:file|filename|path)?\s*:?\s*/i, '');
+      for (const tk of said.split(/[\s"'`,()\[\]{}<>]+/)) {
+        if (FILEISH.test(tk) && /\.[A-Za-z][A-Za-z0-9]{0,6}$/.test(tk)) return tk.split(/[\\/]/).pop();
+      }
+    }
+    return '';
+  }
+
+  // What the block is called, and what its header says.
+  function codeTarget(b, lines) {
+    let file = b.file || codeNamedIn(lines || []);
+    let lang = (b.lang || '').toLowerCase().replace(/^[=:/~]+/, '');
+    if (!file && lang && FILEISH.test(lang) && lang.includes('.')) file = lang;
+    if (file && (!lang || FILEISH.test(lang))) lang = EXT_LANG[(file.split('.').pop() || '').toLowerCase()] || '';
+    const ext = CODE_EXT[lang] || (lang && /^[a-z][a-z0-9]{0,7}$/.test(lang) ? lang : 'txt');
+    return { file, name: file || `code.${ext}`, label: lang || 'code' };
+  }
+
+  // The download itself. The engine opens the system “Save” dialog, so the file
+  // goes where the person chooses; in a plain browser the page saves it here.
+  async function saveCode(button, name, lines) {
+    const text = lines.join('\n');
+    button.classList.add('busy');
+    try {
+      const path = window.__atria && window.__atria.invoke
+        ? await window.__atria.invoke('code_save', { text, suggestedName: name }) : null;
+      if (path) { toast(t('Saved: {0}', ltr(String(path).split(/[\\/]/).pop())), 'ok'); return true; }
+      if (path === null && window.__atria && window.__atria.invoke) return false;   // cancelled
+    } catch (e) { /* not the desktop shell: fall through to the browser */ }
+    return browserSave(name, text);
+  }
+
+  function browserSave(name, text) {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    return true;
+  }
+
   function codeBlock(b, live) {
     const node = el('div', 'code-block');
     node.setAttribute('dir', 'ltr');
     const head = node.appendChild(el('div', 'code-head'));
-    head.appendChild(el('span', 'code-lang')).textContent = b.lang || 'code';
-    const copy = head.appendChild(el('button', 'code-copy'));
+    // The header says what the code is, and keeps the name it was given.
+    const shown = codeTarget(b, b.lines);
+    node.dataset.ext = shown.name.split('.').pop();
+    head.appendChild(el('span', 'code-lang')).textContent = shown.label;
+    if (shown.file && shown.file !== shown.label) head.appendChild(el('span', 'code-file')).textContent = shown.file;
+    const acts = head.appendChild(el('div', 'code-acts'));
+    const copy = acts.appendChild(el('button', 'code-copy'));
     copy.type = 'button';
     copy.textContent = t('Copy');
+    // The code leaves as a file of its own kind: Python becomes a .py file.
+    const dl = acts.appendChild(el('button', 'code-copy code-dl'));
+    dl.type = 'button';
+    dl.title = t('Download');
+    dl.setAttribute('aria-label', t('Download'));
+    dl.appendChild(iconEl('download'));
+    dl.addEventListener('click', () => saveCode(dl, codeTarget(b, source).name, source));
     // In Codex a shell block can go to the terminal, where the user runs it.
     if (/^(bash|sh|shell|zsh|console|terminal|cmd|bat|batch)$/i.test(b.lang || '')) {
       const run = el('button', 'code-copy code-run');
       run.type = 'button';
       run.textContent = t('To the terminal');
       run.addEventListener('click', () => openTerminal(shellLine(source.join('\n'))));
-      head.insertBefore(run, copy);
+      acts.insertBefore(run, copy);
     }
     const box = node.appendChild(el('div', 'code-lines'));
     let source = [];

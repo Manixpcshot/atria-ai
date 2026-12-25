@@ -136,6 +136,7 @@ async function launch(opts = {}) {
     command_apply_command: () => 'دستور اجرا شد. کد خروجی: 0\nخروجی:\nhello-out',
     files_stash: ({ name }) => ({ path: '/h/.atria/uploads/' + name, text: /\.pdf$/.test(name) ? 'متن سند' : null }),
     conv_export: () => '/h/Desktop/chat.md',
+    code_save: ({ suggestedName }) => '/h/Desktop/' + suggestedName,
     project_overview: ({ root }) => ({ exists: true, root: root || '/h/.atria/workspace', stack: root ? ['Node.js'] : [], instructions: '', git: root ? { branch: 'main', ahead: 1, behind: 0, more: 0,
       changes: [{ path: 'src/a.js', status: 'changed', added: 2, removed: 1 }, { path: 'b.txt', status: 'new', added: 1, removed: 0 }] } : null }),
     project_entries: ({ path }) => (path ? [{ name: 'a.js', path: path + '/a.js', folder: false, size: 10 }] : [{ name: 'src', path: 'src', folder: true, size: 0 }, { name: 'b.txt', path: 'b.txt', folder: false, size: 5 }]),
@@ -908,6 +909,29 @@ await section('مارک‌داون', async () => {
     live.done();
     eq(`نوشتن زنده (${step} نویسه) با رندر کامل یکی است`, box.textContent, full);
   }
+  // ---- a block of code: its own header, and a file of its own kind ----
+  b = render('```python\nprint("سلام")\n\nx = 2\n```');
+  const py = b.querySelector('.code-block');
+  eq('سربرگ کپی و دانلود را نگه می‌دارد', [...py.querySelectorAll('.code-acts .code-copy')].map((x) => x.className.replace('code-copy', '').trim() || 'copy'), ['copy', 'code-dl']);
+  eq('اول نام کد است بعد دکمه‌ها', [...py.querySelector('.code-head').children].map((x) => x.className), ['code-lang', 'code-acts']);
+  ok('برچسب زبان نشان داده می‌شود', py.querySelector('.code-lang').textContent === 'python', py.querySelector('.code-lang').textContent);
+  py.querySelector('.code-dl').click(); await sleep(10);
+  eq('کد پایتون فایل .py می‌شود', [a.last('code_save').suggestedName, a.last('code_save').text], ['code.py', 'print("سلام")\n\nx = 2']);
+  ok('ذخیره شدن گفته می‌شود', a.toasts().some((x) => /code\.py/.test(x)), a.toasts());
+  b = render('```typescript\nexport const app = 1;\n```');
+  b.querySelector('.code-dl').click(); await sleep(10);
+  eq('تایپ‌اسکریپت فایل .ts می‌شود', a.last('code_save').suggestedName, 'code.ts');
+  b = render('```=notes.txt\nsalam\n```');
+  eq('نام فایل در سربرگ هم هست', [...b.querySelectorAll('.code-head > span')].map((x) => x.textContent), ['txt', 'notes.txt']);
+  b.querySelector('.code-dl').click(); await sleep(10);
+  eq('همان نام فایل دانلود می‌شود', a.last('code_save').suggestedName, 'notes.txt');
+  b = render('```python\n# solution.py\nprint(1)\n```');
+  b.querySelector('.code-dl').click(); await sleep(10);
+  eq('نامی که مدل در توضیح نوشته استفاده می‌شود', a.last('code_save').suggestedName, 'solution.py');
+  b = render('```\nplain text\n```');
+  b.querySelector('.code-dl').click(); await sleep(10);
+  eq('بدون زبان، فایل متنی است', a.last('code_save').suggestedName, 'code.txt');
+
   eq('جهت', [md.direction('سلام'), md.direction('hello')], ['rtl', 'ltr']);
   a.close();
 });
@@ -1337,6 +1361,18 @@ await section('شش طراحی', async () => {
     a.$$('input[name="theme"]').map((x) => x.value), Object.keys(a.ev('THEME_NAMES')),
   ], [names.filter((x) => x !== 'dawn').sort(), names, names]);
   ok('هر قاعدهٔ themes.css مال یکی از چهار طراحی تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas)"\]/.test(x)));
+  // The header of a code block has to stay with its buttons.
+  ok('سربرگ کد به بالا چسبان است', /\.md \.code-head \{ position: sticky; z-index: \d+; top: 0; \}/.test(styles));
+  ok('کد بلند همان‌جا ورق می‌خورد', /\.md \.code-lines \{ overflow: auto; max-height: [^;]+; \}/.test(styles));
+  ok('بلوک کد مانع چسبندگی سربرگ نمی‌شود', /@supports \(overflow: clip\) \{ \.code-block \{ overflow: clip; \} \}/.test(styles));
+  // Christmas snow: two layers, both moved by a transform.
+  const motionCss = read('frontend/motion.css');
+  eq('برف دو لایه است', (themes.match(/\[data-theme="christmas"\] \.dawn-snow::/g) || []).length, 2);
+  ok('لایهٔ برف در صفحه هست', /class="dawn-snow"/.test(read('frontend/index.html')) && /\.dawn-snow \{[^}]*display: none/.test(styles));
+  ok('کاشی برف اندازه و تکرار ثابت دارد', /background-repeat: repeat; background-size: 260px 360px/.test(themes) && /background-repeat: repeat; background-size: 240px 360px/.test(themes));
+  ok('برف با transform می‌بارد نه با background-position', /@keyframes snowfall \{ from \{ transform:/.test(motionCss) && /@keyframes snowfar \{ from \{ transform:/.test(motionCss)
+    && !/keyframes snow[\w-]* \{[^}]*background-position/.test(motionCss));
+  ok('برف با دور شدن تصویر متوقف می‌شود', /\.away [^{\n]*\.dawn-snow::after[^{]*\{ animation-play-state: paused; \}/.test(motionCss));
   const seen = [];
   const said = [];
   for (let i = 0; i < names.length; i++) { a.type('#input', '/theme'); a.key('#input', 'Enter'); await sleep(5); seen.push(root.dataset.theme); said.push(a.toasts().at(-1) || ''); }
