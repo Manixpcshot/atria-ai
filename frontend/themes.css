@@ -93,3 +93,35 @@
 [data-theme="aurora"] .dawn::after { inset: 2% -12% 38%; opacity: .75;
   background: repeating-linear-gradient(84deg, transparent 0 46px, rgba(140, 220, 255, .1) 78px, transparent 122px), linear-gradient(180deg, transparent, rgba(150, 110, 245, .3) 30%, rgba(60, 165, 215, .38) 62%, transparent 94%);
   mask-image: radial-gradient(46% 40% at 74% 44%, #000 10%, transparent); }
+
+/* ================= christmas ================= */
+[data-theme="christmas"] {
+  --indigo: #7fd0a8; --rose: #ff7a6b; --amber: #ffd98a;
+  --grad: linear-gradient(135deg, #e4573d 0%, #d94f3d 55%, #a93b2e 100%);
+  --bg: #0b1410; --side: #091210; --field: #08110e; --raise: #101d16; --float: #12211a;
+  --line: rgba(226, 235, 220, .11); --line-strong: rgba(226, 235, 220, .21); --line-hover: rgba(226, 235, 220, .36);
+  --hover: rgba(226, 235, 220, .06); --press: rgba(226, 235, 220, .11);
+  --bright: #f7f4ea; --text: #dfe7dc; --soft: #a9b8a9; --dim: #8b9c8d;
+  --accent: #e4573d; --accent-text: #ffa98f; --accent-soft: rgba(228, 87, 61, .14); --solid: #c9432f; --solid-hover: #b23a28;
+  --ok: #6fd3a4; --warn: #ffc36e; --bad: #ff9a8a;
+  --shadow: 0 24px 64px rgba(2, 8, 5, .66), 0 2px 10px rgba(2, 8, 5, .4);
+  --tint: 226, 235, 220; --accent-rgb: 228, 87, 61; --ok-rgb: 111, 211, 164; --warn-rgb: 255, 195, 110; --bad-rgb: 255, 154, 138; --amber-rgb: 255, 217, 138;
+  --white: #fff; --ink: #eef3ea; --mid: #c8d4c6; --faint: #8fa08f; --edge: #71836f; --on-solid: #fff;
+  --cyan: #8fd6e6; --violet: #d3a8ff; --ok-text: #a5e8cd; --warn-text: #ffe0ad; --bad-text: #ffd0c4; --link: #f4c465; --code-ink: #ffe0ad;
+  --danger: #d94f3d; --danger-hover: #e4573d; --accent-deep: #2a1512;
+  --sheet: #101d16; --me: #15261d; --pop: #172b21; --ask: #1c2119; --chip: rgba(8, 17, 14, .74); --well: rgba(3, 12, 9, .42); --veil: rgba(2, 9, 7, .68); --code-bg: #071009;
+  --knob: #fff; --drop: 0 10px 34px rgba(1, 8, 5, .42); --brand: linear-gradient(90deg, #e4573d, #f4c465 60%, #9fd8b4);
+  --c-kw: #ffa98f; --c-str: #ffd98a; --c-num: #8fd6ff; --c-typ: #7fe0c4; --c-add: #7fe0a8; --c-del: #ff9a9a; --link-hover: #ffe0ad;
+  --card: rgba(226, 235, 220, .035); --shade: rgba(2, 9, 7, .3);
+  --sky-glow: radial-gradient(70% 40% at 50% 84%, rgba(244, 196, 101, .2), transparent 72%);
+  --sky: linear-gradient(180deg, #050b08 0%, #0a1611 55%, #12261c 84%);
+  --rim: linear-gradient(90deg, transparent 24%, rgba(244, 196, 101, .65) 36%, #fff3d6 50%, rgba(244, 196, 101, .65) 64%, transparent 76%);
+  --rim-glow: linear-gradient(90deg, transparent 26%, rgba(244, 196, 101, .5) 38%, rgba(255, 236, 190, .85) 50%, rgba(244, 196, 101, .5) 62%, transparent 74%);
+  --land: radial-gradient(38% 9% at 50% 0, #16301f, transparent), #071009;
+  color-scheme: dark;
+}
+/* one 240×360 tile of flakes, repeated and falling; motion.css moves the layer.
+ * The layer reaches one tile above and two below, so a translateY loop stays seamless. */
+[data-theme="christmas"] .dawn::after { content: ""; position: absolute; inset: -360px 0 -720px 0; opacity: .85;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='360'%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='14' cy='26' r='1.8' opacity='.8'/%3E%3Ccircle cx='58' cy='58' r='1.2' opacity='.55'/%3E%3Ccircle cx='102' cy='18' r='1.5' opacity='.7'/%3E%3Ccircle cx='150' cy='48' r='1.3' opacity='.6'/%3E%3Ccircle cx='198' cy='30' r='1.7' opacity='.75'/%3E%3Ccircle cx='228' cy='74' r='1.1' opacity='.5'/%3E%3Ccircle cx='30' cy='96' r='1.4' opacity='.65'/%3E%3Ccircle cx='84' cy='110' r='1.9' opacity='.8'/%3E%3Ccircle cx='134' cy='88' r='1.2' opacity='.5'/%3E%3Ccircle cx='178' cy='120' r='1.5' opacity='.7'/%3E%3Ccircle cx='216' cy='140' r='1.3' opacity='.6'/%3E%3Ccircle cx='10' cy='150' r='1.6' opacity='.7'/%3E%3Ccircle cx='48' cy='170' r='1.1' opacity='.5'/%3E%3Ccircle cx='96' cy='190' r='1.5' opacity='.65'/%3E%3Ccircle cx='160' cy='176' r='1.8' opacity='.75'/%3E%3Ccircle cx='206' cy='210' r='1.2' opacity='.55'/%3E%3Ccircle cx='24' cy='230' r='1.4' opacity='.6'/%3E%3Ccircle cx='70' cy='250' r='1.7' opacity='.72'/%3E%3Ccircle cx='120' cy='236' r='1.1' opacity='.48'/%3E%3Ccircle cx='170' cy='264' r='1.5' opacity='.68'/%3E%3Ccircle cx='230' cy='280' r='1.6' opacity='.7'/%3E%3Ccircle cx='40' cy='300' r='1.3' opacity='.6'/%3E%3Ccircle cx='92' cy='326' r='1.8' opacity='.75'/%3E%3Ccircle cx='140' cy='306' r='1.2' opacity='.52'/%3E%3Ccircle cx='188' cy='340' r='1.4' opacity='.62'/%3E%3Ccircle cx='8' cy='344' r='1.5' opacity='.68'/%3E%3Ccircle cx='214' cy='330' r='1.1' opacity='.5'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat; background-size: 240px 360px; }

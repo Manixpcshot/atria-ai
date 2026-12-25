@@ -75,6 +75,8 @@
 [data-theme="aurora"] .home .dawn::before { animation: drift 17s ease-in-out infinite alternate; }
 [data-theme="aurora"] .home .dawn::after { animation: drift 23s ease-in-out infinite alternate-reverse; }
 @keyframes drift { from { transform: translateX(-4%) skewX(-5deg) scaleY(.94); } to { transform: translateX(5%) skewX(7deg) scaleY(1.1); } }
+[data-theme="christmas"] .home .dawn::after { animation: snowfall 16s linear infinite; }
+@keyframes snowfall { from { transform: translateY(-360px); } to { transform: translateY(0); } }
 .away .dawn::before, .away .dawn::after { animation-play-state: paused; }
 .home.frame .empty > *, .home .empty .wl-hello > * { animation: lift .6s cubic-bezier(.2, .8, .2, 1) backwards; }
 .home .empty .wl-hello > p { animation-delay: .08s; }

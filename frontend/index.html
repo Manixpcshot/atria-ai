@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="theme-terminal.css">
   <link rel="stylesheet" href="motion.css">
   <!-- before the first paint, or the other design or language would flash -->
-  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = ['day', 'midnight', 'aurora', 'terminal'].includes(s.theme) ? s.theme : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
+  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = ['day', 'midnight', 'aurora', 'christmas', 'terminal'].includes(s.theme) ? s.theme : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
 </head>
 <body>
   <!-- Icons: Lucide (ISC License, parts MIT from Feather); the notice is in icons/LICENSE.txt -->
@@ -561,6 +561,11 @@
                 <input type="radio" name="theme" value="aurora">
                 <span class="look-shot shot-aurora" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
                 <span class="look-copy"><b>Aurora</b><span>Deep green night with northern lights.</span></span>
+              </label>
+              <label class="look" data-find="تم کریسمس christmas برف سبز قرمز طلا snow">
+                <input type="radio" name="theme" value="christmas">
+                <span class="look-shot shot-christmas" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Christmas</b><span>A pine-green night with gold light and falling snow.</span></span>
               </label>
               <label class="look" data-find="تم تاریک تیره dark theme terminal">
                 <input type="radio" name="theme" value="terminal">

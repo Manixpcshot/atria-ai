@@ -326,6 +326,8 @@ function markEl(x, cls) {
   if (x.logo === 'atria') box.appendChild(h('img', { src: 'logo.svg', alt: '' }));
   else if (logo) box.innerHTML = `<svg viewBox="${logo[0]}" ${logo[1]}>${logo[2]}</svg>`;
   else box.textContent = x.mark;
+  // Claude carries its own warm look: a clay A on a cream tile.
+  if (x.logo === 'anthropic') box.classList.add('claude');
   return box;
 }
 function connMark(c, cls) {
@@ -373,7 +375,7 @@ function findProviders(query) {
 function providerChip(id, x) {
   const added = !!x.base && st.conns.some((c) => matchingTemplate(c) === id);
   const place = x.base ? hostOf(x.base) : t('Enter the address yourself');
-  return h('button.preset-chip', { onclick: () => createConnFrom(id) }, markEl(x),
+  return h('button.preset-chip', { onclick: () => createConnFrom(id), cls: x.logo === 'anthropic' ? 'claude' : '' }, markEl(x),
     h('span.cc-copy', null, h('bdi.cc-name', { text: x.label, title: x.label }),
       h(x.base ? 'bdi.cc-sub' : 'span.cc-sub', { text: place, title: place, attrs: x.base ? { dir: 'ltr' } : {} })),
     added ? h('span.cx-added', { title: t('You already have a connection to this service') }, iconEl('check')) : null);
