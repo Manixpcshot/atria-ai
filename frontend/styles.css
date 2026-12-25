@@ -931,6 +931,45 @@ label.set-row { cursor: pointer; }
 .set-row-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .set-label { color: var(--ink); font-size: 14px; font-weight: 500; }
 .set-value { flex: none; color: var(--soft); font-size: 13px; }
+/* ---- update details: what a person reads before saying yes ---- */
+.upd-summary { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; padding: 12px 0; }
+.upd-chip { margin-inline-start: 8px; font-size: 11px; font-weight: 600; color: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.upd-detail { border: 1px solid var(--line); border-radius: 13px; background: var(--well); padding: 14px 16px; margin: 2px 0 12px; }
+.upd-ver-row + .upd-meta { margin-top: 12px; }
+.upd-ver-row { display: flex; align-items: center; gap: 10px; }
+.upd-ver { font-weight: 800; font-size: 15px; letter-spacing: .01em; }
+.upd-badge { font-size: 11px; font-weight: 700; color: var(--ok-text); background: color-mix(in srgb, var(--ok) 15%, transparent); border-radius: 999px; padding: 2px 9px; }
+.upd-badge.bad { color: var(--bad-text); background: color-mix(in srgb, var(--bad) 15%, transparent); }
+.upd-meta, .diag-list { margin: 10px 0 0; display: grid; gap: 6px; }
+.diag-list { margin: 12px 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 13px; background: var(--well); }
+.diag-list + .btn-pair { margin-bottom: 10px; }
+.updr { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: 12.5px; }
+.updr > span { color: var(--soft); }
+.updr > bdi { font-weight: 600; text-align: end; min-width: 0; max-width: 64%; overflow-wrap: anywhere; }
+.upd-block { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.upd-block h4 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.upd-notes { margin: 0; font-size: 13px; line-height: 1.62; color: var(--text); white-space: pre-wrap; max-height: 200px; overflow: auto; }
+.upd-files { display: grid; gap: 4px; }
+.upd-file { display: flex; align-items: center; gap: 10px; font-size: 12px; padding: 5px 8px; border-radius: 8px; transition: background .16s cubic-bezier(.2,.8,.2,1); }
+.upd-file:hover { background: var(--pop); }
+.upd-file.mine { background: var(--pop); box-shadow: inset 0 0 0 1px var(--line); }
+.upd-fname { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; }
+.upd-fname code { font-family: var(--mono); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upd-fname i { font-style: normal; font-size: 10.5px; color: var(--accent-text); white-space: nowrap; }
+.upd-fsize { color: var(--soft); white-space: nowrap; }
+.upd-fhash { font-family: var(--mono); font-size: 10.5px; color: var(--dim); white-space: nowrap; }
+.upd-release { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12.5px; font-weight: 600; color: var(--link); text-underline-offset: 2px; }
+.upd-release .ic { transition: transform .18s cubic-bezier(.2,.8,.2,1); }
+.upd-release:hover .ic { transform: translate(1px, -1px); }
+.upd-log { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.upd-log li { display: flex; align-items: baseline; gap: 10px; font-size: 12px; }
+.upd-log li::marker { content: ''; }
+.upd-log .when { color: var(--soft); min-width: 76px; }
+.upd-log .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upd-log li.err .what { color: var(--bad-text); }
+.upd-log li.offline .what, .upd-log li.unsigned .what { color: var(--warn-text); }
+@media (max-width: 760px) { .upd-file { flex-wrap: wrap; gap: 4px 10px; } .upd-log .when { min-width: 62px; } }
+
 .settings-page .set-row > input[type="number"] { width: 124px; flex: none; text-align: center; }
 .need-full { margin-inline-start: 6px; padding: 2px 9px; border-radius: 999px; background: rgba(var(--warn-rgb), .11); color: var(--warn); font-size: 11.5px; font-style: normal; font-weight: 500; white-space: nowrap; }
 /* A field reads like a row: what it is on one side, the control on the other. */

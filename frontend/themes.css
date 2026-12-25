@@ -6,31 +6,33 @@
 [data-theme="day"] {
   --indigo: #6a50e6; --rose: #cf4f93; --amber: #c9721b;
   --grad: linear-gradient(135deg, #6f55ee 0%, #3f7fe6 58%, #c95aa6 100%);
-  --bg: #f7f7fc; --side: #eeeff8; --field: #fff; --raise: #f0f1f9; --float: #fff;
+  --bg: #fff; --side: #f7f7fb; --field: #fff; --raise: #f2f3f9; --float: #fff;
   --line: rgba(52, 56, 110, .12); --line-strong: rgba(52, 56, 110, .22); --line-hover: rgba(52, 56, 110, .38);
   --hover: rgba(52, 56, 110, .055); --press: rgba(52, 56, 110, .1);
   --bright: #171a33; --text: #2b2f4c; --soft: #565d80; --dim: #60678a;
   --accent: #6a53e8; --accent-text: #5538cf; --accent-soft: rgba(106, 83, 232, .11); --solid: #6049dc; --solid-hover: #5139cc;
   --ok: #14794f; --warn: #95590a; --bad: #c02a4b;
-  --shadow: 0 24px 60px rgba(40, 44, 90, .2), 0 2px 10px rgba(40, 44, 90, .1);
+  --shadow: 0 22px 54px rgba(40, 44, 90, .13), 0 2px 8px rgba(40, 44, 90, .07);
   --tint: 52, 56, 110; --accent-rgb: 106, 83, 232; --ok-rgb: 20, 121, 79; --warn-rgb: 176, 112, 20; --bad-rgb: 192, 42, 75; --amber-rgb: 214, 130, 40;
   --white: #14172e; --ink: #22264a; --mid: #41476b; --faint: #737a9a; --edge: #8a90ad; --on-solid: #fff;
   --cyan: #0f7290; --violet: #7a45b8; --ok-text: #0d6440; --warn-text: #7c4804; --bad-text: #a31d3c; --link: #3553c9; --code-ink: #8a4310;
   --danger: #c02a4b; --danger-hover: #a92140; --accent-deep: #e5e0fd;
-  --sheet: #fbfbfe; --me: #e8e8f8; --pop: #fff; --ask: #fdf4e4; --chip: rgba(255, 255, 255, .78); --well: rgba(52, 56, 110, .045); --veil: rgba(38, 41, 76, .34); --code-bg: #f3f4fa;
-  --drop: 0 10px 34px rgba(50, 54, 110, .13); --brand: linear-gradient(90deg, #5f45dc, #b93c86 62%, #b25e12);
+  --sheet: #fff; --me: #f0f0f8; --pop: #fff; --ask: #fdf5e7; --chip: rgba(255, 255, 255, .82); --well: rgba(52, 56, 110, .045); --veil: rgba(38, 41, 76, .17); --code-bg: #f7f8fc;
+  --drop: 0 10px 30px rgba(50, 54, 110, .1); --brand: linear-gradient(90deg, #5f45dc, #b93c86 62%, #b25e12);
   --c-kw: #6a3fc9; --c-str: #985110; --c-num: #1763b5; --c-typ: #0f7290; --c-add: #14794f; --c-del: #b62647; --link-hover: #20389b;
   --card: rgba(52, 56, 110, .03); --shade: rgba(52, 56, 110, .07);
-  --sky: linear-gradient(180deg, #c6daff 0%, #e2ebff 46%, #fbe9dd 80%);
+  /* The dawn is still here, but only as a breath of colour: a white window
+   * that warms up towards the bottom, never a blue sheet over the page. */
+  --sky: linear-gradient(180deg, #f1f5ff 0%, #fdfeff 48%, #fffaf5 88%);
   --rim: linear-gradient(90deg, transparent 24%, rgba(255, 255, 255, .8) 38%, #fff 50%, rgba(255, 255, 255, .8) 62%, transparent 76%);
-  --rim-glow: linear-gradient(90deg, transparent 26%, rgba(190, 170, 255, .55) 38%, rgba(255, 170, 170, .8) 46%, rgba(255, 190, 110, .95) 50%, rgba(255, 170, 170, .8) 54%, rgba(190, 170, 255, .55) 62%, transparent 74%);
-  --land: radial-gradient(38% 9% at 50% 0, #fff, transparent), #f7f7fc;
+  --rim-glow: linear-gradient(90deg, transparent 26%, rgba(198, 184, 255, .34) 38%, rgba(255, 194, 194, .34) 46%, rgba(255, 208, 158, .42) 50%, rgba(255, 194, 194, .34) 54%, rgba(198, 184, 255, .34) 62%, transparent 74%);
+  --land: radial-gradient(38% 9% at 50% 0, #fff, transparent), #fff;
   color-scheme: light;
 }
 :root[data-theme="day"][data-contrast="more"] {
   --soft: #353b5e; --dim: #3f4568; --faint: #4a5073; --mid: #2a2f52; --edge: #4a5073; --text: #171a33; --ink: #12152b;
 }
-[data-theme="day"] .dawn-sky { background-color: #e2ebff; background-image: radial-gradient(42% 34% at 50% 77%, rgba(255, 196, 128, .62), transparent 72%), radial-gradient(34% 12% at 22% 26%, rgba(255, 255, 255, .75), transparent 70%), radial-gradient(26% 9% at 78% 18%, rgba(255, 255, 255, .7), transparent 70%), radial-gradient(30% 8% at 64% 44%, rgba(255, 255, 255, .5), transparent 70%), var(--sky); }
+[data-theme="day"] .dawn-sky { background-color: #f4f7ff; background-image: radial-gradient(42% 34% at 50% 77%, rgba(255, 214, 168, .3), transparent 72%), radial-gradient(34% 12% at 22% 26%, rgba(255, 255, 255, .8), transparent 70%), radial-gradient(26% 9% at 78% 18%, rgba(255, 255, 255, .7), transparent 70%), radial-gradient(30% 8% at 64% 44%, rgba(255, 255, 255, .5), transparent 70%), var(--sky); }
 [data-theme="day"] .send-btn.stop:hover { color: var(--danger); }
 [data-theme="day"] mark.chat-hit.cur { background: #ffc26b; color: #2a1c05; }
 [data-theme="day"] .scroll-btn { box-shadow: 0 6px 20px rgba(50, 54, 110, .2); }

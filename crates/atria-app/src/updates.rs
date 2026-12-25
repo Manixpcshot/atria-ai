@@ -8,8 +8,8 @@ const REPOSITORY: &str = "Manixpcshot/atria-ai";
 const UPDATE_PUBLIC_KEY_HEX: &str = "5d5295efd759e0d49cb4fb1ed673c04e6dff7db1b0cd3e078c03d36284b7a2da";
 const MAX_UPDATE_BYTES: usize = 160 * 1024 * 1024;
 
-#[derive(Debug, Clone, Deserialize)]
-struct ManifestAsset {
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ManifestAsset {
     name: String,
     url: String,
     sha256: String,
@@ -34,6 +34,22 @@ pub struct UpdateStatus {
     /// Whether this build can replace itself. The updater swaps the Windows
     /// executable; elsewhere the user installs the package from the release page.
     pub can_install: bool,
+    /// The rest is what Settings → System shows: which release this is, when it
+    /// came out, what it says about itself, every file with its hash, and how
+    /// this particular computer should be updated.
+    pub tag: String,
+    pub published_at: String,
+    pub notes: String,
+    pub assets: Vec<ManifestAsset>,
+    /// "verified" — the Ed25519 signature over the manifest already matched.
+    pub signature: String,
+    /// "self" when Atria can replace its own file, "package" otherwise.
+    pub updater: String,
+    pub channel: String,
+    /// Seconds since the epoch, when this answer was produced.
+    pub checked_at: i64,
+    /// The file a person on this computer would want.
+    pub platform_asset: String,
 }
 
 fn decode_hex(value: &str) -> Result<Vec<u8>, String> {
@@ -116,7 +132,9 @@ async fn response_bytes(response: reqwest::Response) -> Result<Vec<u8>, String> 
     Ok(bytes.to_vec())
 }
 
-async fn latest_verified() -> Result<(SignedManifest, reqwest::Client), String> {
+/// The newest release, with its manifest verified against the pinned public key.
+/// The release JSON comes back too: the date and the note are only in there.
+async fn latest_verified() -> Result<(SignedManifest, serde_json::Value, reqwest::Client), String> {
     let http = client(API_TIMEOUT)?;
     let api = format!("https://api.github.com/repos/{REPOSITORY}/releases/latest");
     let release_resp = http.get(api).header("Accept", "application/vnd.github+json").send().await
@@ -136,21 +154,60 @@ async fn latest_verified() -> Result<(SignedManifest, reqwest::Client), String> 
     let signature = response_bytes(http.get(signature_url).send().await.map_err(|e| format!("cannot download update signature: {e}"))?).await?;
     let signature = String::from_utf8(signature).map_err(|_| "update signature is not valid UTF-8".to_string())?;
     let manifest = verify_manifest(&raw, &signature, &tag)?;
-    Ok((manifest, http))
+    Ok((manifest, release, http))
+}
+
+/// The file a person on this computer would download.
+pub fn platform_asset_name(version: &str) -> String {
+    if cfg!(windows) {
+        "atria.exe".to_string()
+    } else if cfg!(target_os = "macos") {
+        "Atria-Dawn-macos.dmg".to_string()
+    } else {
+        format!("Atria_{version}_amd64.deb")
+    }
+}
+
+/// The fingerprint of the pinned signing key, in four groups of four. A person
+/// can compare it with the key that the repository publishes.
+pub fn signing_key_fingerprint() -> String {
+    let bytes = decode_hex(UPDATE_PUBLIC_KEY_HEX).unwrap_or_default();
+    let hex: String = digest::digest(&digest::SHA256, &bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect();
+    let mut out = String::new();
+    for (i, c) in hex.chars().take(16).enumerate() {
+        if i > 0 && i % 4 == 0 { out.push(' '); }
+        out.push(c);
+    }
+    out
 }
 
 pub async fn check() -> Result<UpdateStatus, String> {
-    let (manifest, _) = latest_verified().await?;
+    let (manifest, release, _) = latest_verified().await?;
     let current = env!("CARGO_PKG_VERSION").to_string();
     let available = version_tuple(&manifest.version)? > version_tuple(&current)?;
     let exe = manifest.assets.iter().find(|a| a.name == "atria.exe").ok_or_else(|| "executable asset is missing".to_string())?;
+    let text = |key: &str| release.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64).unwrap_or(0);
+    // The note is written for a person, so it is shown as it came, cut short.
+    let notes = { let body = text("body"); body.chars().take(1400).collect::<String>().trim().to_string() };
     Ok(UpdateStatus {
         current_version: current,
-        latest_version: manifest.version,
+        latest_version: manifest.version.clone(),
         available,
         release_url: manifest.release_url,
         download_size: exe.size,
         can_install: cfg!(windows),
+        tag: manifest.tag.clone(),
+        published_at: text("published_at"),
+        notes,
+        signature: "verified".to_string(),
+        updater: if cfg!(windows) { "self".to_string() } else { "package".to_string() },
+        // A pre-release is a different channel: it is said so, not hidden.
+        channel: if release.get("prerelease").and_then(|v| v.as_bool()) == Some(true) { "beta".to_string() } else { "stable".to_string() },
+        checked_at: now,
+        platform_asset: platform_asset_name(&manifest.version),
+        assets: manifest.assets.clone(),
     })
 }
 
@@ -158,7 +215,7 @@ pub async fn download_verified_executable() -> Result<(String, std::path::PathBu
     if !cfg!(windows) {
         return Err("automatic replacement is supported on Windows only; install the package from the release page".into());
     }
-    let (manifest, _http) = latest_verified().await?;
+    let (manifest, _release, _http) = latest_verified().await?;
     let current = env!("CARGO_PKG_VERSION");
     if version_tuple(&manifest.version)? <= version_tuple(current)? {
         return Err("Atria is already up to date".into());

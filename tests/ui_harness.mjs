@@ -104,7 +104,7 @@ async function launch(opts = {}) {
   let jobs = [];
   let schedConn = false;
   const engine = {
-    app_meta: () => ({ version: '9.9.9' }),
+    app_meta: () => ({ version: '9.9.9', engine: 'Rust 9.9.9 · Tauri 2', os: 'windows', arch: 'x86_64', updater: 'self', platform_asset: 'atria.exe', signing_key: 'a1b2 c3d4 e5f6 0718' }),
     secret_get: ({ id }) => secrets[id] ?? null,
     secret_set: ({ id, value }) => { secrets[id] = value; },
     secret_delete: ({ id }) => { delete secrets[id]; },
@@ -816,7 +816,16 @@ await section('جست‌وجو، میان‌برها و لینک', async () => {
 });
 
 await section('به‌روزرسانی', async () => {
-  const update = { available: true, can_install: true, current_version: '1.0.0', latest_version: '1.1.0', download_size: 9000000, release_url: 'https://github.com/x/y/releases/tag/v1.1.0' };
+  const update = {
+    available: true, can_install: true, current_version: '1.0.0', latest_version: '1.1.0', download_size: 9000000,
+    release_url: 'https://github.com/x/y/releases/tag/v1.1.0', tag: 'v1.1.0', channel: 'stable', signature: 'verified',
+    updater: 'self', checked_at: Math.floor(Date.now() / 1000), platform_asset: 'atria.exe',
+    published_at: new Date(Date.now() - 86400000).toISOString(), notes: 'A signed build with a new code box.',
+    assets: [
+      { name: 'atria.exe', url: 'https://x/atria.exe', sha256: 'a'.repeat(64), size: 9000000 },
+      { name: 'SHA256SUMS', url: 'https://x/SHA256SUMS', sha256: 'b'.repeat(64), size: 1200 },
+    ],
+  };
   const a = await launch({ chats: chatsFixture(), engine: { update_check: () => update } });
   a.type('#input', 'دارم می‌نویسم');
   await a.ev('checkForUpdate(true)');
@@ -833,12 +842,31 @@ await section('به‌روزرسانی', async () => {
   ok('هنگام نصب پنجره بسته نمی‌شود', !a.hidden('#updateModal') && a.$('#updatePromptYes').disabled);
   finish('بد امضا'); await sleep(10);
   ok('خطای نصب دیده می‌شود و دکمه‌ها برمی‌گردند', /بد امضا/.test(a.$('#updatePromptStatus').textContent) && !a.$('#updatePromptYes').disabled);
+  // پرجزئیات: کارت به‌روزرسانی باید خودِ انتشار را توضیح بدهد، نه فقط یک عدد
+  ok('جزئیات انتشار باز می‌شود', !a.hidden('#updDetail') && /1\.1\.0/.test(a.$('#updVer').textContent)
+    && a.$$('#updMeta .updr').length >= 6 && a.$('#updSig').textContent.trim().length > 2);
+  ok('کانال و راه به‌روزرسانی گفته می‌شوند', /stable|beta/.test(a.$('#updMeta').textContent) && !/1\.0\.0/.test(a.$('#updMeta').textContent) === false);
+  ok('فایل‌های انتشار با هششان هست', a.$$('#updFiles .upd-file').length === 2 && a.$('#updFiles .upd-file.mine code').textContent === 'atria.exe'
+    && a.$$('#updFiles .upd-fhash')[0].textContent.startsWith('aaaaaaaaaaaa'));
+  ok('یادداشت انتشار نشان داده می‌شود', /code box/.test(a.$('#updNotes').textContent));
+  ok('هر بررسی در یادداشت می‌ماند', JSON.parse(a.w.localStorage.getItem('atria.update.log.v1') || '[]').length >= 2);
+  ok('گزارش تشخیص پر است و کلیدی ندارد', a.$$('#diagList .updr').length >= 6 && /9\.9\.9/.test(a.ev('diagText()'))
+    && /a1b2 c3d4/.test(a.ev('diagText()')) && !/ghp_|sk-ant|api_key/.test(a.ev('diagText()')));
+  a.$('#autoUpdateVal').checked = false; a.$('#autoUpdateVal').dispatchEvent(new a.w.Event('change')); await sleep(10);
+  ok('بررسی خودکار خاموش شد', a.st.settings.auto_update === false);
   a.close();
   const m = await launch({ engine: { update_check: () => ({ ...update, can_install: false }) } });
   await m.ev('checkForUpdate(false)');
   await m.click('#updatePromptYes');
   ok('بیرون از ویندوز صفحهٔ دریافت باز می‌شود، نه نصب', m.last('open_link').url === update.release_url && !m.of('update_install').length);
   m.close();
+  // یک بررسی که شکست می‌خورد نباید بی‌خبر بگذرد: نوعش یادداشت می‌شود
+  const f = await launch({ engine: { update_check: () => { throw new Error('request timed out'); } } });
+  await f.ev('checkForUpdate(false)');
+  ok('خارج از اینترنت گفته و یادداشت می‌شود', f.$('#updDetail').classList.contains('hidden')
+    && JSON.parse(f.w.localStorage.getItem('atria.update.log.v1') || '[]')[0].kind === 'offline'
+    && f.toasts().some((x) => /offline|اینترنت/.test(x)));
+  f.close();
 });
 
 await section('GitHub، MCP و شبکه', async () => {

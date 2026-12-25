@@ -615,17 +615,43 @@
 
         <!-- ===== system ===== -->
         <div class="stab-body" data-tab="sys">
-          <section class="set-group">
+          <section class="set-group" id="updGroup">
             <h3>Update</h3>
             <div class="set-row">
               <div class="set-row-text">
-                <div class="set-label">Atria <bdi dir="ltr" id="spVersion"></bdi></div>
+                <div class="set-label">Update automatically</div>
+                <div class="set-desc">Atria looks for a new version once, a moment after it starts, and only tells you about it. Nothing is downloaded or installed without asking.</div>
+              </div>
+              <span class="switch-field"><input type="checkbox" id="autoUpdateVal"><span class="switch"></span></span>
+            </div>
+            <div class="upd-summary">
+              <div class="set-row-text">
+                <div class="set-label">Atria <bdi dir="ltr" id="spVersion"></bdi><span class="upd-chip hidden" id="updPlatform"></span></div>
                 <div class="set-desc" id="updateStatus" aria-live="polite">Checked automatically when the app starts.</div>
               </div>
               <div class="btn-pair">
                 <button class="btn primary hidden" id="btnInstallUpdate" type="button">View the new version</button>
                 <button class="btn" id="btnCheckUpdate" type="button">Check for updates</button>
               </div>
+            </div>
+            <div class="upd-detail hidden" id="updDetail">
+              <div class="upd-ver-row">
+                <span class="upd-ver" id="updVer"></span>
+                <span class="upd-badge" id="updSig"></span>
+              </div>
+              <dl class="upd-meta" id="updMeta"></dl>
+              <div class="upd-block hidden" id="updNotesBox">
+                <h4>What the release says</h4>
+                <p class="upd-notes" id="updNotes"></p>
+              </div>
+              <div class="upd-block">
+                <h4>Files of this release</h4>
+                <div class="upd-files" id="updFiles"></div>
+              </div>
+            </div>
+            <div class="upd-block hidden" id="updLogBox">
+              <h4>Recent checks</h4>
+              <ul class="upd-log" id="updLog"></ul>
             </div>
             <p class="fhint" data-t="signature">The <bdi dir="ltr">Ed25519</bdi> signature and <bdi dir="ltr">SHA-256</bdi> hash of the file are checked before every install.</p>
           </section>
@@ -668,6 +694,17 @@
               </div>
               <button class="btn danger" id="btnWipe" type="button">Delete all</button>
             </div>
+          </section>
+
+          <section class="set-group">
+            <h3>Diagnostics</h3>
+            <div class="set-desc">If something is not as it should be, this is what to say about it.</div>
+            <dl class="diag-list" id="diagList"></dl>
+            <div class="btn-pair">
+              <button class="btn" id="btnDiagCopy" type="button">Copy the report</button>
+              <button class="btn" id="btnDiagSave" type="button">Save it as a file</button>
+            </div>
+            <span class="fhint">The report has versions, folders and settings — never a key and nothing from your chats.</span>
           </section>
         </div>
       </div>
