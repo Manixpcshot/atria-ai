@@ -15,6 +15,7 @@ const DEFAULTS = {
   zoom: 1,
   more_contrast: false,
   less_motion: false,
+  auto_update: true, // look for a new version at start-up and say so
   code_access: 'auto', // or 'ask', 'read'
   temp: 0.7,
   stream: true,
@@ -45,6 +46,7 @@ const LS_CHATS = 'atria.chats.v1';
 const LS_CURRENT = 'atria.current.v1';
 const LS_CONNS = 'atria.conns.v1';
 const LS_ACTIVE_CONN = 'atria.activeconn.v1';
+const LS_UPDATES = 'atria.update.log.v1'; // the last few update checks
 const LS_PROJECTS = 'atria.projects.v1';
 const LS_CURRENT_PROJECT = 'atria.currentproject.v1';
 
@@ -234,7 +236,38 @@ async function restoreFromDisk() {
     toast(t('Could not read the chats from disk: {0}', errText(e)), 'err');
   }
 }
+/* The System section answers “what exactly is on this computer” as well: the
+ * versions, the folders, the key that signs a release. A person can read it and
+ * copy it, and no secret of theirs is in it. */
+function diagRows() {
+  const conn = (typeof activeConn === 'function') ? activeConn() : null;
+  return [
+    [t('Atria'), (appMeta && appMeta.version) || ''],
+    [t('Engine'), (appMeta && appMeta.engine) || ''],
+    [t('This computer'), [(appMeta && appMeta.os), (appMeta && appMeta.arch)].filter(Boolean).join(' · ')],
+    [t('Service'), [conn && conn.label, st.settings.model].filter(Boolean).join(' · ')],
+    [t('Update file'), (appMeta && appMeta.platform_asset) || ''],
+    [t('Signing key'), (appMeta && appMeta.signing_key) || ''],
+    [t('Chats'), diskDirs ? diskDirs.chats : ''],
+    [t('Workspace'), diskDirs ? diskDirs.workspace : ''],
+  ].filter((row) => row[1]);
+}
+function renderDiag() {
+  if (!els.diagList) return;
+  els.diagList.replaceChildren(...diagRows().map(([key, value]) =>
+    h('div.updr', {}, h('span', { text: key }), h('bdi', { dir: 'ltr', text: String(value) }))));
+}
+function diagText() {
+  const extra = [
+    [t('Language'), LANG],
+    [t('Tools'), st.settings.tools_enabled ? 'on' : 'off'],
+    [t('Proxy'), st.settings.proxy || t('direct')],
+  ];
+  return `Atria ${appMeta && appMeta.version ? appMeta.version : ''} — ${new Date().toLocaleString()}\n`
+    + [...diagRows(), ...extra].map(([key, value]) => `${key}: ${value}`).join('\n') + '\n';
+}
 function renderStorage() {
+  renderDiag();
   if (!els.storageBox || !diskDirs) return;
   els.storageBox.innerHTML = '';
   for (const [label, value] of [[t('Chats'), diskDirs.chats], [t('Workspace'), diskDirs.workspace], [t('Memory'), diskDirs.memory]]) {

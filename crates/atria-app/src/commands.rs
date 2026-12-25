@@ -470,11 +470,20 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
 /// Static app info for the UI (about panel, badges).
 #[tauri::command]
 pub fn app_meta() -> serde_json::Value {
+    let version = env!("CARGO_PKG_VERSION");
     serde_json::json!({
         "name": "Atria",
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": version,
         "default_model": "Atria-Dawn-Preview",
-        "engine": format!("Rust {} · Tauri 2", env!("CARGO_PKG_VERSION")),
+        "engine": format!("Rust {} · Tauri 2", version),
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        // How this computer is updated, and which file of a release it wants.
+        "updater": if cfg!(windows) { "self" } else { "package" },
+        "platform_asset": crate::updates::platform_asset_name(version),
+        "cli_asset": if cfg!(windows) { "atria-cli.exe" } else if cfg!(target_os = "macos") { "atria-cli" } else { "atria-cli-linux-x86_64" },
+        // The fingerprint of the key that signs a release, for comparison.
+        "signing_key": crate::updates::signing_key_fingerprint(),
     })
 }
 

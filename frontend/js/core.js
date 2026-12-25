@@ -5,6 +5,22 @@
 
 const els = {};
 
+// Where the app keeps its own files (logs, downloads) is shown in Settings.
+let appMeta = null;
+
+// A link out of the app, asked for by a click: the same anchor a person would
+// press, so nothing needs a special permission.
+function openExternal(url) {
+  const a = document.createElement('a');
+  a.href = String(url || '');
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  if (!a.href || a.href === 'about:blank') return;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 /* ---------------- DOM ---------------- */
 
 // h('button.btn.primary', { type: 'button', onclick }, 'text', node, …)

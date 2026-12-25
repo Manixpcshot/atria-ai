@@ -190,13 +190,14 @@ async function boot() {
   part('events', listenEvents);
   part('version', async () => {
     const meta = await window.__atria.app_meta();
+    appMeta = meta || null;
     if (meta && meta.version) els.spVersion.textContent = meta.version;
   });
   if (bootErrors.length) toast(t('Part of the app did not start ({0}). Restart the app.', ltr(bootErrors.join(', '))), 'err');
 
   // Scheduled results are added to the chats from the disk, never before them.
   part('disk', () => restoreFromDisk().then(collectScheduleResults));
-  setTimeout(() => checkForUpdate(true), 1500);
+  if (st.settings.auto_update) setTimeout(() => checkForUpdate(true), 1500);
   part('language', offerLanguage);
   // After a change of language the settings open again where they were.
   const reopen = sessionStorage.getItem('atria.reopen');

@@ -25,6 +25,11 @@ function stabGo(tab) {
   if (els.settingsSubtitle) els.settingsSubtitle.textContent = SETTINGS_TAB_COPY[selected][1];
   // The connection summary only means something in the connections section.
   setHidden(els.connSummary, selected !== 'conn');
+  // Updates are checked while this section is often closed, so it is filled now.
+  if (selected === 'sys' && typeof paintUpdateLog === 'function') {
+    paintUpdateLog();
+    if (typeof updateSeen !== 'undefined' && updateSeen) renderUpdateDetails(updateSeen, appMeta);
+  }
   movePill();
   // Focus in the menu goes along with the open section.
   const now = document.activeElement;
@@ -222,6 +227,16 @@ function bindSettings() {
   mcpRender();
   bindNetwork();
   els.btnRevealAtria.onclick = () => window.__atria.reveal_dir().catch((e) => toast(t('Could not open the folder: {0}', errText(e)), 'err'));
+  els.btnDiagCopy.onclick = async () => {
+    if (await copyText(diagText())) toast(t('The report is on the clipboard.'));
+    else toast(t('Could not copy the report.'), 'err');
+  };
+  els.btnDiagSave.onclick = async () => {
+    try {
+      const where = await window.__atria.invoke('code_save', { text: diagText(), suggestedName: 'atria-diagnostics.txt' });
+      if (where) toast(t('Saved: {0}', where));
+    } catch (e) { toast(t('The report was not saved: {0}', errText(e)), 'err'); }
+  };
   els.btnWipe.onclick = async () => {
     const count = st.chats.length;
     if (!count) return toast(t('There are no chats to delete.'), 'ok');
