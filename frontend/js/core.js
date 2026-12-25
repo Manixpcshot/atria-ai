@@ -234,15 +234,17 @@ function placeMenu(menu, anchor) {
   menu.classList.remove('hidden');
   const r = anchor.getBoundingClientRect();
   const w = Math.min(menu.offsetWidth || 300, window.innerWidth - 16);
-  const box = Math.min(menu.offsetHeight || 320, window.innerHeight - 16);
+  // Nothing may slide under the title bar; everything needs room below it.
+  const head = (document.querySelector('.titlebar')?.offsetHeight || 0) + 8;
+  const box = Math.min(menu.offsetHeight || 320, window.innerHeight - head - 8);
   const from = LANG === 'fa' ? r.right - w : r.left; // the edge where reading starts
   const left = Math.min(Math.max(8, from), Math.max(8, window.innerWidth - w - 8));
   const above = r.top - box - 8;
-  const top = above >= 8 ? above : Math.min(r.bottom + 8, window.innerHeight - box - 8);
+  const top = above >= head ? above : Math.min(r.bottom + 8, window.innerHeight - box - 8);
   menu.style.left = left + 'px';
-  menu.style.top = Math.max(8, top) + 'px';
+  menu.style.top = Math.max(head, top) + 'px';
   // It grows out of the button that opened it.
-  menu.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px ${above >= 8 ? '100%' : '0'}`;
+  menu.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px ${above >= head ? '100%' : '0'}`;
 }
 // Arrow keys, Home and End move between the buttons of a menu.
 function menuKeys(menu, event) {

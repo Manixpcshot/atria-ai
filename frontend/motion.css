@@ -79,6 +79,27 @@
 .home.frame .empty > *, .home .empty .wl-hello > * { animation: lift .6s cubic-bezier(.2, .8, .2, 1) backwards; }
 .home .empty .wl-hello > p { animation-delay: .08s; }
 
+/* ================= everyday life ================= */
+/* The welcome page: one line after the next, then the suggestions. */
+.home .empty > :nth-child(2) { animation-delay: .08s; }
+.home .empty > :nth-child(3) { animation-delay: .16s; }
+.home .suggestions .chip { animation: lift .55s cubic-bezier(.2, .8, .2, 1) .26s backwards; }
+.home .suggestions .chip:nth-child(2) { animation-delay: .33s; }
+.home .suggestions .chip:nth-child(3) { animation-delay: .4s; }
+.home .suggestions .chip:nth-child(4) { animation-delay: .47s; }
+
+/* Cards and buttons lift a little under the pointer. */
+:is(.conn-card, .preset-chip, .chip, .btn, .look) { transition: background-color .15s, border-color .15s, color .15s, filter .15s, transform .16s, box-shadow .16s; }
+:is(.conn-card, .preset-chip, .chip, .btn):hover:not(:active):not(:disabled) { transform: translateY(-1px); }
+.look:hover:not(:active) { transform: translateY(-2px); box-shadow: var(--shadow); }
+
+/* The small actions of a chat row arrive with a fade instead of popping. */
+.ready .conv-acts { transition: opacity .16s ease-out; }
+
+/* A settings section is written where the reader is looking. */
+.ready .stab-body.active { animation: tab-in .22s ease-out; }
+@keyframes tab-in { from { opacity: 0; transform: translateY(5px); } }
+
 /* ================= another design ================= */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 

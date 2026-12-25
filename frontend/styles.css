@@ -575,7 +575,7 @@ mark.chat-hit.cur { background: var(--amber); color: #1b1330; }
 .access-note { padding: 7px 10px 5px; color: var(--warn); font-size: 12px; }
 
 /* ================= the model card ================= */
-.model-menu { width: 660px; max-width: calc(100vw - 16px); height: min(520px, calc(100vh - 24px)); overflow: hidden; }
+.model-menu { width: 660px; max-width: calc(100vw - 16px); height: min(520px, calc(100vh - var(--tb) - 24px)); overflow: hidden; }
 .mp-search-wrap { display: flex; align-items: center; gap: 10px; flex: none; padding: 9px 16px; border-bottom: 1px solid var(--line); }
 .mp-search-wrap > .ico svg.ic { width: 16px; height: 16px; color: var(--soft); }
 .mp-search { flex: 1; min-width: 0; padding: 4px 0; border: 0; outline: 0; background: none; color: var(--bright); font: 13px/1.6 var(--font); }
@@ -1051,7 +1051,7 @@ label.set-row { cursor: pointer; }
 .cx-added svg.ic { width: 16px; height: 16px; }
 .cx-group { margin-top: 18px; }
 .cx-group h4 { margin-bottom: 8px; color: var(--soft); font-size: 13px; font-weight: 500; }
-.cx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(206px, 1fr)); gap: 8px; }
+.cx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(206px, 1fr)); gap: 12px; }
 #connPresets .preset-chip { border-color: var(--line); background: var(--card); transition: background .15s, border-color .15s; }
 #connPresets .preset-chip:hover { border-color: var(--line-strong); background: var(--hover); }
 
