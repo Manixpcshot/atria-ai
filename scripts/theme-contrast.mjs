@@ -3,9 +3,13 @@
 // 4.5:1 for text is the bar the themes hold; the decorative dot and the small
 // tint get a lower one. Run: node scripts/theme-contrast.mjs
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+// dirname of this file's parent, spelled the way every OS wants it.
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..') + path.sep;
 const NAMES = ['dawn', 'day', 'midnight', 'aurora', 'christmas', 'terminal'];
+let weak = 0;
 
 const tokens = (text) => Object.fromEntries([...text.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim()]));
 // Top-level blocks with their selector, comments removed so braces cannot lie.
@@ -26,7 +30,10 @@ function blocks(css) {
 
 const themes = Object.fromEntries(NAMES.map((n) => [n, {}]));
 for (const file of ['frontend/styles.css', 'frontend/themes.css', 'frontend/theme-terminal.css']) {
-  for (const b of blocks(fs.readFileSync(ROOT + file, 'utf8'))) {
+  let css = '';
+  try { css = fs.readFileSync(ROOT + file, 'utf8'); }
+  catch (e) { console.log(`${file} could not be read: ${e.message}`); weak += 1; continue; }
+  for (const b of blocks(css)) {
     if (/data-contrast|@/.test(b.sel)) continue;
     for (const part of b.sel.split(',')) {
       const sel = part.trim();
@@ -52,7 +59,6 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
 // A block only lists what it changes: every design starts from :root, like CSS.
 for (const name of NAMES) if (name !== 'dawn') themes[name] = Object.assign({}, themes.dawn, themes[name]);
 
-let weak = 0;
 for (const name of NAMES) {
   const t = themes[name];
   if (process.env.SHOW) console.log(name.padEnd(10), 'code-bg', t['code-bg'], '· soft', t.soft, '· faint', t.faint);
