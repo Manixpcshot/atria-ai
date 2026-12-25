@@ -1327,7 +1327,7 @@ await section('ظاهر: سپیده‌دم و ترمینال', async () => {
   broken.close();
 });
 
-await section('پنج طراحی', async () => {
+await section('شش طراحی', async () => {
   const styles = read('frontend/styles.css'), themes = read('frontend/themes.css'), terminal = read('frontend/theme-terminal.css');
   const a = await launch();
   const root = a.w.document.documentElement;
@@ -1336,11 +1336,12 @@ await section('پنج طراحی', async () => {
     /d\.theme = \[(.*?)\]\.includes/.exec(read('frontend/index.html'))[1].split(', ').map((x) => x.slice(1, -1)).sort(),
     a.$$('input[name="theme"]').map((x) => x.value), Object.keys(a.ev('THEME_NAMES')),
   ], [names.filter((x) => x !== 'dawn').sort(), names, names]);
-  ok('هر قاعدهٔ themes.css مال یکی از سه طراحی تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora)"\]/.test(x)));
+  ok('هر قاعدهٔ themes.css مال یکی از چهار طراحی تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas)"\]/.test(x)));
   const seen = [];
-  for (let i = 0; i < names.length; i++) { a.type('#input', '/theme'); a.key('#input', 'Enter'); await sleep(5); seen.push(root.dataset.theme); }
+  const said = [];
+  for (let i = 0; i < names.length; i++) { a.type('#input', '/theme'); a.key('#input', 'Enter'); await sleep(5); seen.push(root.dataset.theme); said.push(a.toasts().at(-1) || ''); }
   eq('/theme همه را یکی‌یکی می‌آورد و به اولی برمی‌گردد', seen, [...names.slice(1), names[0]]);
-  ok('نام طراحی تازه گفته می‌شود', a.toasts().some((x) => x.includes('نیمه‌شب')));
+  ok('نام هر طراحی گفته می‌شود', names.slice(1).every((n, i) => said[i].includes(a.ev('THEME_NAMES')[n])));
   a.ev("openSettings('look')");
   await a.click('input[name="theme"][value="day"]');
   eq('انتخاب ذخیره می‌شود', [root.dataset.theme, a.settings().theme], ['day', 'day']);
@@ -1352,7 +1353,7 @@ await section('پنج طراحی', async () => {
   // Text has to be readable in every one of them (WCAG, 4.5 to 1).
   const block = (css, head) => { const at = css.indexOf(head); return Object.fromEntries([...css.slice(at, css.indexOf('\n}', at)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])); };
   const base = block(styles, ':root {');
-  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
+  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
   const light = (hex) => { const h = hex.length === 4 ? [...hex.slice(1)].map((x) => x + x) : hex.slice(1).match(/../g); const [r, g, b] = h.map((x) => parseInt(x, 16) / 255).map((x) => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
   const ratio = (x, y) => { const [p, q] = [light(x), light(y)].sort((m, n) => n - m); return (p + .05) / (q + .05); };
   const weak = [];

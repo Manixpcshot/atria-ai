@@ -984,6 +984,7 @@ label.set-row { cursor: pointer; }
 .shot-midnight { --s-line: rgba(214, 220, 235, .2); --s-side: #060607; --s-rim: #cdd6ea; --s-land: #000; --s-glow: rgba(150, 172, 220, .22); --s-hi: #e9edf8; --s-box: #0d0d0f; background: #000; }
 .shot-midnight .s-moon { display: block; top: 14px; left: 12px; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset -5px -2px 0 1px #e9edf8; }
 .shot-aurora { --s-line: rgba(150, 235, 215, .2); --s-side: #051014; --s-rim: #2f8f7c; --s-land: #040d11; --s-glow: rgba(63, 208, 168, .2); --s-hi: linear-gradient(90deg, #5fe3b0, #49c4e0 60%, #a58cff); --s-box: #0a1a21; background: radial-gradient(60% 46% at 26% 30%, rgba(61, 220, 151, .42), transparent), radial-gradient(52% 40% at 66% 20%, rgba(73, 160, 230, .3), transparent), radial-gradient(40% 40% at 50% 60%, rgba(140, 110, 255, .2), transparent), #06131a; }
+.shot-christmas { --s-line: rgba(226, 235, 220, .2); --s-side: #091210; --s-rim: #f4c465; --s-land: #071009; --s-glow: rgba(244, 196, 101, .3); --s-hi: linear-gradient(90deg, #e4573d, #f4c465 62%, #9fd8b4); --s-box: #101d16; background: radial-gradient(1.6px 1.6px at 18% 26%, rgba(255, 255, 255, .85), transparent 60%), radial-gradient(1.4px 1.4px at 72% 16%, rgba(255, 255, 255, .6), transparent 60%), radial-gradient(1.5px 1.5px at 46% 44%, rgba(255, 255, 255, .45), transparent 60%), linear-gradient(180deg, #050b08, #0a1611 50%, #12261c); }
 .shot-term { background: #1b1a17; }
 .shot-term i { right: 14px; height: 6px; border-radius: 1px; background: #a59e8f; }
 .shot-term .s-me { top: 14px; left: 14px; height: 18px; background: #2b2924; box-shadow: inset -3px 0 #e08a63; }
@@ -1012,6 +1013,11 @@ label.set-row { cursor: pointer; }
 .cx-mark > img { width: 100%; height: 100%; border-radius: inherit; }
 .cx-mark.sm { position: relative; width: 22px; height: 22px; border-radius: calc(6px * var(--round)); font-size: 9.5px; }
 .cx-mark.lg { width: 44px; height: 44px; border-radius: calc(11px * var(--round)); font-size: 16px; }
+/* Claude keeps its own warm identity: the A in clay on a cream tile. */
+.cx-mark.claude { background: #faf6ee; color: #d97757; box-shadow: inset 0 0 0 1px rgba(217, 119, 87, .35); }
+.cx-mark.claude > svg { fill: #d97757; }
+#connPresets .preset-chip.claude { border-color: rgba(217, 119, 87, .4); }
+#connPresets .preset-chip.claude:hover { border-color: rgba(217, 119, 87, .62); }
 .cc-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .cc-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cc-name { overflow: hidden; text-align: var(--from); color: var(--ink); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
