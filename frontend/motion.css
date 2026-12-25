@@ -75,9 +75,14 @@
 [data-theme="aurora"] .home .dawn::before { animation: drift 17s ease-in-out infinite alternate; }
 [data-theme="aurora"] .home .dawn::after { animation: drift 23s ease-in-out infinite alternate-reverse; }
 @keyframes drift { from { transform: translateX(-4%) skewX(-5deg) scaleY(.94); } to { transform: translateX(5%) skewX(7deg) scaleY(1.1); } }
-[data-theme="christmas"] .home .dawn::after { animation: snowfall 16s linear infinite; }
-@keyframes snowfall { from { transform: translateY(-360px); } to { transform: translateY(0); } }
-.away .dawn::before, .away .dawn::after { animation-play-state: paused; }
+/* Two heights of snow: the far tile drifts straight down and slowly, the near
+ * one falls faster and sideways. Both move by exactly one tile, so the loop has
+ * no jump; the sideways step is one tile wide for the same reason. */
+[data-theme="christmas"] .home .dawn-snow::before { animation: snowfar 27s linear infinite; }
+[data-theme="christmas"] .home .dawn-snow::after { animation: snowfall 13s linear infinite; }
+@keyframes snowfar { from { transform: translateY(-360px); } to { transform: translateY(0); } }
+@keyframes snowfall { from { transform: translate3d(-240px, -360px, 0); } to { transform: translate3d(0, 0, 0); } }
+.away .dawn::before, .away .dawn::after, .away .dawn-snow::before, .away .dawn-snow::after { animation-play-state: paused; }
 .home.frame .empty > *, .home .empty .wl-hello > * { animation: lift .6s cubic-bezier(.2, .8, .2, 1) backwards; }
 .home .empty .wl-hello > p { animation-delay: .08s; }
 

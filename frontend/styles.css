@@ -216,6 +216,8 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 /* sky, then what a theme hangs in it (.dawn::before and ::after), then the land */
 .dawn-sky { position: absolute; inset: 0; z-index: -1; background-color: #070a18; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='45.3%25' cy='32.9%25' r='.62' opacity='.53'/%3E%3Ccircle cx='19.1%25' cy='30.2%25' r='.868' opacity='.31'/%3E%3Ccircle cx='95.5%25' cy='38.3%25' r='.868' opacity='.26'/%3E%3Ccircle cx='82.5%25' cy='4.6%25' r='.496' opacity='.47'/%3E%3Ccircle cx='59.8%25' cy='45.4%25' r='.62' opacity='.39'/%3E%3Ccircle cx='51.9%25' cy='37.5%25' r='.62' opacity='.19'/%3E%3Ccircle cx='31.9%25' cy='14.1%25' r='.62' opacity='.29'/%3E%3Ccircle cx='7.5%25' cy='2%25' r='.496' opacity='.49'/%3E%3Ccircle cx='8.2%25' cy='36.9%25' r='.62' opacity='.38'/%3E%3Ccircle cx='31.5%25' cy='1.9%25' r='.62' opacity='.34'/%3E%3Ccircle cx='18.4%25' cy='32.9%25' r='.62' opacity='.29'/%3E%3Ccircle cx='42.1%25' cy='22.9%25' r='.62' opacity='.64'/%3E%3Ccircle cx='1%25' cy='50.3%25' r='.868' opacity='.26'/%3E%3Ccircle cx='21.6%25' cy='23.5%25' r='.868' opacity='.25'/%3E%3Ccircle cx='82.4%25' cy='23%25' r='.496' opacity='.25'/%3E%3Ccircle cx='62%25' cy='8.3%25' r='.868' opacity='.81'/%3E%3Ccircle cx='85.9%25' cy='11.4%25' r='.496' opacity='.6'/%3E%3Ccircle cx='81.1%25' cy='15.2%25' r='.496' opacity='.4'/%3E%3Ccircle cx='5.6%25' cy='7.2%25' r='.868' opacity='.64'/%3E%3Ccircle cx='52%25' cy='54%25' r='.496' opacity='.16'/%3E%3Ccircle cx='14.6%25' cy='26.7%25' r='.62' opacity='.33'/%3E%3Ccircle cx='91.5%25' cy='28.1%25' r='.62' opacity='.45'/%3E%3Ccircle cx='9.3%25' cy='28%25' r='.496' opacity='.59'/%3E%3Ccircle cx='58.1%25' cy='35.7%25' r='.496' opacity='.19'/%3E%3Ccircle cx='77.4%25' cy='38.6%25' r='.62' opacity='.36'/%3E%3Ccircle cx='37.1%25' cy='9.2%25' r='.868' opacity='.44'/%3E%3C/g%3E%3Cg fill='%23ffdcbe'%3E%3Ccircle cx='44.8%25' cy='9.1%25' r='.868' opacity='.31'/%3E%3Ccircle cx='56.2%25' cy='7.2%25' r='.496' opacity='.64'/%3E%3Ccircle cx='91.9%25' cy='4%25' r='.62' opacity='.86'/%3E%3Ccircle cx='25.1%25' cy='6.8%25' r='.496' opacity='.82'/%3E%3Ccircle cx='68.3%25' cy='23.1%25' r='.62' opacity='.25'/%3E%3Ccircle cx='85.6%25' cy='33.7%25' r='.868' opacity='.52'/%3E%3Ccircle cx='98.3%25' cy='51.1%25' r='.62' opacity='.32'/%3E%3Ccircle cx='59.9%25' cy='28.4%25' r='.496' opacity='.23'/%3E%3C/g%3E%3Cg fill='%23c9d2ff'%3E%3Ccircle cx='45.8%25' cy='16.9%25' r='.868' opacity='.28'/%3E%3Ccircle cx='98%25' cy='13.2%25' r='.62' opacity='.29'/%3E%3Ccircle cx='58.1%25' cy='14.9%25' r='.868' opacity='.57'/%3E%3Ccircle cx='73.5%25' cy='23.3%25' r='.62' opacity='.64'/%3E%3Ccircle cx='48%25' cy='38.2%25' r='.868' opacity='.18'/%3E%3Ccircle cx='21.8%25' cy='53.2%25' r='.496' opacity='.12'/%3E%3Ccircle cx='41.3%25' cy='15.2%25' r='.496' opacity='.41'/%3E%3Ccircle cx='37.1%25' cy='33.6%25' r='.496' opacity='.2'/%3E%3Ccircle cx='3.1%25' cy='37.3%25' r='.62' opacity='.19'/%3E%3Ccircle cx='32.3%25' cy='58%25' r='.496' opacity='.25'/%3E%3Ccircle cx='73.2%25' cy='52.3%25' r='.496' opacity='.24'/%3E%3Ccircle cx='44.2%25' cy='48.8%25' r='.496' opacity='.14'/%3E%3C/g%3E%3C/svg%3E"), var(--sky-glow), var(--sky); }
 .dawn::before { content: ""; position: absolute; inset: 0; background: radial-gradient(44% 24% at 50% 78%, rgba(var(--amber-rgb), .13), transparent); }
+/* the christmas snow: two layers, sized and painted in themes.css */
+.dawn-snow { position: absolute; inset: 0; z-index: 2; display: none; pointer-events: none; }
 .dawn-rim { position: absolute; z-index: 1; top: 77%; left: 50%; width: max(1700px, 190%); aspect-ratio: 1; border-radius: 50%; transform: translateX(-50%);
   background: var(--rim); }
 .dawn-rim::before { content: ""; position: absolute; inset: -96px; border-radius: 50%; background: var(--rim-glow); opacity: .62;
@@ -431,15 +433,25 @@ pre.diff-lines { overflow: auto; font: 11.5px/1.75 var(--mono); user-select: tex
 .md .md-table-wrap .md-table .to-end { text-align: end; }
 
 .code-block { overflow: hidden; border: 1px solid var(--line); border-radius: calc(11px * var(--round)); background: var(--code-bg); }
-.code-head { display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 14px; border-bottom: 1px solid var(--line); background: rgba(var(--tint), .035); }
+/* The head has to stay where the copy and download buttons are, so the block
+ * may clip but must not become the scroll container of its own header. */
+@supports (overflow: clip) { .code-block { overflow: clip; } }
+.code-head { display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 14px; border-bottom: 1px solid var(--line); background: linear-gradient(rgba(var(--tint), .035), rgba(var(--tint), .035)) var(--code-bg); }
 .code-lang { color: var(--soft); font: 11.5px var(--mono); }
+.code-file { min-width: 0; overflow: hidden; color: var(--dim); font: 11.5px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.code-file::before { content: "·"; padding-inline: 7px 5px; color: var(--faint); }
+.code-acts { display: flex; flex: none; align-items: center; gap: 2px; margin-inline-start: auto; }
 .code-copy { padding: 3px 10px; border: 0; border-radius: calc(7px * var(--round)); background: transparent; color: var(--soft); font: 500 12px/1.8 var(--font); cursor: pointer; }
-.code-head > .code-copy:first-of-type { margin-left: auto; }
+.code-dl { display: inline-flex; align-items: center; justify-content: center; padding: 3px 8px; }
+.code-dl .ico { width: 15px; height: 15px; }
+.code-copy.busy { opacity: .55; }
 :root:not(.codex) .code-run { display: none; }
-:root:not(.codex) .code-run + .code-copy { margin-left: auto; }
-.code-copy:hover { background: var(--press); color: var(--bright); }
+.code-copy:hover, .code-copy:focus-visible { background: var(--press); color: var(--bright); }
 .code-copy.done { color: var(--ok); }
 .code-lines { overflow-x: auto; padding: 10px 0; font: 12.5px/1.8 var(--mono); tab-size: 4; }
+/* A long block scrolls where it is: the buttons never need a trip back up. */
+.md .code-head { position: sticky; z-index: 2; top: 0; }
+.md .code-lines { overflow: auto; max-height: min(64vh, 640px); }
 .code-line { display: flex; width: max-content; min-width: 100%; min-height: 1.8em; padding-right: 16px; white-space: pre; }
 .code-line .ln { position: sticky; left: 0; width: 46px; flex: none; padding-right: 14px; background: var(--code-bg); color: var(--faint); text-align: right; user-select: none; }
 .code-line.anim { animation: appear .25s ease-out; }
@@ -984,7 +996,7 @@ label.set-row { cursor: pointer; }
 .shot-midnight { --s-line: rgba(214, 220, 235, .2); --s-side: #060607; --s-rim: #cdd6ea; --s-land: #000; --s-glow: rgba(150, 172, 220, .22); --s-hi: #e9edf8; --s-box: #0d0d0f; background: #000; }
 .shot-midnight .s-moon { display: block; top: 14px; left: 12px; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset -5px -2px 0 1px #e9edf8; }
 .shot-aurora { --s-line: rgba(150, 235, 215, .2); --s-side: #051014; --s-rim: #2f8f7c; --s-land: #040d11; --s-glow: rgba(63, 208, 168, .2); --s-hi: linear-gradient(90deg, #5fe3b0, #49c4e0 60%, #a58cff); --s-box: #0a1a21; background: radial-gradient(60% 46% at 26% 30%, rgba(61, 220, 151, .42), transparent), radial-gradient(52% 40% at 66% 20%, rgba(73, 160, 230, .3), transparent), radial-gradient(40% 40% at 50% 60%, rgba(140, 110, 255, .2), transparent), #06131a; }
-.shot-christmas { --s-line: rgba(226, 235, 220, .2); --s-side: #091210; --s-rim: #f4c465; --s-land: #071009; --s-glow: rgba(244, 196, 101, .3); --s-hi: linear-gradient(90deg, #e4573d, #f4c465 62%, #9fd8b4); --s-box: #101d16; background: radial-gradient(1.6px 1.6px at 18% 26%, rgba(255, 255, 255, .85), transparent 60%), radial-gradient(1.4px 1.4px at 72% 16%, rgba(255, 255, 255, .6), transparent 60%), radial-gradient(1.5px 1.5px at 46% 44%, rgba(255, 255, 255, .45), transparent 60%), linear-gradient(180deg, #050b08, #0a1611 50%, #12261c); }
+.shot-christmas { --s-line: rgba(226, 235, 220, .2); --s-side: #091210; --s-rim: #f4c465; --s-land: #071009; --s-glow: rgba(244, 196, 101, .3); --s-hi: linear-gradient(90deg, #e4573d, #f4c465 62%, #9fd8b4); --s-box: #101d16; background: radial-gradient(2px 2px at 18% 26%, rgba(255, 255, 255, .9), transparent 60%), radial-gradient(1.6px 1.6px at 72% 16%, rgba(255, 255, 255, .7), transparent 60%), radial-gradient(1.8px 1.8px at 46% 44%, rgba(255, 255, 255, .6), transparent 60%), radial-gradient(1.5px 1.5px at 30% 12%, rgba(255, 255, 255, .55), transparent 60%), radial-gradient(1.6px 1.6px at 88% 38%, rgba(255, 255, 255, .5), transparent 60%), radial-gradient(1.4px 1.4px at 8% 52%, rgba(255, 255, 255, .45), transparent 60%), linear-gradient(180deg, #050b08, #0a1611 50%, #12261c); }
 .shot-term { background: #1b1a17; }
 .shot-term i { right: 14px; height: 6px; border-radius: 1px; background: #a59e8f; }
 .shot-term .s-me { top: 14px; left: 14px; height: 18px; background: #2b2924; box-shadow: inset -3px 0 #e08a63; }
