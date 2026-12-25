@@ -664,8 +664,11 @@ async fn save_with_dialog(app: AppHandle, name: String, bytes: Vec<u8>) -> Resul
         .save_file(move |path| {
             let _ = tx.send(path);
         });
+    // Two layers here: the worker thread itself, then the channel the dialog
+    // answer arrives on.
     let chosen = tokio::task::spawn_blocking(move || rx.recv())
         .await
+        .map_err(|e| format!("save worker stopped: {e}"))?
         .map_err(|e| format!("save dialog closed: {e}"))?;
     let Some(fp) = chosen else {
         return Ok(None);
