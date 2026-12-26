@@ -29,6 +29,25 @@ const SKILL_ASKS = () => [
 
 /* ---------------- the brief → a chat the agent understands ---------------- */
 
+// The set the next skill chat starts with. Building a skill means reading and writing files
+// and running a check, so that is the default; someone who only wants the text on screen
+// picks the plain one and the write switch follows it.
+let skillToolset = 'files';
+const WRITES = ['all', 'coder', 'files', 'desk'];
+function skillWritesFiles(key) { return WRITES.includes(key); }
+function paintSkillToolsets() {
+  if (!els.skillToolsets) return;
+  els.skillToolsets.replaceChildren(...TOOLSETS.map((one) => h('button.toolset-chip', {
+    type: 'button', cls: one.key === skillToolset ? 'on' : '', attrs: { title: one.about(), 'aria-pressed': String(one.key === skillToolset) },
+    onclick: () => {
+      skillToolset = one.key;
+      if (els.skillFiles) els.skillFiles.checked = skillWritesFiles(one.key);
+      saveSkillDraft();
+      paintSkillToolsets();
+    },
+  }, iconEl(one.icon), h('span', { text: one.label() }))));
+}
+
 function skillNameOf(raw) {
   const clean = String(raw || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
   return /^[a-z0-9][a-z0-9-]{2,38}$/.test(clean) ? clean : '';
@@ -87,13 +106,14 @@ function openSkillChat(id) {
   const chat = skillChat(id);
   if (!chat) return;
   setCurrentId(chat.id);
+  syncChatToolset(chat);   // back to the tools this skill was being written with
   closeModal(els.skillsModal);
   renderConvList();
   renderHistory('force');
   els.input.focus();
 }
 
-function startSkillChat() {
+async function startSkillChat() {
   const who = els.skillWho.value.trim();
   if (!who) {
     els.skillWho.focus();
@@ -105,12 +125,16 @@ function startSkillChat() {
     return toast(t('Give it a folder-style name: lowercase letters, digits and dashes.'), 'warn');
   }
   if (st.sending) return toast(t('An answer is still being written.'), 'warn');
-  const brief = { name, who, steps: els.skillSteps.value.trim(), write: els.skillFiles.checked };
+  const brief = { name, who, steps: els.skillSteps.value.trim(), write: els.skillFiles.checked, toolset: skillToolset };
   // chat.codex is the same switch the code mode uses: the file tools, with backups
   // and the user's access level. Off is written as false, not left unset.
-  const chat = { id: uid('c'), title: skillTitle(name), createdAt: Date.now(), messages: [], kind: 'skill', skillBrief: brief, codex: brief.write };
+  // The skill agent works in a folder, so it is handed the file tools and the terminal —
+  // and nothing of the desktop. That is a tool set, and it can be changed in the chat.
+  const chat = { id: uid('c'), title: skillTitle(name), createdAt: Date.now(), messages: [], kind: 'skill', skillBrief: brief, codex: brief.write, toolset: brief.toolset };
   st.chats.unshift(chat);
   setCurrentId(chat.id);
+  // Not quiet: a set that needs Full Access asks the same question here as in a chat.
+  await setToolset(chat.toolset);
   saveChats(chat.id);
   renderConvList();
   renderHistory('force');
@@ -315,6 +339,17 @@ function selectSkill(id) {
   els.skillHeadNote.textContent = t('Its own chat · {0} messages · last word {1}', num(count), whenText(chatTime(chat)));
   els.skillCheck.value = draftOf(chat);
   els.skillFileNote.textContent = chat.skillText ? t('Edited here. Sending an ask keeps it.') : t('The last file Atria handed over.');
+  // The set of tools the builder runs with, and a click to move to the next one.
+  setHidden(els.skillToolset, false);
+  els.skillToolset.textContent = t('Tools: {0}', toolsetLabel(chat.toolset));
+  els.skillToolset.title = t('Change which tools this skill chat uses');
+  // setToolset already writes the choice onto the chat and keeps its name when the switches
+  // cannot honour all of it, so the label is read back after the click instead of guessed here.
+  els.skillToolset.onclick = async () => {
+    await cycleToolset();
+    chat.toolset = currentChat().toolset;
+    els.skillToolset.textContent = t('Tools: {0}', toolsetLabel(chat.toolset));
+  };
   els.skillAsks.replaceChildren(...SKILL_ASKS().map(([label, text]) => h('button.skill-ask', {
     type: 'button',
     onclick: () => { els.skillAsk.value = text; els.skillAsk.focus(); },
@@ -329,11 +364,13 @@ function selectSkill(id) {
 
 function showSkillStart() {
   skillSel = '';
+  skillToolset = (currentChat() && currentChat().toolset) || skillToolset || 'files';
   setHidden(els.skillDetail, true);
   setHidden(els.skillStart, false);
   restoreSkillDraft();
   renderSkillLint();
   paintSkillList();
+  paintSkillToolsets();
 }
 
 // fresh: start a new skill instead of opening the last one (what /skill does).
@@ -458,7 +495,12 @@ function bindSkillStudio() {
     };
   }
   els.skillAsk.oninput = saveSkillDraft;
-  els.skillFiles.onchange = saveSkillDraft;
+  els.skillFiles.onchange = () => {
+    // The switch and the sets say the same thing in two words; the last click wins.
+    if (skillWritesFiles(skillToolset) !== els.skillFiles.checked) skillToolset = els.skillFiles.checked ? 'files' : 'plain';
+    paintSkillToolsets();
+    saveSkillDraft();
+  };
   showSkillStart();
   paintSkillStrip();
 }

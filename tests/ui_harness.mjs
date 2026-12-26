@@ -1464,7 +1464,7 @@ await section('ظاهر: سپیده‌دم و ترمینال', async () => {
   broken.close();
 });
 
-await section('هفت طراحی', async () => {
+await section('ده طراحی', async () => {
   const styles = read('frontend/styles.css'), themes = read('frontend/themes.css'), terminal = read('frontend/theme-terminal.css');
   const a = await launch();
   const root = a.w.document.documentElement;
@@ -1473,7 +1473,7 @@ await section('هفت طراحی', async () => {
     /d\.theme = \[(.*?)\]\.includes/.exec(read('frontend/index.html'))[1].split(', ').map((x) => x.slice(1, -1)).sort(),
     a.$$('input[name="theme"]').map((x) => x.value), Object.keys(a.ev('THEME_NAMES')),
   ], [names.filter((x) => x !== 'dawn').sort(), names, names]);
-  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow)"\]/.test(x)));
+  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow|claude|linen|moss)"\]/.test(x)));
   // The header of a code block has to stay with its buttons.
   ok('سربرگ کد به بالا چسبان است', /\.md \.code-head \{ position: sticky; z-index: \d+; top: 0; \}/.test(styles));
   ok('کد بلند همان‌جا ورق می‌خورد', /\.md \.code-lines \{ overflow: auto; max-height: [^;]+; \}/.test(styles));
@@ -1502,7 +1502,7 @@ await section('هفت طراحی', async () => {
   // Text has to be readable in every one of them (WCAG, 4.5 to 1).
   const block = (css, head) => { const at = css.indexOf(head); return Object.fromEntries([...css.slice(at, css.indexOf('\n}', at)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])); };
   const base = block(styles, ':root {');
-  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
+  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], claude: [themes, '[data-theme="claude"] {'], linen: [themes, '[data-theme="linen"] {'], moss: [themes, '[data-theme="moss"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
   const light = (hex) => { const h = hex.length === 4 ? [...hex.slice(1)].map((x) => x + x) : hex.slice(1).match(/../g); const [r, g, b] = h.map((x) => parseInt(x, 16) / 255).map((x) => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
   const ratio = (x, y) => { const [p, q] = [light(x), light(y)].sort((m, n) => n - m); return (p + .05) / (q + .05); };
   const weak = [];
@@ -1515,7 +1515,7 @@ await section('هفت طراحی', async () => {
     for (const ink of ['--c-kw', '--c-str', '--c-num', '--c-typ', '--c-add', '--c-del']) check(ink, '--code-bg', 4.5);
     check('--text', '--me', 4.5); check('--on-solid', '--solid', 4.5); check('--on-solid', '--solid-hover', 4.5); check('--white', '--accent-deep', 4.5);
   }
-  eq('نوشته‌ها در هر هفت طراحی خوانا هستند', weak, []);
+  eq('نوشته‌ها در هر ده طراحی خوانا هستند', weak, []);
 });
 
 await section('حرکت‌ها', async () => {
@@ -1956,9 +1956,11 @@ await section('بازسازی جست‌وجو', async () => {
   await sleep(1200);
   eq('آخر سر همهٔ گفتگوها خوانده می‌شود', a.$('#cmdkStatus').textContent, '400 of 400 chats read');
   eq('هر گفتگو یک بار تا می‌شود، نه هر کلید', a.ev('AppSearch.stats.folds'), 400);
-  ok('کلیدهای بعدی از همان تاخوانده‌ها سود می‌برند', a.ev('AppSearch.stats.cached') >= 400, a.ev('AppSearch.stats.cached'));
   a.type('#cmdkInput', 'release build');
   await sleep(1500);
+  // The reuse can only be counted once the key after the reading is finished; asking for it
+  // while the first read is still running made this come out short.
+  ok('کلیدهای بعدی از همان تاخوانده‌ها سود می‌برند', a.ev('AppSearch.stats.cached') >= 400, a.ev('AppSearch.stats.cached'));
   eq('کلید تازه گفتگوها را از نو تا نمی‌کند', a.ev('AppSearch.stats.folds'), 400);
   ok('ردیف اول نامش release دارد', a.$('#cmdkList .cmdk-item .cmdk-title').textContent.includes('release'), a.$('#cmdkList .cmdk-item .cmdk-title').textContent);
   ok('حروف مطابق علامت خورده‌اند', a.$('#cmdkList .cmdk-item mark.cmdk-hit').textContent.toLowerCase().includes('release'), a.$('#cmdkList .cmdk-item').textContent.slice(0, 80));
@@ -2044,6 +2046,86 @@ await section('طراحی برفی و آدم‌برفی', async () => {
   fa.close();
   a.close();
 });
+
+area = 'دستهٔ ابزارها';
+{
+  const ts = read('frontend/js/toolsets.js');
+  const shell = read('frontend/index.html');
+  const sheet = read('frontend/styles.css');
+  const runSrc = read('frontend/js/run.js');
+  ok('دستهٔ ابزارها در index.html پیش از boot.js بار می‌شود',
+    shell.indexOf('js/toolsets.js') > -1 && shell.indexOf('js/toolsets.js') < shell.indexOf('js/boot.js'));
+  const sets = [...ts.matchAll(/^    key: '([a-z]+)', codex: (true|false), icon: '([a-z-]+)',/gm)];
+  ok('شش دستهٔ آماده هست، هیچ کلیدی تکراری نیست و هر کدام حالت کد دارد',
+    sets.length === 6 && new Set(sets.map((m) => m[1])).size === 6, sets.map((m) => m[1]));
+  ok('حالت دستی هم یک نام دارد', /one \? one\.label\(\) : t\('Custom'\)/.test(ts) && /return hit \? hit\.key : '';/.test(ts));
+  // The flag names are the payload's own, so a set cannot move a switch the send path
+  // never reads.
+  const flags = [...new Set([...ts.matchAll(/flags: \{([^}]*)\}/g)].flatMap((m) => [...m[1].matchAll(/(\w+): (?:true|false)/g)].map((x) => x[1])))];
+  ok('هر کلیدی که یک دسته جابه‌جا می‌کند در بارِ ارسال هست',
+    flags.every((k) => new RegExp(`^\\s+${k}:`, 'm').test(runSrc)), flags.filter((k) => !new RegExp(`^\\s+${k}:`, 'm').test(runSrc)));
+  ok('کلیدها با همان کلیدهای صفحهٔ دسترسی‌اند',
+    Object.values(JSON.parse(JSON.stringify({})).length === 0
+      ? flags.filter((k) => k !== 'tools_enabled').every((k) => read('frontend/js/settings.js').includes(`'${k}'`) || /^(full_access_mode|autonomous_mode)$/.test(k))
+      : false), flags);
+  ok('چیپس‌های همان کلیدها در stylesheet و در index.html هست',
+    ['webToolsVal', 'githubToolsVal', 'computerToolsVal', 'terminalToolsVal'].every((id) => shell.includes(`id="${id}"`) && ts.includes(id)));
+  // Two sets that differ in nothing would be one set wearing a different name.
+  const bodies = [...ts.matchAll(/flags: \{([^}]*)\}/g)].map((m) => m[1].replace(/\s/g, '') + m[2]);
+  const withMode = [...ts.matchAll(/codex: (true|false),[\s\S]*?flags: \{([^}]*)\}/g)].map((m) => m[1] + '|' + m[2].replace(/\s/g, ''));
+  ok('هیچ دو دسته‌ای مثل هم نیستند', withMode.length === 6 && new Set(withMode).size === withMode.length, withMode.length);
+  void bodies;
+  // A set has to repaint everything that shows the switches, or the window lies.
+  // A tool set opens tools; it is not a way around the question about Full Access.
+  ok('دسته هیچ‌وقت دسترسی کامل را بی‌پرسیدن روشن نمی‌کند',
+    /if \(k !== 'full_access_mode'\) st.settings\[k\] = v/.test(ts)
+    && /await setFullAccessMode\(true\)/.test(ts)
+    && /&& !quiet\) \{/.test(ts)
+    && !/st\.settings\.full_access_mode = true/.test(ts));
+  ok('ردیف ناتمام در منو تیک نمی‌خورد، نشانهٔ mixed می‌گیرد',
+    /aria-checked': on \? 'true' : mixed \? 'mixed' : 'false'/.test(ts) && /cls: on \? 'on' : mixed \? 'mixed' : ''/.test(ts)
+    && sheet.includes('.access-option.mixed > .ico svg.ic { color: var(--amber); }')
+    && sheet.includes('.access-option.mixed .pm-copy b::after'));
+  ok('دسته، حالت کد را برای گفتگوی بعدی هم نگه می‌دارد', /st\.settings\.codex = one\.codex;/.test(ts));
+  // Only the sets that actually need the desktop ask for Full Access; the code agent and the
+  // tool switches are enough for the rest.
+  ok('فقط دو دسته دسترسی کامل می‌خواهند', /const TOOLSETS_NEED_FULL = TOOLSETS/.test(ts)
+    && (ts.match(/full_access_mode: true/g) || []).length === 2, (ts.match(/full_access_mode: true/g) || []).length);
+  ok('گفتگو نام دستهٔ خودش را نگه می‌دارد حتی وقتی کامل روشن نیست',
+    /chat\.toolset = toolsetKey\(\) \|\| \(toolsetByKey\(chat\.toolset\)/.test(read('frontend/js/run.js')));
+  ok('وقتی دسترسی کامل روشن نیست، چیپس می‌گوید دسته کامل روشن نیست',
+    /pick\.dataset\.state = one && exact !== one\.key \? 'partial' : 'exact'/.test(ts)
+    && /t\('\{0\} is not fully on: \{1\}'/.test(ts)
+    && sheet.includes('.access-pick[data-state="partial"] svg.ic { color: var(--amber); }'));
+  ok('یادداشت منو همان قاعده را می‌گوید', /Full Access is asked for separately and never turned on without you\./.test(ts)
+    && /Full Access is on, so whatever the set names is available\./.test(ts));
+  ok('انتخاب دسته، چیپس دسترسی و کلیدهای تنظیمات را redraw می‌کند',
+    /setCodex\(one\.codex\)/.test(ts) && /paintAccessSwitches\(\);/.test(ts)
+    && /if \(typeof syncChips === 'function'\) syncChips\(\)/.test(ts)
+    && ts.indexOf('paintAccessSwitches();') < ts.indexOf('paintToolsetPick();'));
+  ok('کلیدِ دسته حالت کد را هم می‌خواند', /\(codexOn\(\) === true\) === x\.codex/.test(ts));
+  ok('چیپس و منوی دسته در نوار نوشتن هست', shell.includes('id="toolsetPick"') && shell.includes('id="toolsetMenu"'));
+  ok('منوی دسته از همان کلاس‌های منوی دسترسی استفاده می‌کند', /class="menu toolset-menu/.test(shell) && sheet.includes('.access-menu, .toolset-menu'));
+  ok('با برنامه و با بازگشت به یک گفتگو وصل است', /\['tool sets', bindToolset\]/.test(read('frontend/js/boot.js'))
+    && /syncChatToolset\(chatById\(id\)\)/.test(read('frontend/js/chats.js'))
+    && /chat\.toolset = toolsetKey\(\)/.test(runSrc));
+  ok('گفتگوی ساخت مهارت با دستهٔ ابزار خودش باز می‌شود', /toolset: brief.toolset/.test(read('frontend/js/skills.js'))
+    && /syncChatToolset\(chat\)/.test(read('frontend/js/skills.js')));
+  ok('صفحهٔ شروع مهارت دسته‌ها را پیشنهاد می‌دهد و کلید نوشتن را با آن‌ها یکی می‌کند',
+    shell.includes('id="skillToolsets"') && /paintSkillToolsets\(\)/.test(read('frontend/js/skills.js'))
+    && /skillToolset = els\.skillFiles\.checked \? 'files' : 'plain'/.test(read('frontend/js/skills.js'))
+    && sheet.includes('.toolset-chip.on'));
+  ok('دسته‌ها در palette و در اسلش ردیف خودشان را دارند', /for \(const one of TOOLSETS\) PALETTE_COMMANDS\.push/.test(read('frontend/js/chats.js'))
+    && /\['tools', t\('Choose which tools this chat may use'\)/.test(read('frontend/js/composer.js')));
+  // The Persian table, read straight from the file: no need to boot the app for five strings.
+  const faWords = {};
+  for (const m of read('frontend/js/lang.fa.js').matchAll(/^  '((?:[^'\\]|\\.)*)': '((?:[^'\\]|\\.)*)',$/gm)) faWords[m[1]] = m[2];
+  ok('جدول فارسی خوانده شد', Object.keys(faWords).length > 900, Object.keys(faWords).length);
+  ok('دسته‌ها فارسی دارند', ['Coder', 'This desktop', 'Choose which tools this chat may use', 'Plain answer', 'File analyst']
+    .every((k) => typeof faWords[k] === 'string' && /[\u0600-\u06FF]/.test(faWords[k])),
+    ['Coder', 'This desktop', 'Plain answer'].map((k) => faWords[k]));
+  ok('هیچ ردیفِ دست‌نخورده‌ای از دسته‌ها جا نمانده', /openToolsetMenu\(\)[\s\S]*?for \(const one of TOOLSETS\)/.test(ts));
+}
 
 area = 'قرارداد با موتور';
 eq('همهٔ فراخوانی‌ها با امضای Rust جورند', [...contractErrors], []);

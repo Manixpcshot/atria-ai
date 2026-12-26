@@ -107,6 +107,7 @@ function openChat(id) {
   renderHistory();
   renderProjectChip();
   syncChips();
+  syncChatToolset(chatById(id));   // a chat comes back with the tools it was written with
 }
 function switchChat(id) {
   if (!chatById(id)) return;
@@ -211,6 +212,8 @@ const PALETTE_COMMANDS = [
   ['gear', t('Settings'), () => openSettings()],
   ['globe', LANG === 'fa' ? 'English' : 'فارسی', () => setLanguage(LANG === 'fa' ? 'en' : 'fa')],
 ];
+// Every tool set is a row of its own, so Ctrl+K can hand a chat the desktop or only the web.
+for (const one of TOOLSETS) PALETTE_COMMANDS.push([one.icon, t('Tools: {0}', one.label()), () => setToolset(one.key)]);
 let cmdkRows = [];
 let cmdkAt = 0;
 let cmdkQuery = '';

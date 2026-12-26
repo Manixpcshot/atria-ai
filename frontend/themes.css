@@ -177,3 +177,98 @@
 [data-theme="snow"] .messages { scrollbar-color: rgba(47, 110, 168, .3) transparent; }
 [data-theme="snow"] .home .dawn-sky { background-image: none; }
 [data-theme="snow"][data-contrast="more"] { --line: rgba(24, 46, 74, .3); --line-strong: rgba(24, 46, 74, .44); --soft: #3d5169; --dim: #3a4f67; --faint: #4d617a; --edge: #4d617a; --accent-text: #1d4c78; --bg: #f4f8fc; --side: #eaf1f8; --well: rgba(38, 62, 96, .08); }
+
+/* ================= claude ================= */
+/* The warm paper of a Claude page: a cream ground, ink the colour of coffee, and a
+ * book-cloth orange that is used for the accent and for very little else, so the page
+ * never turns orange. */
+[data-theme="claude"] {
+  --indigo: #b05f3c; --rose: #a8567c; --amber: #be7a2a;
+  --grad: linear-gradient(135deg, #d98a63 0%, #c05f3b 58%, #8a4a2c 100%);
+  --bg: #f2eee6; --side: #e9e4d9; --field: #fbf9f5; --raise: #e7e1d5; --float: #fcfaf7;
+  --line: rgba(56, 44, 30, .13); --line-strong: rgba(56, 44, 30, .24); --line-hover: rgba(56, 44, 30, .4);
+  --hover: rgba(56, 44, 30, .05); --press: rgba(56, 44, 30, .1);
+  --bright: #1e1a15; --text: #332e26; --soft: #655c4c; --dim: #6b6252;
+  --accent: #c05f3b; --accent-text: #963f1c; --accent-soft: rgba(192, 95, 59, .12); --solid: #b05430; --solid-hover: #9c482a;
+  --ok: #1c6a48; --warn: #7f5310; --bad: #a42e46;
+  --shadow: 0 22px 54px rgba(70, 54, 34, .13), 0 2px 8px rgba(70, 54, 34, .07);
+  --tint: 56, 44, 30; --accent-rgb: 192, 95, 59; --ok-rgb: 28, 106, 72; --warn-rgb: 150, 98, 20; --bad-rgb: 164, 46, 70; --amber-rgb: 190, 122, 42;
+  --white: #1e1a15; --ink: #26211a; --mid: #4c4438; --faint: #847b69; --edge: #948b78; --on-solid: #fff;
+  --cyan: #12657a; --violet: #7d3f8f; --ok-text: #15553a; --warn-text: #6b430a; --bad-text: #8c2238; --link: #2a55a4; --code-ink: #8a4a1a;
+  --danger: #a42e46; --danger-hover: #8c2238; --accent-deep: #f6e2d6;
+  --sheet: #fbf9f5; --me: #e8e1d2; --pop: #fcfaf7; --ask: #f7f1e2; --chip: rgba(252, 250, 247, .84); --well: rgba(56, 44, 30, .05); --veil: rgba(48, 38, 26, .18); --code-bg: #efe9de;
+  --drop: 0 10px 30px rgba(70, 54, 34, .1); --brand: linear-gradient(90deg, #c05f3b, #b98a3c 60%, #7f5a3a); --knob: #fff;
+  --c-kw: #7d3f8f; --c-str: #2f6b46; --c-num: #1a5fa8; --c-typ: #12657a; --c-add: #1c6a48; --c-del: #a42e46; --link-hover: #1c3f80;
+  --card: rgba(56, 44, 30, .035); --shade: rgba(56, 44, 30, .08);
+  --sky-glow: radial-gradient(66% 40% at 50% 88%, rgba(214, 160, 120, .3), transparent 72%);
+  --sky: linear-gradient(180deg, #f6efe4 0%, #f9f5ee 46%, #fdf6ec 88%);
+  --rim: linear-gradient(90deg, transparent 22%, rgba(255, 255, 255, .9) 38%, #fff 50%, rgba(255, 255, 255, .9) 62%, transparent 78%);
+  --rim-glow: linear-gradient(90deg, transparent 24%, rgba(226, 170, 140, .4) 38%, rgba(255, 244, 232, .9) 50%, rgba(226, 170, 140, .4) 62%, transparent 76%);
+  --land: radial-gradient(40% 10% at 50% 0, #fffdf8, transparent), #f4eee3;
+  color-scheme: light;
+}
+:root[data-theme="claude"][data-contrast="more"] { --soft: #4c4436; --dim: #524a3b; --faint: #5d5445; --mid: #3a3327; --edge: #5d5445; --text: #241f18; --ink: #191510; --line: rgba(40, 30, 18, .26); --line-strong: rgba(40, 30, 18, .42); }
+[data-theme="claude"] .send-btn:not(.stop) { box-shadow: 0 2px 0 #8a3f22; }
+[data-theme="claude"] mark.chat-hit.cur { background: #f2c07a; color: #2a1606; }
+
+/* ================= linen ================= */
+/* A page with no colour cast at all: grey paper, black ink, one slate-blue accent.
+ * For a bright room, and for anyone who finds Dawn and Day too purple. */
+[data-theme="linen"] {
+  --indigo: #2f6b8f; --rose: #8f5a72; --amber: #a8762a;
+  --grad: linear-gradient(135deg, #4d86a8 0%, #2f6b8f 58%, #24506e 100%);
+  --bg: #f6f7f8; --side: #eef0f2; --field: #fff; --raise: #e9ecef; --float: #fdfdfe;
+  --line: rgba(28, 34, 42, .12); --line-strong: rgba(28, 34, 42, .23); --line-hover: rgba(28, 34, 42, .4);
+  --hover: rgba(28, 34, 42, .045); --press: rgba(28, 34, 42, .09);
+  --bright: #141719; --text: #2b3034; --soft: #5a6169; --dim: #656d76;
+  --accent: #2f6b8f; --accent-text: #22587a; --accent-soft: rgba(47, 107, 143, .11); --solid: #2b6284; --solid-hover: #245470;
+  --ok: #146b4f; --warn: #8a5710; --bad: #a82a45;
+  --shadow: 0 22px 54px rgba(24, 30, 38, .12), 0 2px 8px rgba(24, 30, 38, .06);
+  --tint: 28, 34, 42; --accent-rgb: 47, 107, 143; --ok-rgb: 20, 107, 79; --warn-rgb: 154, 98, 20; --bad-rgb: 168, 42, 69; --amber-rgb: 168, 118, 42;
+  --white: #141719; --ink: #1d2124; --mid: #414750; --faint: #7b838c; --edge: #8b939c; --on-solid: #fff;
+  --cyan: #12657a; --violet: #6a3fb0; --ok-text: #0e563e; --warn-text: #74480a; --bad-text: #8e2039; --link: #26529c; --code-ink: #8a4a12;
+  --danger: #a82a45; --danger-hover: #8e2039; --accent-deep: #dce9f1;
+  --sheet: #fff; --me: #eaeef1; --pop: #fdfdfe; --ask: #f6f2e9; --chip: rgba(253, 253, 254, .84); --well: rgba(28, 34, 42, .045); --veil: rgba(24, 30, 38, .18); --code-bg: #f2f4f6;
+  --drop: 0 10px 30px rgba(24, 30, 38, .1); --brand: linear-gradient(90deg, #2f6b8f, #4d86a8 60%, #6b7f8c); --knob: #fff;
+  --c-kw: #6a3fb0; --c-str: #8a5110; --c-num: #1a5fa8; --c-typ: #12657a; --c-add: #146b4f; --c-del: #a82a45; --link-hover: #1a3f7c;
+  --card: rgba(28, 34, 42, .03); --shade: rgba(28, 34, 42, .07);
+  --sky-glow: radial-gradient(66% 40% at 50% 88%, rgba(150, 180, 200, .28), transparent 72%);
+  --sky: linear-gradient(180deg, #eef2f6 0%, #f7f8f9 48%, #fbfbfc 88%);
+  --rim: linear-gradient(90deg, transparent 24%, rgba(255, 255, 255, .9) 38%, #fff 50%, rgba(255, 255, 255, .9) 62%, transparent 76%);
+  --rim-glow: linear-gradient(90deg, transparent 26%, rgba(140, 175, 200, .38) 38%, rgba(255, 255, 255, .95) 50%, rgba(140, 175, 200, .38) 62%, transparent 74%);
+  --land: radial-gradient(40% 10% at 50% 0, #fff, transparent), #f4f6f8;
+  color-scheme: light;
+}
+:root[data-theme="linen"][data-contrast="more"] { --soft: #454c54; --dim: #4c545c; --faint: #565e67; --mid: #333940; --edge: #565e67; --text: #1b1f23; --ink: #101315; --line: rgba(18, 24, 30, .26); --line-strong: rgba(18, 24, 30, .44); }
+[data-theme="linen"] mark.chat-hit.cur { background: #ffd07a; color: #211403; }
+
+/* ================= moss ================= */
+/* A quiet dark green: no cyan, no purple, a low lamp rather than a screen. The accent is
+ * the pale moss of a garden wall at dusk, so it stays readable without shining. */
+[data-theme="moss"] {
+  --indigo: #a3c46e; --rose: #c9a08a; --amber: #e6bd72;
+  --grad: linear-gradient(135deg, #9ec46e 0%, #6fa37f 58%, #4f7f8c 100%);
+  --bg: #10140f; --side: #0c100c; --field: #0b0f0b; --raise: #171d16; --float: #1a2119;
+  --line: rgba(220, 236, 212, .11); --line-strong: rgba(220, 236, 212, .2); --line-hover: rgba(220, 236, 212, .36);
+  --hover: rgba(220, 236, 212, .055); --press: rgba(220, 236, 212, .1);
+  --bright: #eaf0e4; --text: #cfd8c9; --soft: #95a28e; --dim: #8b9884;
+  --accent: #a3c46e; --accent-text: #c6dc9c; --accent-soft: rgba(163, 196, 110, .13); --solid: #6f8f42; --solid-hover: #7fa34d;
+  --ok: #8fd39a; --warn: #e6bd72; --bad: #e8918a;
+  --shadow: 0 24px 64px rgba(3, 8, 3, .66), 0 2px 10px rgba(3, 8, 3, .4);
+  --tint: 220, 236, 212; --accent-rgb: 163, 196, 110; --ok-rgb: 143, 211, 154; --warn-rgb: 230, 189, 114; --bad-rgb: 232, 145, 138; --amber-rgb: 230, 189, 114;
+  --white: #eaf0e4; --ink: #e2eadd; --mid: #b6c3ae; --faint: #7b8874; --edge: #6d7a66; --on-solid: #0e1309;
+  --cyan: #8fd8cf; --violet: #cbaae8; --ok-text: #b6e6bd; --warn-text: #f2d9a4; --bad-text: #f6c6c1; --link: #95cbea; --code-ink: #dccfa4;
+  --danger: #d97b74; --danger-hover: #e8918a; --accent-deep: #26301d;
+  --sheet: #131812; --me: #1d251c; --pop: #1f2a1e; --ask: #1b2015; --chip: rgba(9, 13, 9, .74); --well: rgba(4, 8, 4, .4); --veil: rgba(2, 6, 2, .68); --code-bg: #0b100b;
+  --knob: #fff; --drop: 0 10px 34px rgba(2, 7, 3, .42); --brand: linear-gradient(90deg, #a3c46e, #7fc3a8 60%, #6ea3c4);
+  --c-kw: #cbaae8; --c-str: #d3e3a2; --c-num: #95cbea; --c-typ: #93e2ca; --c-add: #8fd39a; --c-del: #e8918a; --link-hover: #c6e6fa;
+  --card: rgba(220, 236, 212, .035); --shade: rgba(2, 6, 2, .3);
+  --sky-glow: radial-gradient(70% 40% at 50% 84%, rgba(120, 160, 90, .22), transparent 72%);
+  --sky: linear-gradient(180deg, #070b06 0%, #0d130c 52%, #16210f 84%);
+  --rim: linear-gradient(90deg, transparent 25%, rgba(140, 175, 110, .5) 38%, #cfe6a8 50%, rgba(140, 175, 110, .5) 62%, transparent 75%);
+  --rim-glow: linear-gradient(90deg, transparent 26%, rgba(140, 180, 110, .38) 38%, rgba(214, 236, 176, .6) 50%, rgba(140, 180, 110, .38) 62%, transparent 74%);
+  --land: radial-gradient(40% 10% at 50% 0, #16210f, transparent), #0c100c;
+  color-scheme: dark;
+}
+:root[data-theme="moss"][data-contrast="more"] { --line: rgba(230, 244, 222, .24); --line-strong: rgba(230, 244, 222, .42); --soft: #a9b6a2; --dim: #a1aea9; --faint: #98a591; --mid: #cbd6c3; --edge: #98a591; --text: #e0e9da; --ink: #eef4e8; }
+[data-theme="moss"] .dawn::before { background: radial-gradient(52% 30% at 50% 82%, rgba(150, 190, 120, .12), transparent); }

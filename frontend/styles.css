@@ -586,11 +586,17 @@ mark.chat-hit.cur { background: var(--amber); color: #1b1330; }
 .access-pick:hover, .access-pick[aria-expanded="true"] { background: var(--press); color: var(--text); }
 .access-pick svg.ic { width: 16px; height: 16px; }
 .access-pick[data-access="auto"] svg.ic { color: var(--amber); }
+.access-pick[data-state="partial"] svg.ic { color: var(--amber); }
 .project-chip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 190px; height: 34px; padding: 0 10px; border: 0; border-radius: calc(8px * var(--round)); background: none; color: var(--mid); font: 12.5px var(--font); cursor: pointer; }
 .project-chip:hover, .project-chip[aria-expanded="true"] { background: var(--press); color: var(--text); }
 .project-chip.set { color: var(--accent-text); }
 .project-chip svg.ic { width: 16px; height: 16px; }
 .project-chip > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolset-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.toolset-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: calc(8px * var(--round)); background: none; color: var(--soft); font: 12.5px var(--font); cursor: pointer; }
+.toolset-chip:hover { background: var(--hover); color: var(--text); }
+.toolset-chip.on { border-color: rgba(var(--accent-rgb), .55); background: var(--accent-soft); color: var(--accent-text); }
+.toolset-chip svg.ic { width: 15px; height: 15px; }
 .ctx-meter { overflow: hidden; min-width: 0; padding-inline: 6px; color: var(--soft); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .ctx-meter[data-tone="warn"] { color: var(--warn); }
 .ctx-meter[data-tone="bad"] { color: var(--bad); }
@@ -659,10 +665,13 @@ mark.chat-hit.cur { background: var(--amber); color: #1b1330; }
 .pm-empty { padding: 4px 10px 10px; color: var(--soft); font-size: 12px; }
 .pm-manage { margin-top: 5px; color: var(--soft); }
 .pm-manage svg.ic, .mp-manage svg.ic { width: 16px; height: 16px; }
-.access-menu { width: 336px; padding: 6px; }
+.access-menu, .toolset-menu { width: 336px; padding: 6px; }
 .access-option { display: flex; align-items: flex-start; gap: 11px; padding: 8px 10px; border: 0; border-radius: calc(8px * var(--round)); background: none; color: var(--text); font: 13px/1.7 var(--font); text-align: start; cursor: pointer; }
 .access-option:hover { background: var(--hover); }
 .access-option.on { background: var(--accent-soft); }
+.access-option.mixed { background: var(--hover); }
+.access-option.mixed > .ico svg.ic { color: var(--amber); }
+.access-option.mixed .pm-copy b::after { content: ' •'; color: var(--amber); }
 .access-option > .ico { padding-top: 3px; }
 .access-option svg.ic { width: 18px; height: 18px; color: var(--soft); }
 .access-option .pm-mark svg.ic { color: var(--accent-text); }
@@ -1207,14 +1216,19 @@ label.set-row { cursor: pointer; }
 /* The palette of the snowy design, seen from far away. */
 .shot-snow { --s-line: rgba(38, 62, 96, .2); --s-side: #e7eef7; --s-rim: #bcd6ef; --s-land: #f6fafd; --s-glow: rgba(160, 200, 235, .6); --s-hi: linear-gradient(90deg, #2f6ea8, #3f8fb0 60%, #7f6fc4); --s-box: #fff;
   background: radial-gradient(2px 2px at 20% 24%, rgba(255, 255, 255, .95), transparent 62%), radial-gradient(1.6px 1.6px at 68% 14%, rgba(255, 255, 255, .9), transparent 62%), radial-gradient(1.8px 1.8px at 44% 40%, rgba(255, 255, 255, .85), transparent 62%), radial-gradient(1.5px 1.5px at 86% 32%, rgba(255, 255, 255, .85), transparent 62%), radial-gradient(1.4px 1.4px at 8% 52%, rgba(255, 255, 255, .8), transparent 62%), radial-gradient(2.4px 2.4px at 58% 62%, rgba(255, 255, 255, .95), transparent 62%), radial-gradient(1.7px 1.7px at 30% 74%, rgba(255, 255, 255, .9), transparent 62%), radial-gradient(1.5px 1.5px at 80% 70%, rgba(255, 255, 255, .85), transparent 62%), linear-gradient(180deg, #cfe0f2, #e9f1fa 52%, #f8fbfe); }
-.shot-term { background: #1b1a17; }
-.shot-term i { right: 14px; height: 6px; border-radius: 1px; background: #a59e8f; }
-.shot-term .s-me { top: 14px; left: 14px; height: 18px; background: #2b2924; box-shadow: inset -3px 0 #e08a63; }
-.shot-term .s-a { top: 42px; width: 38%; background: #efe9dc; box-shadow: 0 0 0 0 #000; }
+/* Three more windows: warm paper, plain paper, and a dark green lamp. */
+.shot-claude { --s-line: rgba(56, 44, 30, .18); --s-side: #e9e4d9; --s-rim: #d9a37f; --s-land: #f7f2e9; --s-glow: rgba(214, 160, 120, .5); --s-hi: linear-gradient(90deg, #c05f3b, #b98a3c 60%, #7f5a3a); --s-box: #fbf9f5; background: linear-gradient(180deg, #f6efe4 0%, #f9f5ee 48%, #fdf6ec 100%); }
+.shot-linen { --s-line: rgba(28, 34, 42, .16); --s-side: #eef0f2; --s-rim: #b8c6d2; --s-land: #f8f9fa; --s-glow: rgba(150, 180, 200, .45); --s-hi: linear-gradient(90deg, #2f6b8f, #4d86a8 60%, #6b7f8c); --s-box: #fff; background: linear-gradient(180deg, #eef2f6 0%, #f7f8f9 50%, #fbfbfc 100%); }
+.shot-moss { --s-line: rgba(220, 236, 212, .18); --s-side: #0c100c; --s-rim: #8fae6a; --s-land: #0b0f0b; --s-glow: rgba(150, 190, 110, .3); --s-hi: linear-gradient(90deg, #a3c46e, #7fc3a8 60%, #6ea3c4); --s-box: #131812; background: radial-gradient(70% 40% at 50% 84%, rgba(120, 160, 90, .24), transparent 72%), linear-gradient(180deg, #070b06 0%, #16210f 100%); }
+.shot-claude .s-moon, .shot-linen .s-moon { display: none; }
+.shot-term { background: #1a1917; }
+.shot-term i { right: 14px; height: 6px; border-radius: 1px; background: #9c978b; }
+.shot-term .s-me { top: 14px; left: 14px; height: 18px; background: #2a2723; box-shadow: inset -3px 0 #d97757; }
+.shot-term .s-a { top: 42px; width: 38%; background: #efebe2; box-shadow: 0 0 0 0 #000; }
 .shot-term .s-b { top: 55px; right: 26px; width: 26%; }
-.shot-term .s-diff { top: 68px; right: 26px; left: 14px; height: 28px; background: linear-gradient(#4a2826 50%, #26402a 50%); }
-.shot-term .s-c { top: 104px; width: 30%; background: #e08a63; }
-.shot-term .s-ask { top: 119px; left: 14px; height: 20px; border-block: 1px solid #6d675b; border-radius: 0; background: none; }
+.shot-term .s-diff { top: 68px; right: 26px; left: 14px; height: 28px; background: linear-gradient(#38201c 50%, #22301d 50%); }
+.shot-term .s-c { top: 104px; width: 30%; background: #d97757; }
+.shot-term .s-ask { top: 119px; left: 14px; height: 20px; border-block: 1px solid #6a665d; border-radius: 0; background: none; }
 
 /* connections: list beside the open connection */
 .sp-body .stab-body.cx { padding: 0; overflow: hidden; }
