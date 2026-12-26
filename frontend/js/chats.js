@@ -119,6 +119,7 @@ function deleteChat(id) {
   const at = st.chats.findIndex((c) => c.id === id);
   if (at < 0) return;
   const [chat] = st.chats.splice(at, 1);
+  AppSearch.drop(id);           // a deleted chat must not stay in the folded text
   const wasOpen = st.currentId === id;
   if (st.run && st.run.chatId === id) stop();
   removeChatFile(id);

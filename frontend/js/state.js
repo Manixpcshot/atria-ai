@@ -185,6 +185,7 @@ function wipeChats() {
   for (const c of st.chats) goneChats.add(c.id);
   dirtyChats.clear();
   st.chats = [];
+  AppSearch.drop();             // the folded text of every chat goes with them
   try { localStorage.setItem(LS_CHATS, '[]'); } catch {}
   scheduleFlush();
   newChat(true);
