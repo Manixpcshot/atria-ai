@@ -1962,6 +1962,14 @@ await section('بازسازی جست‌وجو', async () => {
   eq('کلید تازه گفتگوها را از نو تا نمی‌کند', a.ev('AppSearch.stats.folds'), 400);
   ok('ردیف اول نامش release دارد', a.$('#cmdkList .cmdk-item .cmdk-title').textContent.includes('release'), a.$('#cmdkList .cmdk-item .cmdk-title').textContent);
   ok('حروف مطابق علامت خورده‌اند', a.$('#cmdkList .cmdk-item mark.cmdk-hit').textContent.toLowerCase().includes('release'), a.$('#cmdkList .cmdk-item').textContent.slice(0, 80));
+  // بریدهٔ متن نباید کلمهٔ علامت‌خورده را به همسایه بچسباند («therelease»).
+  const glued = Array.from(a.w.document.querySelectorAll('#cmdkList .cmdk-item .cmdk-note mark.cmdk-hit'))
+    .filter((m) => {
+      const p = (m.previousSibling && m.previousSibling.textContent) || '';
+      const n = (m.nextSibling && m.nextSibling.textContent) || '';
+      return (p && !/\s$/.test(p) && !/…$/.test(p)) || (n && !/^\s/.test(n) && !/^…/.test(n));
+    }).length;
+  eq('هیچ بریده‌ای به کلمهٔ کناری نچسبیده', glued, 0);
   const more = a.$('#cmdkList .cmdk-item.more');
   ok('دکمهٔ «بیشتر» هست', !!more);
   await a.click('#cmdkList .cmdk-item.more');
@@ -1998,6 +2006,7 @@ await section('طراحی برفی و آدم‌برفی', async () => {
   ok('برف برفکیِ طراحی برفی دو لایه است', (themes.match(/\[data-theme="snow"\] \.dawn-snow::/g) || []).length, 2);
   ok('کاشی طراحی برفی اندازه و تکرار ثابت دارد', /background-repeat: repeat; background-size: 300px 420px/.test(themes));
   ok('برف طراحی برفی با transform می‌بارد', /@keyframes snowfall-snow \{ from \{ transform:/.test(motion) && /@keyframes snowfar-snow \{ from \{ transform:/.test(motion));
+  ok('با جست‌وجوی درون گفتگو آدم‌برفی کنار می‌رود', /\.chat:has\(\.chat-search:not\(\.hidden\)\) \.snow-band \{ display: none/.test(styles));
   ok('آدم‌برفی کامل برف را تندتر می‌کند', /\[data-theme="snow"\]\[data-snow-full\] \.dawn-snow::before \{ animation-duration/.test(motion));
   ok('آدم‌برفی پیش از هر چیز در صفحه هست', /id="snowBand"/.test(read('frontend/index.html')) && /\.snow-band \{/.test(styles));
 

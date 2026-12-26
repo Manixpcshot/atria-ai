@@ -115,11 +115,13 @@ const AppSearch = (() => {
     const end = Math.min(raw.length, start + Math.max(1, len));
     const from = Math.max(0, start - Math.round(SNIP / 3));
     const to = Math.min(raw.length, end + SNIP - (start - from));
-    const cut = (s) => s.replace(/\s+/g, ' ').trim();
+    // Newlines and runs of spaces become one space, but the space on either side of the
+    // marked word stays put: trimming it is what used to glue "the" onto "snow".
+    const flat = (s) => s.replace(/\s+/g, ' ');
     return {
-      before: (from > 0 ? '… ' : '') + cut(raw.slice(from, start)),
-      mark: cut(raw.slice(start, end)),
-      after: cut(raw.slice(end, to)) + (to < raw.length ? ' …' : ''),
+      before: (from > 0 ? '…' : '') + flat(raw.slice(from, start)),
+      mark: flat(raw.slice(start, end)),
+      after: flat(raw.slice(end, to)) + (to < raw.length ? '…' : ''),
     };
   }
 

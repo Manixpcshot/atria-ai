@@ -274,7 +274,7 @@ function paintCmdkList() {
   const shown = cmdkHits.slice(0, CMDK_SHOW + cmdkMore);
   list.innerHTML = '';
   cmdkRows = [];
-  const keep = cmdkRows_keep();
+  const keep = cmdkKeptRow();
   const add = (node, run) => {
     node.addEventListener('click', run);
     node.addEventListener('mousemove', () => paintCmdk(cmdkRows.length));
@@ -303,11 +303,11 @@ function paintCmdkList() {
     list.appendChild(h('div.cmdk-foot', { text: !cmdkDone ? t('reading the chats…')
       : n === 1 ? t('One chat matches, best first') : t('{0} chats match, best first', num(n)) }));
   }
-  cmdkRows_keep_set(keep);
+  cmdkKeepSel(keep);
 }
 // The selection survives a repaint: it follows the row, not its place in the list.
-function cmdkRows_keep() { return cmdkRows.length ? cmdkRows[cmdkAt] && cmdkRows[cmdkAt].key : ''; }
-function cmdkRows_keep_set(key) {
+function cmdkKeptRow() { return cmdkRows.length ? cmdkRows[cmdkAt] && cmdkRows[cmdkAt].key : ''; }
+function cmdkKeepSel(key) {
   let at = key ? cmdkRows.findIndex((r) => r.key === key) : -1;
   if (at < 0) at = 0;
   paintCmdk(at, key && cmdkRows[at]);

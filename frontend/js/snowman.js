@@ -32,6 +32,14 @@ let snowState = null;
 let snowTold = false;
 
 function snowOn() { return theme() === 'snow'; }
+// The man answers to one click, and to nobody else: assigning onclick (instead of
+// adding a listener) means start-up can run twice without rolling him twice.
+function bindSnowman() {
+  if (!els.snowMan) return;
+  els.snowMan.onclick = snowRoll;
+  snowLoad();
+  paintSnowman();
+}
 function snowLoad() {
   try {
     const raw = JSON.parse(localStorage.getItem(LS_SNOW) || 'null');
@@ -109,13 +117,13 @@ function paintSnowman() {
     ? t('{0} more to go', num(left)) + ' · ' + snowCaption()
     : snowCaption();
   els.snowMan.setAttribute('aria-label', t('Roll another snowball'));
+  // Painting only draws; bindSnowman() owns the click, so one click is one roll.
   if (!els.snowTray.childElementCount) {
     for (const p of SNOW_PARTS) {
       const chip = h('button.snow-chip', { onclick: () => snowCycle(p.key) });
       chip.dataset.part = p.key;
       els.snowTray.appendChild(chip);
     }
-    els.snowMan.onclick = snowRoll;
   }
   for (const chip of els.snowTray.children) {
     const p = SNOW_PARTS.find((x) => x.key === chip.dataset.part);
@@ -125,8 +133,4 @@ function paintSnowman() {
     chip.appendChild(h('i', { text: t(p.label) }));
     chip.appendChild(h('b', { text: t(p.items[s[p.key]]) }));
   }
-}
-function bindSnowman() {
-  snowLoad();
-  paintSnowman();
 }
