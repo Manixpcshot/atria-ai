@@ -9,6 +9,7 @@ const SETTINGS_TAB_COPY = {
   look: [t('Appearance'), t('Language, design, text size and keys.')],
   access: [t('Access & tools'), t('What Atria may touch and when it asks you first.')],
   integrations: [t('GitHub & MCP'), t('Your GitHub account and the external tools you connect to Atria.')],
+  skills: [t('Skill Creator'), t('Turn something you know how to do into a SKILL.md, and check it before publishing.')],
   sys: [t('System'), t('Updates, network and the data on this computer.')],
 };
 

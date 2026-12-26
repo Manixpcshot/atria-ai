@@ -47,6 +47,7 @@ const LS_CURRENT = 'atria.current.v1';
 const LS_CONNS = 'atria.conns.v1';
 const LS_ACTIVE_CONN = 'atria.activeconn.v1';
 const LS_UPDATES = 'atria.update.log.v1'; // the last few update checks
+const LS_SKILL = 'atria.skill.brief.v1';     // the brief in the Skill Creator
 const LS_PROJECTS = 'atria.projects.v1';
 const LS_CURRENT_PROJECT = 'atria.currentproject.v1';
 

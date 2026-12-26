@@ -219,6 +219,8 @@
           <button class="stab" type="button" data-tab="access"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>Access &amp; tools</span><i class="stab-flag hidden" id="navAccessFlag"></i></button>
           <button class="stab" type="button" data-tab="integrations"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg><span>GitHub &amp; MCP</span></button>
           <hr>
+          <button class="stab" type="button" data-tab="skills"><svg class="ic" aria-hidden="true"><use href="#i-snippet"/></svg><span>Skill Creator</span></button>
+          <hr>
           <button class="stab" type="button" data-tab="sys"><svg class="ic" aria-hidden="true"><use href="#i-system"/></svg><span>System</span><i class="stab-flag hidden" id="navSysFlag"></i></button>
         </nav>
         <p class="sp-save-note">Changes are saved automatically.</p>
@@ -614,6 +616,76 @@
         </div>
 
         <!-- ===== system ===== -->
+        <!-- ===== skill creator ===== -->
+        <div class="stab-body" data-tab="skills">
+          <section class="set-group">
+            <h3>Your skill</h3>
+            <div class="skill-ad">
+              <div class="set-row-text">
+                <div class="set-label">Earn from the skill you build here</div>
+                <div class="set-desc" data-t="skill-ad-desc">Agensi.io is a marketplace for <bdi dir="ltr">SKILL.md</bdi> skills: listing is free and non-exclusive, you set the price, and one listing reaches Claude Code, Cursor, Copilot and other agents. This is only a suggestion — Atria works exactly the same if you never go there.</div>
+              </div>
+              <button class="skill-ad-link" id="skillAdLink" type="button">agensi.io</button>
+            </div>
+            <div class="field whole" data-find="skill skills اسکیل مهارت مهارت‌ها">
+              <label class="flabel" for="skillName">Skill name</label>
+              <input type="text" id="skillName" dir="ltr" placeholder="release-verify" spellcheck="false" autocomplete="off">
+              <span class="fhint" data-t="skill-name-hint">Lowercase letters, digits and dashes. It becomes the folder name and the <bdi dir="ltr">name:</bdi> field.</span>
+            </div>
+            <div class="field whole" data-find="skill audience buyer مخاطب خریدار">
+              <label class="flabel" for="skillWho">Who it is for, and what it fixes</label>
+              <textarea id="skillWho" rows="3" dir="auto" spellcheck="false" placeholder="Developers who ship from CI and want their agent to stop saying “it is live” before the files were checked."></textarea>
+              <span class="fhint" data-t="skill-who-hint">One or two sentences, in plain words. The agent turns this into the <bdi dir="ltr">description:</bdi> that decides whether a buyer installs it.</span>
+            </div>
+            <div class="field whole" data-find="skill steps workflow مراحل تجربه">
+              <label class="flabel" for="skillSteps">The steps you actually follow</label>
+              <textarea id="skillSteps" rows="6" dir="auto" spellcheck="false" placeholder="1. …&#10;2. …&#10;3. …"></textarea>
+              <span class="fhint">Write them the way you would tell a new colleague, even rough notes. This is the part worth money: what you do without thinking.</span>
+            </div>
+            <label class="set-row" for="skillFiles">
+              <div class="set-row-text">
+                <div class="set-label">Let the agent write the files</div>
+                <div class="set-desc" data-t="skill-files-desc">It writes <bdi dir="ltr">SKILL.md</bdi> and the reference files into a <bdi dir="ltr">skills/&lt;name&gt;/</bdi> folder in your workspace. Every file keeps its previous version, so one click undoes the lot.</div>
+              </div>
+              <span class="switch-field"><input type="checkbox" id="skillFiles" checked><span class="switch"></span></span>
+            </label>
+            <div class="btn-pair">
+              <button class="btn primary" id="btnSkillMake" type="button">Build the skill</button>
+              <button class="btn" id="btnSkillPreset" type="button">Fill in an example</button>
+            </div>
+            <p class="fhint">“Build the skill” opens its own chat, with the skill rules loaded, and leaves your other chats alone.</p>
+          </section>
+
+          <section class="set-group">
+            <h3>Check it before publishing</h3>
+            <textarea id="skillCheck" class="skill-ta" rows="10" dir="ltr" spellcheck="false" placeholder="---&#10;name: my-skill&#10;description: …&#10;---&#10;&#10;# My skill&#10;…"></textarea>
+            <div class="skill-verdict">
+              <span id="skillVerdict" data-tone="ok">Nothing to check yet</span>
+              <span class="set-desc" id="skillVerdictNote"></span>
+              <div class="btn-pair">
+                <button class="btn" id="btnSkillFromChat" type="button">Take it from the chat</button>
+                <button class="btn" id="btnSkillClear" type="button">Empty</button>
+              </div>
+            </div>
+            <ul class="skill-lint" id="skillLint"></ul>
+            <div class="btn-pair">
+              <button class="btn" id="btnSkillCopy" type="button">Copy the file</button>
+              <button class="btn" id="btnSkillSave" type="button">Save as SKILL.md</button>
+            </div>
+          </section>
+
+          <section class="set-group">
+            <h3>Putting it online</h3>
+            <ol class="skill-steps" data-t="skill-steps">
+              <li>Make an account and turn on Creator Mode in the dashboard settings.</li>
+              <li>Zip the folder: <bdi dir="ltr">SKILL.md</bdi> at the top of it, with the reference files beside it.</li>
+              <li>Submit the skill, set the price, write the listing text and pick the tags.</li>
+              <li>The listing is scanned and reviewed, usually within two days.</li>
+            </ol>
+            <p class="fhint">The steps above are what the marketplace describes today; read their own terms before you publish, and check the numbers they quote in an email yourself. Prices here are yours to set.</p>
+          </section>
+        </div>
+
         <div class="stab-body" data-tab="sys">
           <section class="set-group" id="updGroup">
             <h3>Update</h3>
@@ -938,6 +1010,7 @@
   <script src="js/memory.js"></script>
   <script src="js/schedule.js"></script>
   <script src="js/updates.js"></script>
+  <script src="js/skills.js"></script>
   <script src="js/boot.js"></script>
 </body>
 </html>
