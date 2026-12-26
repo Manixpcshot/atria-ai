@@ -165,7 +165,7 @@ async function boot() {
   if (!projectById(st.currentProjectId)) setCurrentProject('');
 
   for (const [name, fn] of [['theme', bindTheme], ['settings', bindSettings], ['connection form', bindConns], ['chats', bindChats], ['projects', bindProjects],
-    ['composer', bindComposer], ['code', bindBench], ['models', bindModels], ['memory', bindMemory], ['schedule', bindSchedule], ['updates', bindUpdates], ['skill studio', bindSkillStudio]]) part(name, fn);
+    ['composer', bindComposer], ['code', bindBench], ['models', bindModels], ['memory', bindMemory], ['schedule', bindSchedule], ['updates', bindUpdates], ['skill studio', bindSkillStudio], ['snowman', bindSnowman]]) part(name, fn);
   els.btnSettings.onclick = () => openSettings();
   els.btnMemory.onclick = openMemory;
   els.btnProjects.onclick = openProjects;

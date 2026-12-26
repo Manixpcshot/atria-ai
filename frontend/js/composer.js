@@ -195,7 +195,8 @@ const SLASH = [
   ['chat', t('Normal chat'), () => setCodex(false)],
   ['project', t("Choose this chat's project"), () => openProjectMenu()],
   ['think', t("Show or hide the model's thinking"), () => { toggleThinking(); toast(st.settings.thinking ? t("The model's thinking is shown.") : t("The model's thinking is hidden."), 'ok'); }],
-  ['theme', t('Next design: Dawn, Day, Midnight, Aurora, Terminal'), () => nextTheme()],
+  // The names come from the designs themselves, so a new one is listed without a rewrite.
+  ['theme', t('Next design: {0}', Object.values(THEME_NAMES).join(t(', '))), () => nextTheme()],
   ['memory', t('Long-term memory'), () => openMemory()],
   ['schedule', t('Schedule'), () => openSchedule()],
   ['snippets', t('Snippets'), () => openSnippets()],

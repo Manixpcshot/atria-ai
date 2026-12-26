@@ -81,6 +81,14 @@
 [data-theme="christmas"] .home .dawn-snow::before { animation: snowfar 27s linear infinite; }
 [data-theme="christmas"] .home .dawn-snow::after { animation: snowfall 13s linear infinite; }
 @keyframes snowfar { from { transform: translateY(-360px); } to { transform: translateY(0); } }
+/* The snow design drifts over the whole window, not only the welcome page, so its tiles
+ * are a different height and need their own fall. */
+[data-theme="snow"] .dawn-snow::before { animation: snowfar-snow 46s linear infinite; }
+[data-theme="snow"] .dawn-snow::after { animation: snowfall-snow 26s linear infinite; }
+[data-theme="snow"][data-snow-full] .dawn-snow::before { animation-duration: 22s; opacity: 1; }
+[data-theme="snow"][data-snow-full] .dawn-snow::after { animation-duration: 14s; }
+@keyframes snowfar-snow { from { transform: translateY(-420px); } to { transform: translateY(0); } }
+@keyframes snowfall-snow { from { transform: translate3d(-180px, -420px, 0); } to { transform: translate3d(0, 0, 0); } }
 @keyframes snowfall { from { transform: translate3d(-240px, -360px, 0); } to { transform: translate3d(0, 0, 0); } }
 .away .dawn::before, .away .dawn::after, .away .dawn-snow::before, .away .dawn-snow::after { animation-play-state: paused; }
 .home.frame .empty > *, .home .empty .wl-hello > * { animation: lift .6s cubic-bezier(.2, .8, .2, 1) backwards; }
