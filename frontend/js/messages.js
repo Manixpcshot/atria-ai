@@ -363,6 +363,7 @@ function explainRunError(raw) {
 // and follows only if they were already at the end.
 function renderHistory(scroll = 'force') {
   const chat = currentChat();
+  if (typeof syncSkills === 'function') syncSkills(); // a finished answer lands in the studio too
   const top = els.messages.scrollTop;
   const stick = nearBottom();
   closeSearch(); // its hits belong to the nodes that go away now

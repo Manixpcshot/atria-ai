@@ -97,6 +97,7 @@
           <button class="side-btn" id="btnProjects" type="button"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Projects</button>
           <button class="side-btn" id="btnSchedule" type="button"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg>Schedule</button>
           <button class="side-btn" id="btnMemory" type="button"><svg class="ic" aria-hidden="true"><use href="#i-memory"/></svg>Long-term memory</button>
+          <button class="side-btn" id="btnSkills" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plan"/></svg>Skills<i class="side-flag hidden" id="sideSkillsFlag"></i></button>
           <button class="side-btn" id="btnSettings" type="button"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>Settings<i class="side-flag"></i></button>
         </div>
       </aside>
@@ -127,6 +128,13 @@
 
         <div class="composer-zone">
           <button class="scroll-btn hidden" id="btnScroll" type="button" title="Go to the end of the chat" aria-label="Go to the end of the chat"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
+          <div class="skill-strip hidden" id="skillStrip" role="status">
+            <span class="ss-name" id="skillStripName" dir="auto"></span>
+            <span class="ss-verdict" id="skillStripVerdict" data-tone="ok"></span>
+            <span class="ss-note" id="skillStripNote"></span>
+            <span class="ss-asks" id="skillStripAsks"></span>
+            <button class="btn tiny" id="btnSkillStudio" type="button">Open Skills</button>
+          </div>
           <div class="mode-note hidden" id="modeNote" role="status"><span id="modeNoteText"></span><button class="linkish" id="modeNoteBtn" type="button"></button></div>
           <div class="ask-bar hidden" id="askBar" role="group" aria-label="Atria is waiting for your permission">
             <div class="ask-copy"><b id="askBarText"></b><button class="ask-desc" id="askBarShow" type="button" title="Show it in the chat"><bdi id="askBarDesc" dir="ltr"></bdi></button></div>
@@ -172,6 +180,7 @@
             <button class="chip" type="button" data-q="Rewrite this text so it is clearer and shorter:&#10;"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg>Rewrite a text</button>
             <button class="chip" type="button" data-q="Review this code, find the bug and give me the corrected version:&#10;"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>Review code</button>
             <button class="chip" type="button" data-q="Look at this GitHub repository and tell me what it does and where to start: owner/repo"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>Get to know a repo</button>
+            <button class="chip" type="button" id="chipSkills"><svg class="ic" aria-hidden="true"><use href="#i-plan"/></svg>Build a skill</button>
             </div>
             <div class="ideas hidden" id="ideasCode"></div>
           </div>
@@ -219,7 +228,6 @@
           <button class="stab" type="button" data-tab="access"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>Access &amp; tools</span><i class="stab-flag hidden" id="navAccessFlag"></i></button>
           <button class="stab" type="button" data-tab="integrations"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg><span>GitHub &amp; MCP</span></button>
           <hr>
-          <button class="stab" type="button" data-tab="skills"><svg class="ic" aria-hidden="true"><use href="#i-snippet"/></svg><span>Skill Creator</span></button>
           <hr>
           <button class="stab" type="button" data-tab="sys"><svg class="ic" aria-hidden="true"><use href="#i-system"/></svg><span>System</span><i class="stab-flag hidden" id="navSysFlag"></i></button>
         </nav>
@@ -616,76 +624,6 @@
         </div>
 
         <!-- ===== system ===== -->
-        <!-- ===== skill creator ===== -->
-        <div class="stab-body" data-tab="skills">
-          <section class="set-group">
-            <h3>Your skill</h3>
-            <div class="skill-ad">
-              <div class="set-row-text">
-                <div class="set-label">Earn from the skill you build here</div>
-                <div class="set-desc" data-t="skill-ad-desc">Agensi.io is a marketplace for <bdi dir="ltr">SKILL.md</bdi> skills: listing is free and non-exclusive, you set the price, and one listing reaches Claude Code, Cursor, Copilot and other agents. This is only a suggestion — Atria works exactly the same if you never go there.</div>
-              </div>
-              <button class="skill-ad-link" id="skillAdLink" type="button">agensi.io</button>
-            </div>
-            <div class="field whole" data-find="skill skills اسکیل مهارت مهارت‌ها">
-              <label class="flabel" for="skillName">Skill name</label>
-              <input type="text" id="skillName" dir="ltr" placeholder="release-verify" spellcheck="false" autocomplete="off">
-              <span class="fhint" data-t="skill-name-hint">Lowercase letters, digits and dashes. It becomes the folder name and the <bdi dir="ltr">name:</bdi> field.</span>
-            </div>
-            <div class="field whole" data-find="skill audience buyer مخاطب خریدار">
-              <label class="flabel" for="skillWho">Who it is for, and what it fixes</label>
-              <textarea id="skillWho" rows="3" dir="auto" spellcheck="false" placeholder="Developers who ship from CI and want their agent to stop saying “it is live” before the files were checked."></textarea>
-              <span class="fhint" data-t="skill-who-hint">One or two sentences, in plain words. The agent turns this into the <bdi dir="ltr">description:</bdi> that decides whether a buyer installs it.</span>
-            </div>
-            <div class="field whole" data-find="skill steps workflow مراحل تجربه">
-              <label class="flabel" for="skillSteps">The steps you actually follow</label>
-              <textarea id="skillSteps" rows="6" dir="auto" spellcheck="false" placeholder="1. …&#10;2. …&#10;3. …"></textarea>
-              <span class="fhint">Write them the way you would tell a new colleague, even rough notes. This is the part worth money: what you do without thinking.</span>
-            </div>
-            <label class="set-row" for="skillFiles">
-              <div class="set-row-text">
-                <div class="set-label">Let the agent write the files</div>
-                <div class="set-desc" data-t="skill-files-desc">It writes <bdi dir="ltr">SKILL.md</bdi> and the reference files into a <bdi dir="ltr">skills/&lt;name&gt;/</bdi> folder in your workspace. Every file keeps its previous version, so one click undoes the lot.</div>
-              </div>
-              <span class="switch-field"><input type="checkbox" id="skillFiles" checked><span class="switch"></span></span>
-            </label>
-            <div class="btn-pair">
-              <button class="btn primary" id="btnSkillMake" type="button">Build the skill</button>
-              <button class="btn" id="btnSkillPreset" type="button">Fill in an example</button>
-            </div>
-            <p class="fhint">“Build the skill” opens its own chat, with the skill rules loaded, and leaves your other chats alone.</p>
-          </section>
-
-          <section class="set-group">
-            <h3>Check it before publishing</h3>
-            <textarea id="skillCheck" class="skill-ta" rows="10" dir="ltr" spellcheck="false" placeholder="---&#10;name: my-skill&#10;description: …&#10;---&#10;&#10;# My skill&#10;…"></textarea>
-            <div class="skill-verdict">
-              <span id="skillVerdict" data-tone="ok">Nothing to check yet</span>
-              <span class="set-desc" id="skillVerdictNote"></span>
-              <div class="btn-pair">
-                <button class="btn" id="btnSkillFromChat" type="button">Take it from the chat</button>
-                <button class="btn" id="btnSkillClear" type="button">Empty</button>
-              </div>
-            </div>
-            <ul class="skill-lint" id="skillLint"></ul>
-            <div class="btn-pair">
-              <button class="btn" id="btnSkillCopy" type="button">Copy the file</button>
-              <button class="btn" id="btnSkillSave" type="button">Save as SKILL.md</button>
-            </div>
-          </section>
-
-          <section class="set-group">
-            <h3>Putting it online</h3>
-            <ol class="skill-steps" data-t="skill-steps">
-              <li>Make an account and turn on Creator Mode in the dashboard settings.</li>
-              <li>Zip the folder: <bdi dir="ltr">SKILL.md</bdi> at the top of it, with the reference files beside it.</li>
-              <li>Submit the skill, set the price, write the listing text and pick the tags.</li>
-              <li>The listing is scanned and reviewed, usually within two days.</li>
-            </ol>
-            <p class="fhint">The steps above are what the marketplace describes today; read their own terms before you publish, and check the numbers they quote in an email yourself. Prices here are yours to set.</p>
-          </section>
-        </div>
-
         <div class="stab-body" data-tab="sys">
           <section class="set-group" id="updGroup">
             <h3>Update</h3>
@@ -848,6 +786,106 @@
         <input class="hidden" type="search" id="memSearch" dir="auto" autocomplete="off" placeholder="Search notes" aria-label="Search notes">
         <div class="mem-list" id="memList"></div>
         <button class="btn danger hidden" id="memClear" type="button">Delete all notes</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- skills: build a SKILL.md with Atria, in its own chat -->
+  <div class="modal-backdrop hidden" id="skillsModal">
+    <section class="modal wide" role="dialog" aria-modal="true" aria-labelledby="skillsTitle">
+      <header class="modal-head">
+        <div><h2 id="skillsTitle">Skills</h2><p>A skill is a folder with a SKILL.md that teaches another agent how to work. You tell Atria what you know; Atria writes it.</p></div>
+        <button class="icon-btn" id="skillsX" type="button" data-close title="Close" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </header>
+      <div class="split">
+        <aside class="split-side">
+          <button class="btn full" id="skillNew" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>New skill</button>
+          <div class="pick-list" id="skillList"></div>
+          <p class="pick-note">Each skill is its own chat. The brief, the file and the checks stay together.</p>
+        </aside>
+        <div class="split-main skill-studio">
+          <div class="skill-ad">
+            <div class="set-row-text">
+              <div class="set-label">Earn from the skill you build here</div>
+              <div class="set-desc" data-t="skill-ad-desc">Agensi.io is a marketplace for <bdi dir="ltr">SKILL.md</bdi> skills: listing is free and non-exclusive, you set the price, and one listing reaches Claude Code, Cursor, Copilot and other agents. This is only a suggestion — Atria works exactly the same if you never go there.</div>
+            </div>
+            <button class="skill-ad-link" id="skillAdLink" type="button">agensi.io</button>
+          </div>
+
+          <div class="skill-pane hidden" id="skillStart">
+            <div class="field"><label class="flabel" for="skillName">Skill name</label>
+              <input type="text" id="skillName" dir="ltr" placeholder="release-verify" spellcheck="false" autocomplete="off">
+              <span class="fhint" data-t="skill-name-hint">Lowercase letters, digits and dashes. It becomes the folder name and the <bdi dir="ltr">name:</bdi> field.</span>
+            </div>
+            <div class="field"><label class="flabel" for="skillWho">What you know how to do</label>
+              <textarea id="skillWho" rows="3" dir="auto" spellcheck="false" placeholder="I know how to check a release properly: read the tag run, every job, the files, and only then say it shipped. Developers pay for this because their agent says “it is live” too early."></textarea>
+              <span class="fhint">Say it the way you would to a new colleague — rough notes are enough. You can add the steps later, in the chat.</span>
+            </div>
+            <div class="field"><label class="flabel" for="skillSteps">The steps you actually follow (optional)</label>
+              <textarea id="skillSteps" rows="5" dir="auto" spellcheck="false" placeholder="1. &#10;2. &#10;3. "></textarea>
+              <span class="fhint">This is the part worth money: what you do without thinking. Leave it empty and Atria will ask you for it.</span>
+            </div>
+            <label class="set-row" for="skillFiles">
+              <div class="set-row-text">
+                <div class="set-label">Let the agent write the files</div>
+                <div class="set-desc" data-t="skill-files-desc">It writes <bdi dir="ltr">SKILL.md</bdi> and the reference files into a <bdi dir="ltr">skills/&lt;name&gt;/</bdi> folder in your workspace. Every file keeps its previous version, so one click undoes the lot.</div>
+              </div>
+              <span class="switch-field"><input type="checkbox" id="skillFiles" checked><span class="switch"></span></span>
+            </label>
+            <div class="btn-pair">
+              <button class="btn primary" id="btnSkillMake" type="button">Build it with Atria</button>
+              <button class="btn" id="btnSkillPreset" type="button">Fill in an example</button>
+            </div>
+            <p class="fhint">This opens a chat of its own, with the skill rules loaded, and leaves your other chats alone.</p>
+          </div>
+
+          <div class="skill-pane hidden" id="skillDetail">
+            <div class="skill-head">
+              <div class="skill-head-copy">
+                <label class="flabel" for="skillHeadName">Skill name</label>
+                <input type="text" id="skillHeadName" dir="ltr" spellcheck="false" autocomplete="off" maxlength="40" placeholder="release-verify">
+                <p class="fhint" id="skillHeadNote"></p>
+              </div>
+              <div class="skill-verdict">
+                <span id="skillVerdict" data-tone="ok">Nothing to check yet</span>
+                <span class="set-desc" id="skillVerdictNote"></span>
+              </div>
+            </div>
+            <div class="field"><label class="flabel" for="skillAsk">Tell Atria what to change</label>
+              <textarea id="skillAsk" rows="2" dir="auto" spellcheck="false" placeholder="Make the steps specific to GitHub Actions, add one worked example, and say what to do when the run cannot be read."></textarea>
+              <div class="skill-asks" id="skillAsks"></div>
+              <div class="btn-pair">
+                <button class="btn primary" id="btnSkillSend" type="button">Send to Atria</button>
+                <button class="btn" id="btnSkillChat" type="button">Open the chat</button>
+              </div>
+            </div>
+            <div class="field">
+              <div class="flabel-row"><span class="flabel">The SKILL.md file</span><span class="fhint" id="skillFileNote"></span></div>
+              <textarea id="skillCheck" class="skill-ta" rows="10" dir="ltr" spellcheck="false" placeholder="---&#10;name: my-skill&#10;description: &#10;---&#10;&#10;# My skill&#10;&#8230;"></textarea>
+              <div class="btn-pair">
+                <button class="btn" id="btnSkillFromChat" type="button">Take the latest from the chat</button>
+                <button class="btn" id="btnSkillClear" type="button">Empty</button>
+              </div>
+              <ul class="skill-lint" id="skillLint"></ul>
+              <div class="btn-pair">
+                <button class="btn" id="btnSkillCopy" type="button">Copy the file</button>
+                <button class="btn" id="btnSkillSave" type="button">Save as SKILL.md</button>
+                <button class="btn danger" id="btnSkillDelete" type="button">Delete this skill</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="skill-pane skill-publish">
+            <h3>Putting it online</h3>
+            <ol class="skill-steps" data-t="skill-steps">
+              <li>Make an account and turn on Creator Mode in the dashboard settings.</li>
+              <li>Zip the folder: <bdi dir="ltr">SKILL.md</bdi> at the top of it, with the reference files beside it.</li>
+              <li>Submit the skill, set the price, write the listing text and pick the tags.</li>
+              <li>The listing is scanned and reviewed, usually within two days.</li>
+            </ol>
+            <p class="fhint">The steps above are what the marketplace describes today; read their own terms before you publish, and check the numbers they quote in an email yourself. Prices here are yours to set.</p>
+          </div>
+        </div>
       </div>
     </section>
   </div>

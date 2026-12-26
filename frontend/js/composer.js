@@ -199,6 +199,7 @@ const SLASH = [
   ['memory', t('Long-term memory'), () => openMemory()],
   ['schedule', t('Schedule'), () => openSchedule()],
   ['snippets', t('Snippets'), () => openSnippets()],
+  ['skill', t('Build a new skill with Atria'), () => openSkillsStudio(true)],
   ['settings', t('Settings'), () => openSettings()],
 ].map(([name, text, run]) => ({ name, text, run }));
 function matchingSnippets() {

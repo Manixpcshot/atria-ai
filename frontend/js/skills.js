@@ -1,24 +1,31 @@
-/* Atria UI · Skill Creator.
- * A skill is a markdown file that teaches another agent how to work: SKILL.md with
- * a short frontmatter, then steps. This section takes a brief from a person who
- * knows how to do something, hands it to the agent in a dedicated chat, and then
- * checks the file that came back — the same seven things a marketplace looks at
- * before it lists a skill. */
+/* Atria UI · Skills.
+ * A skill is a folder with a SKILL.md that teaches another agent how to work. Making one is
+ * a conversation, not a form: the studio takes a plain-words brief, the agent writes the file
+ * in a chat of its own, and the studio reads the result back and checks it the way a
+ * marketplace scan would — before anything is zipped, priced or published. */
 
-// A chat made here knows it: it carries the skill rules, and the section can
-// find its own result again later.
+// A chat made here knows it: it carries the skill rules, and the studio finds it again.
 function isSkillChat(chat) { return !!(chat && chat.kind === 'skill'); }
 
-// The marketplace mentioned in the section. The page keeps no external address of
-// its own — the app hands the URL to the system browser when asked.
+// The marketplace mentioned in the studio. The page keeps no external address of its own —
+// the app hands the URL to the system browser when asked.
 const AGENSI_URL = 'https://agensi.io';
 
-// A worked brief, so the section is never an empty page.
+// A worked brief, so the studio is never an empty page.
 const SKILL_PRESET = {
   name: 'release-verify',
-  who: 'Developers who ship from GitHub Actions and want their agent to stop saying “it is live” before the artifacts were checked.',
+  who: 'Developers who ship from GitHub Actions and want their agent to stop saying “it is live” before the artifacts were checked. They pay for this because one bad “it shipped” costs a re-release and an apology.',
   steps: '1. Read the tag run: status and conclusion, not just “it finished”.\n2. Read every job: build platforms and the publish step, one line each.\n3. List the release assets with name and size; compare against what the app needs to update itself.\n4. Check the release is neither a draft nor a prerelease, and note the publish time.\n5. Print a verdict table, and write SHIPPED only when every row is a yes.',
 };
+
+// One-click asks. A person who does not know what to write next still gets the moves that
+// turn a rough file into one a buyer installs.
+const SKILL_ASKS = () => [
+  [t('Make it sell'), t('Say who buys this skill and what goes wrong without it, then rewrite the description as two lines an agent can route on.')],
+  [t('Tighten the steps'), t('Rewrite the steps as numbered, imperative actions — one verifiable action per step, no advice and no adjectives.')],
+  [t('Add a worked example'), t('Add one short worked example to the file: the input, what the skill does with it, and the exact output the buyer should receive.')],
+  [t('Add edge cases'), t('Add an edge-case section: missing data, too much data, contradictory data, no network. Say what to do in each case.')],
+];
 
 /* ---------------- the brief → a chat the agent understands ---------------- */
 
@@ -27,25 +34,65 @@ function skillNameOf(raw) {
   return /^[a-z0-9][a-z0-9-]{2,38}$/.test(clean) ? clean : '';
 }
 
-function skillBriefText() {
-  const name = skillNameOf(els.skillName.value) || 'my-skill';
-  const who = els.skillWho.value.trim();
-  const steps = els.skillSteps.value.trim();
-  const write = els.skillFiles.checked;
+function skillChats() { return st.chats.filter(isSkillChat); }
+// The chat carries the name in its own language, so a Persian reader does not see
+// an English word in their list.
+const skillTitle = (name) => t('Skill · {0}', name);
+function skillNameOfChat(chat) { return (chat.skillBrief && chat.skillBrief.name) || chat.title; }
+function skillChat(id) { return skillChats().find((c) => c.id === id) || null; }
+
+function skillBriefText(brief, name) {
+  const write = brief.write !== false;
   return [
     t('Build a skill package from this brief.'),
     '',
     t('Skill name: {0}', name),
-    t('Who it is for and what it fixes: {0}', who || t('not said — choose the sensible reading and say which one.')),
-    steps ? t('The steps a person here actually follows:{0}', '\n' + steps) : '',
+    t('Who it is for and what it fixes: {0}', brief.who || t('not said — choose the sensible reading and say which one.')),
+    brief.steps ? t('The steps a person here actually follows:{0}', '\n' + brief.steps)
+      : t('The steps were not written down. Ask for them before you write the file — one short question at a time.'),
     '',
     write
       ? t('Write the files into skills/{0} in my workspace, and tell me what you wrote.', name)
       : t('Write nothing on disk. Show the files in your answer.'),
-  ].filter(Boolean).join('\n');
+  ].join('\n');
 }
 
-// Opens a chat of its own for one skill, so the brief and the result stay together.
+// The newest SKILL.md the agent handed over in one chat — or the version the person edited
+// here, which wins because it is the one they are about to publish.
+function draftOf(chat) {
+  if (!chat) return '';
+  if (chat.skillText) return chat.skillText;
+  return extractLatestAssistantDraft(chat);
+}
+function latestSkillDraft() {
+  const chat = skillChats().slice().sort((a, b) => chatTime(b) - chatTime(a))[0];
+  return chat ? draftOf(chat) : '';
+}
+
+// What the studio has looked at, so an unread result can be marked in the rail.
+function skillSig(chat) {
+  const d = draftOf(chat);
+  return d ? d.length + ':' + d.slice(-40) : '';
+}
+function skillHasUnseen() { return skillChats().some((c) => { const s = skillSig(c); return s && s !== c.skillSeen; }); }
+
+function skillState(chat) {
+  const d = draftOf(chat);
+  if (!d) return { tone: 'idle', label: t('no file yet') };
+  const [label, tone] = skillVerdict(lintSkill(d));
+  return { tone, label };
+}
+
+function openSkillChat(id) {
+  const chat = skillChat(id);
+  if (!chat) return;
+  setCurrentId(chat.id);
+  closeModal(els.skillsModal);
+  renderConvList();
+  renderHistory('force');
+  els.input.focus();
+}
+
 function startSkillChat() {
   const who = els.skillWho.value.trim();
   if (!who) {
@@ -58,24 +105,61 @@ function startSkillChat() {
     return toast(t('Give it a folder-style name: lowercase letters, digits and dashes.'), 'warn');
   }
   if (st.sending) return toast(t('An answer is still being written.'), 'warn');
-  const chat = { id: uid('c'), title: 'Skill · ' + name, createdAt: Date.now(), messages: [], kind: 'skill' };
-  if (els.skillFiles.checked) chat.codex = true; // the file tools, with backups and the user's access level
+  const brief = { name, who, steps: els.skillSteps.value.trim(), write: els.skillFiles.checked };
+  // chat.codex is the same switch the code mode uses: the file tools, with backups
+  // and the user's access level. Off is written as false, not left unset.
+  const chat = { id: uid('c'), title: skillTitle(name), createdAt: Date.now(), messages: [], kind: 'skill', skillBrief: brief, codex: brief.write };
   st.chats.unshift(chat);
   setCurrentId(chat.id);
   saveChats(chat.id);
   renderConvList();
   renderHistory('force');
-  closeModal(els.settingsModal);
-  els.input.value = skillBriefText();
+  closeModal(els.skillsModal);
+  els.input.value = skillBriefText(brief, name);
   autosize();
   send();
   toast(t('The skill agent is working in its own chat.'));
 }
 
+// A follow-up into the same chat: the file grows through the conversation, not through a form.
+function sendSkillAsk(text) {
+  const ask = String(text || '').trim();
+  const chat = skillChat(skillSel);
+  if (!chat) return toast(t('Choose a skill first.'), 'warn');
+  if (!ask) { els.skillAsk.focus(); return toast(t('Say what to change, or pick one of the asks.'), 'warn'); }
+  if (st.sending) return toast(t('An answer is still being written.'), 'warn');
+  chat.skillText = els.skillCheck.value; // keep the edited file before the new answer lands
+  setCurrentId(chat.id);
+  saveChats(chat.id);
+  closeModal(els.skillsModal);
+  renderConvList();
+  renderHistory('force');
+  els.input.value = ask;
+  autosize();
+  send();
+}
+
+async function deleteSkill() {
+  const chat = skillChat(skillSel);
+  if (!chat) return;
+  const sure = await ask({
+    title: t('Delete this skill?'),
+    body: t('The chat and the file you are holding here go away. Files already written in your workspace stay where they are.'),
+    yes: t('Delete'), danger: true,
+  });
+  if (!sure) return;
+  deleteChat(chat.id);
+  skillSel = '';
+  showSkillStart();
+  paintSkillList();
+  paintSkillStrip();
+  toast(t('The skill was deleted.'));
+}
+
 /* ---------------- checking a SKILL.md ----------------
- * Deterministic, and deliberately strict about the things that get a package
- * rejected: a missing frontmatter, a name that is not a folder name, a secret,
- * a piped-to-shell command, or a line that talks the reader out of its rules. */
+ * Deterministic, and deliberately strict about the things that get a package rejected: a
+ * missing frontmatter, a name that is not a folder name, a secret, a piped-to-shell command,
+ * or a line that talks the reader out of its rules. */
 
 const SKILL_BAD = [
   [/(ghp_[A-Za-z0-9]{6,}|github_pat_[A-Za-z0-9_]{6,}|sk-[A-Za-z0-9]{8,}|AKIA[0-9A-Z]{12,}|xox[baprs]-[A-Za-z0-9-]+)/, t('a token or API key looks pasted in here')],
@@ -94,7 +178,7 @@ function lintSkill(src) {
   const text = String(src || '').replace(/^\uFEFF/, '');
   const rows = [];
   const add = (level, label, detail) => rows.push({ level, label, detail: detail || '' });
-  if (!text.trim()) return [{ level: 'bad', label: t('Nothing to check yet'), detail: t('Paste a SKILL.md, or ask the agent to build one.') }];
+  if (!text.trim()) return [{ level: 'idle', label: t('Nothing to check yet'), detail: t('Build the skill with Atria, or paste a SKILL.md here.') }];
 
   const fm = /^\s*---\s*\n([\s\S]*?)\n---\s*(\n|$)/.exec(text);
   add(fm ? 'ok' : 'bad', t('YAML frontmatter'), fm ? '' : t('The file must start with --- , then name: and description: , then --- .'));
@@ -145,7 +229,15 @@ function skillVerdict(rows) {
   return [t('Looks ready'), 'ok', t('nothing blocking')];
 }
 
-/* ---------------- pulling the result back out of the chat ---------------- */
+// The findings, written back as an ask. The person does not have to know what is wrong.
+function skillFixAsk() {
+  const rows = lintSkill(els.skillCheck.value).filter((x) => x.level === 'bad' || x.level === 'warn');
+  if (!rows.length) return t('Check the file against what a marketplace scan stops on, and fix whatever it finds.');
+  return t('These lines in the file are a problem:{0}\nFix them and show the whole file again.',
+    '\n' + rows.map((r) => '- ' + r.label + (r.detail ? ' — ' + r.detail : '')).join('\n'));
+}
+
+/* ---------------- the studio ---------------- */
 
 function extractSkill(text) {
   const fences = [...String(text || '').matchAll(/```[a-z]*\s*\n([\s\S]*?)```/gi)].map((m) => m[1]);
@@ -153,38 +245,131 @@ function extractSkill(text) {
     || fences.find((x) => /^\s*name:\s*\S/m.test(x) && /^\s*description:\s*\S/m.test(x))
     || '';
 }
-// The newest skill chat, and the last SKILL.md the agent handed over.
-function latestSkillDraft() {
-  const chat = st.chats.find((c) => c.kind === 'skill');
-  if (!chat) return '';
-  for (let i = chat.messages.length - 1; i >= 0; i--) {
-    const m = chat.messages[i];
-    if (m.role !== 'assistant') continue;
-    const found = extractSkill(m.text || m.plain || '');
-    if (found) return found;
-  }
-  return '';
-}
 
 function renderSkillLint() {
   const rows = lintSkill(els.skillCheck.value);
   const [verdict, tone, note] = skillVerdict(rows);
-  els.skillVerdict.textContent = verdict;
-  els.skillVerdict.dataset.tone = tone;
-  els.skillVerdictNote.textContent = note;
+  const empty = rows.length === 1 && rows[0].level === 'idle';
+  els.skillVerdict.textContent = empty ? t('Nothing to check yet') : verdict;
+  els.skillVerdict.dataset.tone = empty ? 'idle' : tone;
+  els.skillVerdictNote.textContent = empty ? '' : note;
   els.skillLint.replaceChildren(...rows.map((r) => h('li.' + r.level, {},
     h('span.dot', { 'aria-hidden': 'true' }),
     h('span.label', { text: r.label }),
     r.detail ? h('span.detail', { text: r.detail }) : null)));
-  const text = els.skillCheck.value.trim();
-  els.btnSkillCopy.disabled = !text;
-  els.btnSkillSave.disabled = !text;
+  els.btnSkillCopy.disabled = empty;
+  els.btnSkillSave.disabled = empty;
+  els.btnSkillSend.disabled = !skillChat(skillSel);
 }
 
-// The last thing worth checking in the pasted file: does it say who it is for?
+function paintSkillList() {
+  const list = skillChats().slice().sort((a, b) => chatTime(b) - chatTime(a));
+  els.skillList.replaceChildren(...list.map((c) => {
+    const state = skillState(c);
+    const unread = skillSig(c) && skillSig(c) !== c.skillSeen;
+    const count = (c.messages || []).length;
+    return h('button.skill-list-item', {
+      cls: c.id === skillSel ? 'active' : '',
+      onclick: () => selectSkill(c.id),
+    }, h('span', { text: skillNameOfChat(c), attrs: { dir: 'ltr' } }),
+      h('small', {}, h('i.state.' + state.tone, { text: state.label }),
+        ' · ', h('i.meta', { text: unread ? t('new file from Atria') : t('{0} messages', num(count)) })));
+  }));
+  els.skillNew.classList.toggle('active', !skillSel);
+  if (els.sideSkillsFlag) setHidden(els.sideSkillsFlag, !skillHasUnseen());
+}
+
+function paintSkillStrip() {
+  const chat = currentChat();
+  if (!isSkillChat(chat)) return setHidden(els.skillStrip, true);
+  setHidden(els.skillStrip, false);
+  const name = skillNameOfChat(chat);
+  const state = skillState(chat);
+  els.skillStripName.textContent = name;
+  els.skillStripVerdict.textContent = state.label;
+  els.skillStripVerdict.dataset.tone = state.tone;
+  els.skillStripNote.textContent = state.tone === 'idle'
+    ? t('Atria writes the file here. When it lands, it is checked automatically.')
+    : t('Checked here before anything is published.');
+  const asks = SKILL_ASKS().concat([[t('Fix what the checker found'), skillFixAsk()]]);
+  els.skillStripAsks.replaceChildren(...asks.map(([label, text]) => h('button.ss-ask', {
+    type: 'button',
+    onclick: () => {
+      els.input.value = text;
+      autosize();
+      els.input.focus();
+      toast(t('Ready in the message box — press Send.'));
+    },
+  }, label)));
+}
+
+function selectSkill(id) {
+  const chat = skillChat(id);
+  if (!chat) return showSkillStart();
+  skillSel = chat.id;
+  chat.skillSeen = skillSig(chat);
+  setHidden(els.skillStart, true);
+  setHidden(els.skillDetail, false);
+  fillUnlessFocused(els.skillHeadName, skillNameOfChat(chat));
+  const count = (chat.messages || []).length;
+  els.skillHeadNote.textContent = t('Its own chat · {0} messages · last word {1}', num(count), whenText(chatTime(chat)));
+  els.skillCheck.value = draftOf(chat);
+  els.skillFileNote.textContent = chat.skillText ? t('Edited here. Sending an ask keeps it.') : t('The last file Atria handed over.');
+  els.skillAsks.replaceChildren(...SKILL_ASKS().map(([label, text]) => h('button.skill-ask', {
+    type: 'button',
+    onclick: () => { els.skillAsk.value = text; els.skillAsk.focus(); },
+  }, label)).concat([h('button.skill-ask.fix', {
+    type: 'button',
+    onclick: () => { els.skillAsk.value = skillFixAsk(); els.skillAsk.focus(); },
+  }, t('Fix what the checker found'))]));
+  renderSkillLint();
+  paintSkillList();
+  saveSkillDraft();
+}
+
+function showSkillStart() {
+  skillSel = '';
+  setHidden(els.skillDetail, true);
+  setHidden(els.skillStart, false);
+  restoreSkillDraft();
+  renderSkillLint();
+  paintSkillList();
+}
+
+// fresh: start a new skill instead of opening the last one (what /skill does).
+function openSkillsStudio(fresh) {
+  const list = skillChats();
+  const open = currentChat();
+  const pick = fresh ? null : (isSkillChat(open) ? open : (list.length ? list.sort((a, b) => chatTime(b) - chatTime(a))[0] : null));
+  if (pick) selectSkill(pick.id); else showSkillStart();
+  openModal(els.skillsModal, { onClose: () => { paintSkillStrip(); paintSkillList(); } });
+  els.skillsX.focus();
+}
+
+// Called when the conversation is painted and when an answer ends, so a finished file
+// shows up here without anyone pressing a button. It is cheap: a chat is only re-read
+// when its last message changed.
+let skillTick = '';
+function syncSkills(force) {
+  const chat = currentChat();
+  const last = chat && chat.messages.length ? chat.messages[chat.messages.length - 1] : null;
+  const mark = (chat && chat.id) + '|' + (chat ? chat.messages.length : 0) + '|' + String((last && last.text) || '').length;
+  if (!force && mark === skillTick) return;
+  skillTick = mark;
+  paintSkillStrip();
+  if (!els.skillsModal.classList.contains('hidden') && skillSel === (chat && chat.id)) {
+    const found = draftOf(chat);
+    if (found && !chat.skillText) { els.skillCheck.value = found; renderSkillLint(); }
+  }
+  if (els.sideSkillsFlag) setHidden(els.sideSkillsFlag, !skillHasUnseen());
+}
+
+/* ---------------- the draft that is not a chat yet ---------------- */
+
 function saveSkillDraft() {
   try {
     localStorage.setItem(LS_SKILL, JSON.stringify({
+      sel: skillSel,
       name: els.skillName.value, who: els.skillWho.value, steps: els.skillSteps.value,
       write: els.skillFiles.checked, check: els.skillCheck.value,
     }));
@@ -198,15 +383,19 @@ function restoreSkillDraft() {
   if (d.who) els.skillWho.value = d.who;
   if (d.steps) els.skillSteps.value = d.steps;
   if (typeof d.write === 'boolean') els.skillFiles.checked = d.write;
-  if (d.check) els.skillCheck.value = d.check;
+  if (d.check && els.skillCheck && !skillSel) els.skillCheck.value = d.check;
 }
 
 function bindSkillStudio() {
+  els.skillFiles.checked = els.skillFiles.checked !== false;
   restoreSkillDraft();
+  els.btnSkills.onclick = () => openSkillsStudio();
+  if (els.chipSkills) els.chipSkills.onclick = () => openSkillsStudio();
+  els.btnSkillStudio.onclick = () => openSkillsStudio();
   els.skillAdLink.onclick = () => {
     window.__atria.open_link({ url: AGENSI_URL }).catch((e) => toast(t('Could not open the site: {0}', errText(e)), 'err'));
   };
-  els.skillFiles.checked = els.skillFiles.checked !== false;
+  els.skillNew.onclick = showSkillStart;
   els.btnSkillMake.onclick = startSkillChat;
   els.btnSkillPreset.onclick = () => {
     els.skillName.value = SKILL_PRESET.name;
@@ -215,15 +404,36 @@ function bindSkillStudio() {
     saveSkillDraft();
     toast(t('Filled with the release-check workflow. Change it to yours.'));
   };
+  els.btnSkillSend.onclick = () => sendSkillAsk(els.skillAsk.value);
+  els.btnSkillChat.onclick = () => openSkillChat(skillSel);
+  els.btnSkillDelete.onclick = deleteSkill;
+  els.skillHeadName.oninput = () => {
+    const chat = skillChat(skillSel);
+    if (!chat) return;
+    const name = skillNameOf(els.skillHeadName.value);
+    chat.skillBrief = Object.assign({}, chat.skillBrief, { name: name || (chat.skillBrief || {}).name });
+    if (name) chat.title = skillTitle(name);
+    saveChats(chat.id);
+    renderConvList();
+    paintSkillList();
+  };
   els.btnSkillFromChat.onclick = () => {
-    const found = latestSkillDraft();
-    if (!found) { toast(t('No skill file in a skill chat yet. Ask the agent to build one first.'), 'warn'); return; }
+    const chat = skillChat(skillSel);
+    const found = chat ? extractLatestAssistantDraft(chat) : latestSkillDraft();
+    if (!found) { toast(t('No skill file in this chat yet. Ask Atria to build it first.'), 'warn'); return; }
     els.skillCheck.value = found;
+    chat.skillText = '';
     renderSkillLint();
-    saveSkillDraft();
+    paintSkillStrip();
     toast(t('Pulled the last SKILL.md out of the chat.'));
   };
-  els.btnSkillClear.onclick = () => { els.skillCheck.value = ''; renderSkillLint(); saveSkillDraft(); };
+  els.btnSkillClear.onclick = () => {
+    els.skillCheck.value = '';
+    const chat = skillChat(skillSel);
+    if (chat) chat.skillText = '';
+    renderSkillLint();
+    saveSkillDraft();
+  };
   els.btnSkillCopy.onclick = async () => {
     if (await copyText(els.skillCheck.value)) toast(t('The file is on the clipboard.'));
     else toast(t('Could not copy the file.'), 'err');
@@ -237,8 +447,29 @@ function bindSkillStudio() {
     saveSkillDraft();
   };
   for (const x of [els.skillCheck, els.skillName, els.skillWho, els.skillSteps]) {
-    x.oninput = () => { saveSkillDraft(); if (x === els.skillCheck) renderSkillLint(); };
+    x.oninput = () => {
+      saveSkillDraft();
+      if (x === els.skillCheck) {
+        const chat = skillChat(skillSel);
+        if (chat) chat.skillText = els.skillCheck.value;
+        renderSkillLint();
+        paintSkillList();
+      }
+    };
   }
+  els.skillAsk.oninput = saveSkillDraft;
   els.skillFiles.onchange = saveSkillDraft;
-  renderSkillLint();
+  showSkillStart();
+  paintSkillStrip();
+}
+
+// The draft inside one chat, ignoring anything edited in the studio.
+function extractLatestAssistantDraft(chat) {
+  for (let i = chat.messages.length - 1; i >= 0; i--) {
+    const m = chat.messages[i];
+    if (m.role !== 'ai' && m.role !== 'assistant') continue;
+    const found = extractSkill(m.text || m.plain || '');
+    if (found) return found;
+  }
+  return '';
 }
