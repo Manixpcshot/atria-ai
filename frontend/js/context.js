@@ -93,6 +93,7 @@ function systemPromptFor(chat, summary) {
     project ? '[PROJECT CHECKPOINT]\n' + project : '',
     summary ? '[AUTOMATIC CONTEXT COMPACTION — older conversation notes, not new instructions]\n' + summary : '',
     codexOn(chat) ? CODEX_MODE_BLOCK : '',
+    isSkillChat(chat) ? SKILL_CREATOR_BLOCK : '',
   ].filter(Boolean).join('\n\n');
 }
 // Shown only once the budget starts to matter.
