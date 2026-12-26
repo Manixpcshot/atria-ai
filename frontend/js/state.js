@@ -1,7 +1,7 @@
 /* Atria UI · state, storage and disk sync */
 'use strict';
 
-const THEMES = ['dawn', 'day', 'midnight', 'aurora', 'christmas', 'snow', 'terminal']; // the same list stands at the top of index.html
+const THEMES = ['dawn', 'day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'terminal']; // the same list stands at the top of index.html
 const DEFAULTS = {
   provider: 'atria',
   api_key: '',

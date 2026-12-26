@@ -412,6 +412,10 @@ function startTurn(older) {
   const full = s.full_access_mode === true;
   const codex = codexOn(chat);
   chat.codex = codex; // the mode this chat was written in
+  // The set the chat was written with. When the switches cannot fully honour it — Full Access
+  // was not granted, say — the chat keeps the name it was given and the chip says what is
+  // missing, instead of quietly calling itself Custom.
+  chat.toolset = toolsetKey() || (toolsetByKey(chat.toolset) ? chat.toolset : '');
   window.__atria.chat_send({
     payload: {
       api_key: conn ? conn.key : '',

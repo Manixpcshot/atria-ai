@@ -200,6 +200,7 @@ const SLASH = [
   ['memory', t('Long-term memory'), () => openMemory()],
   ['schedule', t('Schedule'), () => openSchedule()],
   ['snippets', t('Snippets'), () => openSnippets()],
+  ['tools', t('Choose which tools this chat may use'), () => openToolsetMenu()],
   ['skill', t('Build a new skill with Atria'), () => openSkillsStudio(true)],
   ['settings', t('Settings'), () => openSettings()],
 ].map(([name, text, run]) => ({ name, text, run }));

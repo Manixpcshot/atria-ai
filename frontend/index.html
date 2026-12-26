@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="theme-terminal.css">
   <link rel="stylesheet" href="motion.css">
   <!-- before the first paint, or the other design or language would flash -->
-  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = ['day', 'midnight', 'aurora', 'christmas', 'snow', 'terminal'].includes(s.theme) ? s.theme : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
+  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = ['day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'terminal'].includes(s.theme) ? s.theme : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
 </head>
 <body>
   <!-- Icons: Lucide (ISC License, parts MIT from Feather); the notice is in icons/LICENSE.txt -->
@@ -204,6 +204,7 @@
                 <button type="button" class="cs-btn on" id="codexChatBtn" aria-pressed="true" title="Chat and everyday tasks">Chat</button>
                 <button type="button" class="cs-btn" id="codexCodeBtn" aria-pressed="false" title="Programming in the project folder, with file edits and a terminal">Codex</button>
               </div>
+              <button class="access-pick" id="toolsetPick" type="button" aria-haspopup="menu" aria-controls="toolsetMenu" aria-expanded="false"></button>
               <button class="access-pick hidden" id="accessPick" type="button" aria-haspopup="menu" aria-controls="accessMenu" aria-expanded="false"></button>
               <button class="project-chip" id="projectChip" type="button" aria-haspopup="true" aria-expanded="false"></button>
               <span class="ctx-meter hidden" id="ctxMeter"></span>
@@ -624,6 +625,21 @@
                 <span class="look-shot shot-snow" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
                 <span class="look-copy"><b>Snow</b><span>A pale winter window with drifting snow and a snowman to dress.</span></span>
               </label>
+              <label class="look" data-find="تم کرم کاغذ نارنجی claude warm paper light روشن">
+                <input type="radio" name="theme" value="claude">
+                <span class="look-shot shot-claude" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Claude</b><span>Warm paper and a book-cloth orange, the way a Claude page looks.</span></span>
+              </label>
+              <label class="look" data-find="تم خاکستری روشن بدون رنگ linen neutral grey slate light">
+                <input type="radio" name="theme" value="linen">
+                <span class="look-shot shot-linen" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Linen</b><span>Grey paper with no colour cast at all, and one slate-blue accent.</span></span>
+              </label>
+              <label class="look" data-find="تم سبز تیره خزه moss green dark شب">
+                <input type="radio" name="theme" value="moss">
+                <span class="look-shot shot-moss" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Moss</b><span>A quiet dark green, lit by a low lamp instead of a screen.</span></span>
+              </label>
               <label class="look" data-find="تم تاریک تیره dark theme terminal">
                 <input type="radio" name="theme" value="terminal">
                 <span class="look-shot shot-term" aria-hidden="true"><i class="s-me"></i><i class="s-a"></i><i class="s-b"></i><i class="s-diff"></i><i class="s-c"></i><i class="s-ask"></i></span>
@@ -879,6 +895,10 @@
               </div>
               <span class="switch-field"><input type="checkbox" id="skillFiles" checked><span class="switch"></span></span>
             </label>
+            <div class="field"><span class="flabel" data-t="skill-tools-label">Which tools the skill chat gets</span>
+              <div class="toolset-chips" id="skillToolsets" role="group" aria-label="Tool sets"></div>
+              <span class="fhint" data-t="skill-tools-hint">The same sets as the chip under the box you type in. The chat keeps its own set and you can change it there too.</span>
+            </div>
             <div class="btn-pair">
               <button class="btn primary" id="btnSkillMake" type="button">Build it with Atria</button>
               <button class="btn" id="btnSkillPreset" type="button">Fill in an example</button>
@@ -892,6 +912,7 @@
                 <label class="flabel" for="skillHeadName">Skill name</label>
                 <input type="text" id="skillHeadName" dir="ltr" spellcheck="false" autocomplete="off" maxlength="40" placeholder="release-verify">
                 <p class="fhint" id="skillHeadNote"></p>
+                <button class="skill-ask hidden" id="skillToolset" type="button"></button>
               </div>
               <div class="skill-verdict">
                 <span id="skillVerdict" data-tone="ok">Nothing to check yet</span>
@@ -1066,6 +1087,7 @@
 
   <div class="menu model-menu hidden" id="modelMenu" role="dialog" aria-label="Choose a model"></div>
   <div class="menu access-menu hidden" id="accessMenu" role="menu" aria-label="Codex access"></div>
+  <div class="menu toolset-menu hidden" id="toolsetMenu" role="menu" aria-label="Tool sets"></div>
   <div class="menu project-menu hidden" id="projectMenu" aria-label="Choose project"></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
@@ -1085,6 +1107,7 @@
   <script src="js/connections.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/tools.js"></script>
+  <script src="js/toolsets.js"></script>
   <script src="js/search.js"></script>
   <script src="js/snowman.js"></script>
   <script src="js/messages.js"></script>
