@@ -170,6 +170,7 @@ async function boot() {
   els.btnMemory.onclick = openMemory;
   els.btnProjects.onclick = openProjects;
   els.btnSchedule.onclick = openSchedule;
+  els.btnSkills.onclick = () => openSkillsStudio();
   els.btnPalette.onclick = openCmdk;
   els.btnScroll.onclick = () => scrollBottom(true, true);
   watchMessages();

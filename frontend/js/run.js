@@ -560,6 +560,7 @@ function endRun(result) {
     toast((message.error ? t('Answer not finished: ') : t('Answer ready: ')) + iso(chat.title), message.error ? 'err' : 'ok',
       { action: { label: t('View'), run: () => switchChat(chat.id) } });
   }
+  if (typeof syncSkills === 'function') syncSkills(true); // the studio reads a finished answer at once
   codeChanged();
   return { chat, message };
 }
