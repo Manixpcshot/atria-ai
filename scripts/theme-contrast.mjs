@@ -8,7 +8,7 @@ import path from 'node:path';
 
 // dirname of this file's parent, spelled the way every OS wants it.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..') + path.sep;
-const NAMES = ['dawn', 'day', 'midnight', 'aurora', 'christmas', 'terminal'];
+const NAMES = ['dawn', 'day', 'midnight', 'aurora', 'christmas', 'snow', 'terminal'];
 let weak = 0;
 
 const tokens = (text) => Object.fromEntries([...text.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim()]));

@@ -1464,7 +1464,7 @@ await section('ظاهر: سپیده‌دم و ترمینال', async () => {
   broken.close();
 });
 
-await section('شش طراحی', async () => {
+await section('هفت طراحی', async () => {
   const styles = read('frontend/styles.css'), themes = read('frontend/themes.css'), terminal = read('frontend/theme-terminal.css');
   const a = await launch();
   const root = a.w.document.documentElement;
@@ -1473,7 +1473,7 @@ await section('شش طراحی', async () => {
     /d\.theme = \[(.*?)\]\.includes/.exec(read('frontend/index.html'))[1].split(', ').map((x) => x.slice(1, -1)).sort(),
     a.$$('input[name="theme"]').map((x) => x.value), Object.keys(a.ev('THEME_NAMES')),
   ], [names.filter((x) => x !== 'dawn').sort(), names, names]);
-  ok('هر قاعدهٔ themes.css مال یکی از چهار طراحی تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas)"\]/.test(x)));
+  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow)"\]/.test(x)));
   // The header of a code block has to stay with its buttons.
   ok('سربرگ کد به بالا چسبان است', /\.md \.code-head \{ position: sticky; z-index: \d+; top: 0; \}/.test(styles));
   ok('کد بلند همان‌جا ورق می‌خورد', /\.md \.code-lines \{ overflow: auto; max-height: [^;]+; \}/.test(styles));
@@ -1502,7 +1502,7 @@ await section('شش طراحی', async () => {
   // Text has to be readable in every one of them (WCAG, 4.5 to 1).
   const block = (css, head) => { const at = css.indexOf(head); return Object.fromEntries([...css.slice(at, css.indexOf('\n}', at)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])); };
   const base = block(styles, ':root {');
-  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
+  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
   const light = (hex) => { const h = hex.length === 4 ? [...hex.slice(1)].map((x) => x + x) : hex.slice(1).match(/../g); const [r, g, b] = h.map((x) => parseInt(x, 16) / 255).map((x) => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
   const ratio = (x, y) => { const [p, q] = [light(x), light(y)].sort((m, n) => n - m); return (p + .05) / (q + .05); };
   const weak = [];
@@ -1515,7 +1515,7 @@ await section('شش طراحی', async () => {
     for (const ink of ['--c-kw', '--c-str', '--c-num', '--c-typ', '--c-add', '--c-del']) check(ink, '--code-bg', 4.5);
     check('--text', '--me', 4.5); check('--on-solid', '--solid', 4.5); check('--on-solid', '--solid-hover', 4.5); check('--white', '--accent-deep', 4.5);
   }
-  eq('نوشته‌ها در هر پنج طراحی خوانا هستند', weak, []);
+  eq('نوشته‌ها در هر هفت طراحی خوانا هستند', weak, []);
 });
 
 await section('حرکت‌ها', async () => {
@@ -1933,6 +1933,108 @@ await section('ابزارهای کامپیوتر و وب', async () => {
   ok('ابزارها پیدا شدند', names.length > 25, names.length);
 });
 
+
+await section('بازسازی جست‌وجو', async () => {
+  // تاریخچه‌ای که نسخهٔ کهنه را می‌خواباند: چهارصد گفتگو، دوازده‌هزار پیام.
+  const heavy = [];
+  const body = (i) => ('the runner picked the right tag for release ' + i + ' and the build was fine again '
+    + 'after the cache was cleared on the windows and linux platform ').repeat(3);
+  for (let i = 0; i < 400; i++) {
+    const messages = [];
+    for (let m = 0; m < 14; m++) messages.push(m % 2 ? ai(body(i), NOW - m * 6e4) : user('پرسش ' + m, NOW - m * 6e4));
+    heavy.push({ id: 'h' + i, title: 'گفتگوی ' + i + (i % 10 === 0 ? ' release' : ''), createdAt: NOW - i * 36e5, messages });
+  }
+  const a = await launch({ chats: heavy, lang: 'en' });
+  a.ev('openCmdk()');
+  const t0 = Date.now();
+  a.type('#cmdkInput', 'release');
+  const blocked = Date.now() - t0;
+  ok('یک کلید صفحه را خواب نمی‌اندازد', blocked < 400, blocked);
+  const rows = a.$$('#cmdkList .cmdk-item:not(.more)');
+  ok('ردیف‌ها به همان اندازهٔ قابل نگاه محدودند', rows.length <= 14, rows.length);
+  ok('هنوز همه خوانده نشده، و همین گفته می‌شود', /reading|of 400/.test(a.$('#cmdkStatus').textContent), a.$('#cmdkStatus').textContent);
+  await sleep(1200);
+  eq('آخر سر همهٔ گفتگوها خوانده می‌شود', a.$('#cmdkStatus').textContent, '400 of 400 chats read');
+  eq('هر گفتگو یک بار تا می‌شود، نه هر کلید', a.ev('AppSearch.stats.folds'), 400);
+  ok('کلیدهای بعدی از همان تاخوانده‌ها سود می‌برند', a.ev('AppSearch.stats.cached') >= 400, a.ev('AppSearch.stats.cached'));
+  a.type('#cmdkInput', 'release build');
+  await sleep(1500);
+  eq('کلید تازه گفتگوها را از نو تا نمی‌کند', a.ev('AppSearch.stats.folds'), 400);
+  ok('ردیف اول نامش release دارد', a.$('#cmdkList .cmdk-item .cmdk-title').textContent.includes('release'), a.$('#cmdkList .cmdk-item .cmdk-title').textContent);
+  ok('حروف مطابق علامت خورده‌اند', a.$('#cmdkList .cmdk-item mark.cmdk-hit').textContent.toLowerCase().includes('release'), a.$('#cmdkList .cmdk-item').textContent.slice(0, 80));
+  const more = a.$('#cmdkList .cmdk-item.more');
+  ok('دکمهٔ «بیشتر» هست', !!more);
+  await a.click('#cmdkList .cmdk-item.more');
+  ok('با «بیشتر» ردیف‌ها زیاد می‌شوند', a.$$('#cmdkList .cmdk-item:not(.more)').length > rows.length);
+  // نامهٔ جدید فقط همان گفتگو را دوباره تا می‌کند.
+  const before = a.ev('AppSearch.stats.folds');
+  a.ev("openChat('h7'); const c = st.chats.find((x) => x.id === 'h7'); c.messages.push({ role: 'user', text: 'new note about the release', ts: Date.now() }); saveSettings();");
+  a.type('#cmdkInput', 'release');
+  await sleep(1200);
+  eq('یک پیام تازه یک گفتگو را دوباره تا می‌کند، نه همه را', a.ev('AppSearch.stats.folds'), before + 1);
+  // انتخاب با کلید جهت‌دار جایش را نگه می‌دارد و Enter همان را باز می‌کند.
+  a.key('#cmdkInput', 'ArrowDown');
+  const all = a.$$('#cmdkList .cmdk-item');
+  const selAt = all.findIndex((x) => x.classList.contains('sel'));
+  eq('کلید جهت‌دار انتخاب را جابه‌جا می‌کند', selAt, 1);
+  const wantId = all[selAt].dataset.id;
+  ok('ردیف گفتگو شمارهٔ پیام هم دارد', !!wantId);
+  a.key('#cmdkInput', 'Enter');
+  eq('Enter همان گفتگو را باز می‌کند', [a.hidden('#cmdk'), a.st.currentId], [true, wantId]);
+  eq('بستن، ردیف‌ها را از صفحه برمی‌دارد', a.$('#cmdkList').innerHTML, '');
+  // پیام‌های باز شده شماره دارند تا جست‌وجو بتواند وسط همان‌ها بپرد.
+  ok('ردیف پیام‌ها شمارهٔ ترتیب دارد', !!a.$('.msg[data-mi]'));
+  // یک جست‌وجوی بی‌نتیجه نباید ردیفی بگذارد.
+  a.ev('openCmdk()');
+  a.type('#cmdkInput', 'zzzz-nothing-here');
+  await sleep(1200);
+  eq('چیزی جور نشد، گفته می‌شود', a.$$('#cmdkList .cmdk-item').length, 0);
+  ok('پیام بی‌نتیجه همان‌جاست', /No chat or action matches/.test(a.$('#cmdkList').textContent));
+  a.close();
+});
+
+await section('طراحی برفی و آدم‌برفی', async () => {
+  const themes = read('frontend/themes.css'), motion = read('frontend/motion.css'), styles = read('frontend/styles.css');
+  ok('برف برفکیِ طراحی برفی دو لایه است', (themes.match(/\[data-theme="snow"\] \.dawn-snow::/g) || []).length, 2);
+  ok('کاشی طراحی برفی اندازه و تکرار ثابت دارد', /background-repeat: repeat; background-size: 300px 420px/.test(themes));
+  ok('برف طراحی برفی با transform می‌بارد', /@keyframes snowfall-snow \{ from \{ transform:/.test(motion) && /@keyframes snowfar-snow \{ from \{ transform:/.test(motion));
+  ok('آدم‌برفی کامل برف را تندتر می‌کند', /\[data-theme="snow"\]\[data-snow-full\] \.dawn-snow::before \{ animation-duration/.test(motion));
+  ok('آدم‌برفی پیش از هر چیز در صفحه هست', /id="snowBand"/.test(read('frontend/index.html')) && /\.snow-band \{/.test(styles));
+
+  // بیرون از طراحی برفی، جایی برای آدم‌برفی نیست.
+  const plain = await launch({ settings: { theme: 'day' } });
+  ok('در طراحی روز آدم‌برفی پنهان است', plain.hidden('#snowBand'));
+  plain.ev("setTheme('snow')");
+  ok('با طراحی برفی ظاهر می‌شود', !plain.hidden('#snowBand') && plain.$('#snowTray').children.length === plain.ev('SNOW_PARTS').length);
+  plain.close();
+
+  const a = await launch({ settings: { theme: 'snow' }, chats: chatsFixture(), lang: 'en' });
+  const band = a.$('#snowBand');
+  eq('chip‌ها به همان تعداد جزءند', a.$$('#snowTray .snow-chip b').map((x) => x.textContent.length > 0), a.ev('SNOW_PARTS').map(() => true));
+  a.ev("localStorage.setItem('atria.snowman.v1', JSON.stringify({ balls: 1, hat: 0, scarf: 0, arms: 0, eyes: 0, nose: 0, mouth: 0, buttons: 0, bird: 0, lamp: 0, gift: 0 }))");
+  a.ev('snowLoad(); paintSnowman()');
+  eq('یک گلوله، بی‌کلاه', [band.dataset.balls, band.dataset.hat], ['1', '0']);
+  ok('هنوز کامل نیست', !a.w.document.documentElement.hasAttribute('data-snow-full'));
+  await a.click('#snowMan');
+  eq('کلیک روی آدم‌برفی گلولهٔ بعدی را می‌افزاید', band.dataset.balls, '2');
+  await a.click('#snowTray .snow-chip');
+  eq('کلاه از روی تراش عوض می‌شود', [band.dataset.hat, JSON.parse(a.ev("localStorage.getItem('atria.snowman.v1')")).hat], ['1', 1]);
+  a.ev("Object.assign(snow(), { balls: 3, hat: 1, scarf: 1, arms: 1, eyes: 1, nose: 1, mouth: 1, buttons: 1, bird: 1, lamp: 1, gift: 0 }); paintSnowman()");
+  ok('تا آخرین چیز کامل نشده', !a.w.document.documentElement.hasAttribute('data-snow-full'));
+  await a.click('#snowTray .snow-chip:last-child');
+  ok('وقتی تمام شد، نور خودش را دارد', a.w.document.documentElement.hasAttribute('data-snow-full'));
+  ok('و برنامه همان لحظه می‌گوید', a.toasts().join(' ').includes('The snowman is finished'), a.toasts().join(' | '));
+  eq('زیرش هم همان را می‌گوید', a.$('#snowTitle').textContent, 'The finished snowman');
+  a.ev("Object.assign(snow(), { hat: 0 }); paintSnowman()");
+  ok('با یک جزء کم، نور می‌رود', !a.w.document.documentElement.hasAttribute('data-snow-full'));
+  // تراش در فارسی هم فارسی است.
+  const fa = await launch({ settings: { theme: 'snow' }, lang: 'fa' });
+  const chips = fa.$$('#snowTray .snow-chip').map((x) => x.textContent);
+  ok('برچسب تراش فارسی است', chips.length > 0 && chips.every((x) => /[\u0600-\u06FF]/.test(x)), chips.slice(0, 3));
+  ok('راهنمای آدم‌برفی فارسی است', /[\u0600-\u06FF]/.test(fa.$('#snowHint').textContent), fa.$('#snowHint').textContent);
+  fa.close();
+  a.close();
+});
 
 area = 'قرارداد با موتور';
 eq('همهٔ فراخوانی‌ها با امضای Rust جورند', [...contractErrors], []);

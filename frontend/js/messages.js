@@ -375,7 +375,12 @@ function renderHistory(scroll = 'force') {
     if (els.frame) els.frame.classList.toggle('home', !filled);
   });
   if (!chat) return;
-  for (const m of chat.messages) els.messages.appendChild(messageEl(m));
+  const msgs = chat.messages;
+  for (let mi = 0; mi < msgs.length; mi++) {
+    const node = messageEl(msgs[mi]);
+    if (node) node.dataset.mi = mi;    // the search needs to find the row it matched
+    els.messages.appendChild(node);
+  }
   if (live) els.messages.appendChild(live.wrap);
   if (scroll === 'force' || stick) forceScrollBottom(true);
   else els.messages.scrollTop = top;

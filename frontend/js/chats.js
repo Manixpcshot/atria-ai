@@ -212,54 +212,194 @@ const PALETTE_COMMANDS = [
 ];
 let cmdkRows = [];
 let cmdkAt = 0;
+let cmdkQuery = '';
+let cmdkHits = [];          // chats holding the words, best first
+let cmdkMore = 0;           // rows hidden behind "show more"
+let cmdkJob = null;
+let cmdkTimer = 0;
+let cmdkSeq = 0;            // every keystroke takes a number; late slices are dropped
+let cmdkDone = true;
+const CMDK_SHOW = 14;
+const CMDK_FIRST = 24;      // ms of reading the letter itself pays for
+const CMDK_SLICE = 8;       // ms of reading between two frames
+const CMDK_FRAME = 16;      // one slice per frame
+
 function openCmdk() {
   els.cmdkInput.value = '';
-  renderCmdkList('');
-  openModal(els.cmdk, { focus: els.cmdkInput });
+  // Closing empties the list: a row of the last search is never left in the page.
+  openModal(els.cmdk, { focus: els.cmdkInput, onClose: cmdkClean });
+  cmdkStart('');
 }
-function renderCmdkList(q) {
-  const query = String(q || '').trim();
-  els.cmdkList.innerHTML = '';
+function cmdkClean() {
+  cmdkStop();
+  els.cmdkInput.value = '';
   cmdkRows = [];
-  const add = (node, run) => {
-    const at = cmdkRows.length;
-    node.addEventListener('click', run);
-    node.addEventListener('mousemove', () => paintCmdk(at));
-    cmdkRows.push({ node, run });
-    els.cmdkList.appendChild(node);
-  };
-  const section = (label) => els.cmdkList.appendChild(h('div.cmdk-group', { text: label }));
-  const chats = [...st.chats].sort((a, b) => chatTime(b) - chatTime(a)).map((c) => {
-    if (!query || findMatches(c.title, query).length) return { c, note: whenText(chatTime(c)) };
-    for (const m of c.messages) {
-      const text = msgText(m).replace(/\s+/g, ' ');
-      const at = findMatches(text, query)[0];
-      if (at !== undefined) return { c, note: (at > 24 ? '…' : '') + clip(text.slice(Math.max(0, at - 24)), 70) };
-    }
-    return null;
-  }).filter(Boolean).slice(0, 40);
-  const commands = PALETTE_COMMANDS.filter(([, label]) => !query || findMatches(label, query).length);
-  if (commands.length) section(t('Actions'));
-  for (const [name, label, run] of commands) add(h('button.cmdk-item', null, iconEl(name), h('span.cmdk-title', { text: label })), () => { closeModal(els.cmdk); run(); });
-  if (chats.length) section(t('Chats'));
-  for (const { c, note } of chats) {
-    add(h('button.cmdk-item', { cls: c.id === st.currentId ? 'active' : '' }, iconEl('chat'),
-      h('span.cmdk-title', { text: c.title, title: c.title, attrs: { dir: 'auto' } }), h('span.cmdk-note', { text: note, title: note, attrs: { dir: 'auto' } })), () => switchChat(c.id));
-  }
-  if (!cmdkRows.length) els.cmdkList.appendChild(h('div.empty-note', { text: t('No chat or action matches this.') }));
-  paintCmdk(0);
+  cmdkHits = [];
+  els.cmdkList.innerHTML = '';
+  cmdkStatus('');
 }
-function paintCmdk(at) {
+function cmdkStatus(text, busy) {
+  els.cmdkStatus.textContent = text || '';
+  setHidden(els.cmdkStatus, !text);
+  els.cmdkStatus.classList.toggle('busy', !!busy);
+}
+// The part of the row that carries the query, with the matched letters kept apart.
+function cmdkMarked(hit, text, at, cls) {
+  if (at < 0) return h('span.' + cls, { text, attrs: { dir: 'auto' } });
+  const words = AppSearch.words(cmdkQuery);
+  const len = words.reduce((n, w) => Math.max(n, foldText(text).startsWith(w, at) ? w.length : 0), 1);
+  return h('span.' + cls, null,
+    h('span', { text: text.slice(0, at) }), h('mark.cmdk-hit', { text: text.slice(at, at + len) }),
+    h('span', { text: text.slice(at + len) }));
+}
+function cmdkBodyRow(hit) {
+  const snip = AppSearch.snippet(hit, AppSearch.words(cmdkQuery));
+  const note = h('span.cmdk-note', { attrs: { dir: 'auto', title: (hit.role === 'user' ? t('You wrote') : t('Atria answered')) + ' · ' + whenText(hit.ts) } },
+    h('span', { text: snip.before }), snip.mark ? h('mark.cmdk-hit', { text: snip.mark }) : null, h('span', { text: snip.after }));
+  return h('button.cmdk-item two', { cls: hit.id === st.currentId ? 'active' : '', attrs: { 'data-id': hit.id } },
+    iconEl('chat'), h('div.cmdk-two', null, cmdkMarked(hit, hit.title, hit.titleAt, 'cmdk-title'), note));
+}
+function cmdkTitleRow(hit) {
+  return h('button.cmdk-item', { cls: hit.id === st.currentId ? 'active' : '', attrs: { 'data-id': hit.id } },
+    iconEl('chat'), cmdkMarked(hit, hit.title, hit.titleAt, 'cmdk-title'),
+    h('span.cmdk-note', { text: whenText(chatTime(hit.chat)), attrs: { dir: 'auto' } }));
+}
+function paintCmdkList() {
+  if (els.cmdk.classList.contains('hidden')) return;   // a focus landing here must not revive rows
+  const list = els.cmdkList;
+  const query = cmdkQuery;
+  const words = AppSearch.words(query);
+  const commands = PALETTE_COMMANDS.filter(([, label]) => !words.length || spreadFold(label, words));
+  const shown = cmdkHits.slice(0, CMDK_SHOW + cmdkMore);
+  list.innerHTML = '';
+  cmdkRows = [];
+  const keep = cmdkRows_keep();
+  const add = (node, run) => {
+    node.addEventListener('click', run);
+    node.addEventListener('mousemove', () => paintCmdk(cmdkRows.length));
+    cmdkRows.push({ node, run, key: node.dataset.id || node.textContent });
+    list.appendChild(node);
+  };
+  const section = (label, right) => list.appendChild(h('div.cmdk-group', null, h('span', { text: label }),
+    right ? h('small', { text: right }) : null));
+  if (commands.length) section(t('Actions'));
+  for (const [name, label, run] of commands) {
+    add(h('button.cmdk-item', null, iconEl(name), h('span.cmdk-title', { text: label })), () => { closeModal(els.cmdk); run(); });
+  }
+  if (shown.length) section(t('Chats'), cmdkDone ? null : t('searching…'));
+  for (const hit of shown) {
+    const run = () => gotoChatHit(hit);
+    add(hit.raw ? cmdkBodyRow(hit) : cmdkTitleRow(hit), run);
+  }
+  const hidden = cmdkHits.length - shown.length;
+  if (hidden > 0) {
+    add(h('button.cmdk-item.more', null, iconEl('more'), h('span.cmdk-title', { text: t('Show {0} more chats', num(hidden)) })),
+      () => { cmdkMore += 20; paintCmdkList(); });
+  }
+  if (!cmdkRows.length) list.appendChild(h('div.empty-note', { text: t('No chat or action matches this.') }));
+  else if (query && words.length) {
+    const n = cmdkHits.length;
+    list.appendChild(h('div.cmdk-foot', { text: !cmdkDone ? t('reading the chats…')
+      : n === 1 ? t('One chat matches, best first') : t('{0} chats match, best first', num(n)) }));
+  }
+  cmdkRows_keep_set(keep);
+}
+// The selection survives a repaint: it follows the row, not its place in the list.
+function cmdkRows_keep() { return cmdkRows.length ? cmdkRows[cmdkAt] && cmdkRows[cmdkAt].key : ''; }
+function cmdkRows_keep_set(key) {
+  let at = key ? cmdkRows.findIndex((r) => r.key === key) : -1;
+  if (at < 0) at = 0;
+  paintCmdk(at, key && cmdkRows[at]);
+}
+function spreadFold(text, words) {
+  const hay = foldText(text);
+  return words.every((w) => hay.includes(w));
+}
+function paintCmdk(at, keepView) {
   cmdkAt = at;
   cmdkRows.forEach((row, i) => row.node.classList.toggle('sel', i === at));
+  if (keepView && cmdkRows[at]) cmdkRows[at].node.scrollIntoView({ block: 'nearest' });
+}
+function cmdkStop() {
+  clearTimeout(cmdkTimer);
+  cmdkTimer = 0;
+  if (cmdkJob) { cmdkJob = null; AppSearch.stats.cancelled += 1; }
+  cmdkSeq += 1;                 // any slice already on its way is thrown away
+  cmdkDone = true;
+}
+function cmdkStart(query) {
+  cmdkStop();
+  cmdkQuery = String(query || '');
+  cmdkMore = 0;
+  cmdkHits = AppSearch.quick(cmdkQuery);
+  cmdkDone = !cmdkQuery.trim();
+  paintCmdkList();
+  if (!cmdkQuery.trim()) { cmdkStatus(t('Type to look through the chats')); return; }
+  cmdkStatus(t('Title matches first — the chats are read next'), true);
+  cmdkRun();                       // a short history is answered here, a long one goes on below
+}
+function cmdkRun() {
+  cmdkTimer = 0;
+  const query = cmdkQuery;
+  if (!query.trim()) return;
+  const seq = cmdkSeq;
+  const job = AppSearch.job(query);
+  cmdkJob = job;
+  const report = () => {
+    if (job.done) cmdkDone = true;
+    cmdkMerge(job.results);
+    paintCmdkList();
+    cmdkStatus(cmdkDone
+      ? t('{0} of {1} chats read', num(job.scanned()), num(job.total))
+      : t('reading the chats… {0} of {1}', num(job.scanned()), num(job.total)), !cmdkDone);
+  };
+  job.step(CMDK_FIRST);            // the work that fits in the keystroke itself
+  if (seq === cmdkSeq) report();
+  // What is left is read in slices, one per frame, and cancelled by the next letter.
+  const slice = () => {
+    if (seq !== cmdkSeq || cmdkJob !== job) return;
+    job.step(CMDK_SLICE);
+    AppSearch.stats.slices += 1;
+    report();
+    if (!job.done) cmdkTimer = setTimeout(slice, CMDK_FRAME);
+  };
+  if (!job.done) cmdkTimer = setTimeout(slice, CMDK_FRAME);
+}
+// A body hit lifts the chat it was found in above the plain title rows.
+function cmdkMerge(hits) {
+  if (!hits.length) return;
+  const byId = new Map(cmdkHits.map((h) => [h.id, h]));
+  for (const hit of hits) {
+    const held = byId.get(hit.id);
+    if (held && held.raw && held.score >= hit.score) continue;
+    byId.set(hit.id, hit);
+  }
+  cmdkHits = [...byId.values()].sort((a, b) => b.score - a.score);
 }
 function cmdkKeys(e) {
+  // Escape is boot()'s business; here only the rows are moved and opened.
   if (!cmdkRows.length || e.isComposing) return;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
-    paintCmdk((cmdkAt + (e.key === 'ArrowDown' ? 1 : cmdkRows.length - 1)) % cmdkRows.length);
-    cmdkRows[cmdkAt].node.scrollIntoView({ block: 'nearest' });
-  } else if (e.key === 'Enter') { e.preventDefault(); cmdkRows[cmdkAt].run(); }
+    paintCmdk((cmdkAt + (e.key === 'ArrowDown' ? 1 : cmdkRows.length - 1)) % cmdkRows.length, true);
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (cmdkRows[cmdkAt]) cmdkRows[cmdkAt].run();
+  }
+}
+// Opening a hit also puts the words in the chat search, so you land on them.
+function gotoChatHit(hit) {
+  closeModal(els.cmdk);
+  openChat(hit.id);
+  // Only a hit inside a message is worth opening the in-chat search for.
+  if (!cmdkQuery.trim() || !hit.raw) return;
+  const box = els.messages.querySelector(`.msg[data-mi="${hit.mi}"]`);
+  if (!box) return;
+  setHidden(els.chatSearchBar, false);
+  els.chatSearchInput.value = cmdkQuery;
+  runSearch();
+  const marks = [...box.querySelectorAll('mark.chat-hit')];
+  if (marks.length) gotoSearch(searchHits.indexOf(marks[0]));
 }
 
 /* ---------------- search inside the open chat (Ctrl+F) ---------------- */
@@ -331,9 +471,10 @@ function gotoSearch(i) {
 }
 function bindChats() {
   els.btnNew.onclick = () => newChat();
-  els.cmdkInput.oninput = () => renderCmdkList(els.cmdkInput.value);
+  els.cmdkInput.oninput = () => cmdkStart(els.cmdkInput.value);
   els.cmdkInput.onkeydown = cmdkKeys;
-  els.chatSearchInput.oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 180); };
+  els.cmdkInput.onfocus = () => cmdkStart(els.cmdkInput.value);
+  els.chatSearchInput.oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 120); };
   els.chatSearchInput.onkeydown = (e) => {
     if (e.key === 'Enter') { e.preventDefault(); gotoSearch(searchAt + (e.shiftKey ? -1 : 1)); }
     else if (e.key === 'Escape') { e.stopPropagation(); closeSearch(); els.input.focus(); }
