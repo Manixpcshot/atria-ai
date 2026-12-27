@@ -611,6 +611,21 @@ mark.chat-hit.cur { background: var(--amber); color: #1b1330; }
 .ask-desc:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
 .scroll-btn { position: absolute; top: -46px; left: 50%; z-index: 5; display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--float); color: var(--text); box-shadow: 0 6px 20px rgba(3, 5, 16, .5); transform: translateX(-50%); cursor: pointer; }
 .scroll-btn:hover { background: var(--pop); }
+/* the lines waiting for the answer that is being written */
+.queue { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.queue-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.queue-head b { color: var(--bright); }
+.queue-note { color: var(--faint); }
+.queue-list { display: flex; flex-direction: column; gap: 3px; }
+.q-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.q-n { flex: none; width: 16px; font-style: normal; font-size: 11px; color: var(--dim); text-align: center; }
+.q-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text); }
+.q-btn { flex: none; display: inline-flex; align-items: center; padding: 3px; border: 0; border-radius: 6px; background: none; color: var(--dim); cursor: pointer; }
+.q-btn:hover { color: var(--bright); background: var(--hover); }
+.q-btn .ic { width: 14px; height: 14px; }
+/* what the run has done, next to how long it has taken */
+.live-tally { color: var(--dim); font-variant-numeric: tabular-nums; }
+.live-tally:not(.hidden)::before { content: "·"; margin: 0 5px; color: var(--faint); }
 .img-tray { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px 0; }
 .img-chip { position: relative; width: 58px; height: 58px; border: 1px solid var(--line-strong); border-radius: calc(11px * var(--round)); background: var(--raise); }
 .img-chip img { width: 100%; height: 100%; border-radius: calc(10px * var(--round)); object-fit: cover; }
@@ -1211,6 +1226,8 @@ label.set-row { cursor: pointer; }
 .shot-sakura { --s-line: rgba(70, 30, 45, .16); --s-side: #f9e9ef; --s-rim: #e08fb0; --s-land: #fbeef3; --s-glow: rgba(230, 160, 185, .5); --s-hi: linear-gradient(90deg, #b8446c, #e08fb0 60%, #a8799a); --s-box: #fff; background: radial-gradient(66% 40% at 50% 88%, rgba(230, 160, 185, .34), transparent 72%), linear-gradient(180deg, #fdeaf0 0%, #fffdfd 100%); }
 .shot-neon { --s-line: rgba(190, 240, 255, .22); --s-side: #0a0916; --s-rim: #2de2ff; --s-land: #07060e; --s-glow: rgba(45, 226, 255, .38); --s-hi: linear-gradient(90deg, #2de2ff, #ecfaff 55%, #ff5ecb); --s-box: #100e1f; background: radial-gradient(60% 36% at 42% 86%, rgba(45, 226, 255, .24), transparent 72%), radial-gradient(46% 30% at 72% 80%, rgba(255, 94, 203, .2), transparent 74%), linear-gradient(180deg, #05040b 0%, #171042 100%); }
 .shot-graphite { --s-line: rgba(238, 240, 242, .2); --s-side: #141516; --s-rim: #cfd4d9; --s-land: #101112; --s-glow: rgba(210, 216, 222, .22); --s-hi: linear-gradient(90deg, #e8ebed, #9aa1a8 60%, #cfd4d9); --s-box: #191a1c; background: radial-gradient(64% 38% at 50% 86%, rgba(210, 216, 222, .14), transparent 72%), linear-gradient(180deg, #0c0d0e 0%, #232628 100%); }
+.shot-norouz { --s-line: rgba(20, 46, 28, .18); --s-side: #eef6e8; --s-rim: #1c7a4a; --s-land: #e6f2dd; --s-glow: rgba(150, 200, 140, .5); --s-hi: linear-gradient(90deg, #1c7a4a, #7fb98a 55%, #a8761a); --s-box: #fff; background: radial-gradient(64% 38% at 46% 88%, rgba(120, 190, 130, .3), transparent 72%), radial-gradient(34% 22% at 74% 78%, rgba(232, 192, 96, .26), transparent 74%), linear-gradient(180deg, #eaf6ef 0%, #fdfdf8 100%); }
+.shot-yalda { --s-line: rgba(250, 232, 224, .2); --s-side: #170d14; --s-rim: #e0455a; --s-land: #120a10; --s-glow: rgba(224, 69, 90, .34); --s-hi: linear-gradient(90deg, #e0455a, #f7dca6 58%, #b58ae0); --s-box: #1d1119; background: radial-gradient(56% 34% at 50% 88%, rgba(224, 69, 90, .22), transparent 72%), radial-gradient(30% 20% at 66% 82%, rgba(240, 196, 115, .22), transparent 74%), linear-gradient(180deg, #0b0509 0%, #2a1220 100%); }
 .shot-claude .s-moon, .shot-linen .s-moon { display: none; }
 .shot-sakura .s-moon { display: none; }
 .shot-term { background: #1a1917; }

@@ -25,7 +25,9 @@ function send() {
   if (!text && !images.length && !files.length) return;
   if ([...images, ...files].some((x) => x.loading)) return toast(t('An attachment is still being read.'), 'warn');
   if (st.sending) {
-    return toast(st.run && st.run.chatId !== st.currentId ? t('An answer in another chat is still being written.') : t('The previous answer is still being written.'), 'warn');
+    // The words are not thrown away any more: this chat can hold a line until the answer lands.
+    if (queueMessage(text, images, files)) { els.input.value = ''; clearAttach(); autosize(); }
+    return;
   }
   if (!currentChat()) newChat(true);
   if (!readyToSend()) return;
@@ -48,6 +50,76 @@ function send() {
   clearAttach();
   startTurn();
   syncModeNote();
+}
+
+/* ---------------- the short queue ----------------
+ * An answer can take minutes. The next question comes while it is still being written, and
+ * until now the box refused it and the words were lost. Three lines wait here, in the open:
+ * numbered, readable, and sent in order the moment the turn ends.
+ *
+ * It lives in memory only — a restart drops the queue, and nothing pretends otherwise. A draft
+ * in the box always comes first: flush waits until the box is empty.
+ */
+const QUEUE_MAX = 3;
+function queuedFor(id) { return (st.queue || []).filter((x) => x.chatId === id); }
+function queueMessage(text, images, files) {
+  const chat = currentChat();
+  if (!chat) { toast(t('This chat has no answer running.'), 'warn'); return false; }
+  if (st.run && st.run.chatId !== chat.id) { toast(t('An answer in another chat is still being written.'), 'warn'); return false; }
+  if (queuedFor(chat.id).length >= QUEUE_MAX) { toast(t('The queue holds {0} lines. Wait for this answer.', num(QUEUE_MAX)), 'warn'); return false; }
+  st.queue = st.queue || [];
+  st.queue.push({ id: uid('q'), chatId: chat.id, text, images: images || [], files: files || [], ts: Date.now() });
+  paintQueue();
+  toast(t('Queued: {0}', clip(text || t('Attachment'), 48)));
+  return true;
+}
+function paintQueue() {
+  const strip = els.queueStrip, list = els.queueList;
+  if (!strip || !list) return;
+  const items = queuedFor(st.currentId);
+  setHidden(strip, !items.length);
+  if (!items.length) { list.replaceChildren(); return; }
+  els.queueCount.textContent = t('Waiting for this answer · {0}', num(items.length));
+  list.replaceChildren(...items.map((x, i) => h('div.q-row', {},
+    h('i.q-n', { text: num(i + 1) }),
+    h('span.q-text', { text: x.text || t('Attachment'), title: x.text || '' }),
+    h('button.q-btn', { type: 'button', title: t('Back to the box'), onclick: () => unqueue(x.id) }, iconEl('edit', 'ic')),
+    h('button.q-btn', { type: 'button', title: t('Drop it'), onclick: () => drop(x.id) }, iconEl('close', 'ic')))));
+}
+function unqueue(id) {
+  const item = (st.queue || []).find((x) => x.id === id);
+  if (!item) return;
+  st.queue = st.queue.filter((x) => x.id !== id);
+  els.input.value = els.input.value ? els.input.value + '\n' + item.text : item.text;
+  if (item.images.length) st.pendingImgs.push(...item.images);
+  if (item.files.length) st.pendingFiles.push(...item.files);
+  renderAttachTray();
+  paintQueue();
+  autosize();
+  els.input.focus();
+}
+function drop(id) {
+  st.queue = (st.queue || []).filter((x) => x.id !== id);
+  paintQueue();
+}
+// Called when a turn ends. Nothing is sent over a draft, and nothing is sent while another
+// chat's answer is the one still running.
+function flushQueue() {
+  if (st.flushing || st.sending || st.run) return;
+  const items = queuedFor(st.currentId);
+  if (!items.length) return;
+  if (els.input.value.trim() || st.pendingImgs.length || st.pendingFiles.length) return;
+  const item = items[0];
+  st.queue = st.queue.filter((x) => x.id !== item.id);
+  st.flushing = true;
+  try {
+    els.input.value = item.text;
+    if (item.images.length) st.pendingImgs.push(...item.images);
+    if (item.files.length) st.pendingFiles.push(...item.files);
+    renderAttachTray();
+    paintQueue();
+    send();
+  } finally { st.flushing = false; }
 }
 
 /* ---------------- attachments ---------------- */
@@ -417,7 +489,11 @@ function toggleDictation() {
 /* ---------------- wiring ---------------- */
 
 function bindComposer() {
-  els.input.addEventListener('input', () => { autosize(); paintSnippetMenu(); updateMention(); });
+  els.input.addEventListener('input', () => {
+    autosize(); paintSnippetMenu(); updateMention();
+    // The box came back empty: whatever was waiting behind the draft can go now.
+    if (!els.input.value.trim() && !st.pendingImgs.length && !st.pendingFiles.length) flushQueue();
+  });
   els.input.addEventListener('click', updateMention);
   els.input.addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229) return; // an input method is still writing a word

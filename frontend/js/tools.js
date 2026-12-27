@@ -223,6 +223,9 @@ function toolCardEl(item, pending) {
   return card;
 }
 function setToolState(card, text, tone) {
+  // The live view paints `base · 0:14` on the card that is still running; this is that base,
+  // kept here so a state change replaces it instead of adding to it.
+  card._base = text;
   const node = card.querySelector('.tool-state');
   node.textContent = text;
   node.dataset.tone = tone || '';

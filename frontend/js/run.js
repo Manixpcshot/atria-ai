@@ -33,12 +33,15 @@ function newRun(chat) {
 function liveViewEl() {
   const now = h('span.live-now');
   const clock = h('span.run-time');
+  // How much has been done, said while it happens and not afterwards: twelve tool calls in
+  // four minutes is heavy work, one tool call in four minutes is a stall.
+  const tally = h('span.live-tally hidden', { attrs: { role: 'status' } });
   const wait = h('span.live-wait hidden', { attrs: { role: 'status' } });
 
   const typing = h('div.typing', { attrs: { role: 'status' } }, h('span.dots', null, mk('i'), mk('i'), mk('i')),
-    h('b.live-word', { text: workWord() }), now, clock, wait, h('span.live-esc', { text: t('Esc to stop') }));
+    h('b.live-word', { text: workWord() }), now, clock, tally, wait, h('span.live-esc', { text: t('Esc to stop') }));
   const stack = h('div.stack', null, typing);
-  return { wrap: h('div.msg.ai.live', null, aiMark(), stack), stack, typing, now, clock, wait };
+  return { wrap: h('div.msg.ai.live', null, aiMark(), stack), stack, typing, now, clock, tally, wait };
 }
 function setTyping(run, on) { setHidden(run.view.typing, !on); }
 // `what` is a command, a path or a query. It has its own direction, so the end
@@ -391,6 +394,9 @@ function setSending(on) {
   setHidden(els.btnSend, on);
   setHidden(els.btnStop, !on);
   els.btnStop.disabled = false;
+  // A turn that ended is the only moment a queued line can go out.
+  if (!on && typeof flushQueue === 'function') flushQueue();
+  if (typeof paintQueue === 'function') paintQueue();
 }
 function connBase(conn) {
   if (conn && conn.base) return conn.base;
@@ -465,8 +471,38 @@ function startTurn(older) {
 function tickRun(run) {
   run.timer = setInterval(() => {
     run.view.clock.textContent = tookText(Date.now() - run.startedAt);
+    paintTally(run);
+    paintOpenCards(run);
     paintQuiet(run);
   }, 1000);
+}
+// The shape of the work, not only its age: distinct calls, and how many of them were the same
+// call twice (which is what a stuck agent looks like from the outside).
+function runTally(run) {
+  let calls = 0;
+  if (run && run.calls) for (const n of run.calls.values()) calls += n;
+  return { calls, same: (run && run.calls ? run.calls.size : 0), again: (run && run.repeat) || 0 };
+}
+function paintTally(run) {
+  const node = run && run.view && run.view.tally;
+  if (!node) return;
+  const t0 = runTally(run);
+  if (!t0.calls) { setHidden(node, true); node.textContent = ''; return; }
+  setHidden(node, false);
+  node.textContent = t('{0} calls · {1} the same twice', num(t0.calls), num(t0.again));
+}
+// The card that is still open gets the age of its own work. A command printing for fifty
+// seconds is a busy machine; no card opening for fifty seconds is a different problem, and a
+// person should not have to guess which one they are looking at.
+function paintOpenCards(run) {
+  if (!run || !run.view || typeof openCards !== 'function') return;
+  for (const card of openCards(run)) {
+    if (!card._t0) continue;
+    const node = card.querySelector('.tool-state');
+    if (!node) continue;
+    const took = tookText(Date.now() - card._t0);
+    node.textContent = took ? (card._base || t('Running…')) + ' · ' + took : (card._base || node.textContent);
+  }
 }
 // A run that says nothing for a quarter of a minute looks like a frozen window, and a frozen
 // window is what makes people close the app. So the silence itself is said out loud, with the

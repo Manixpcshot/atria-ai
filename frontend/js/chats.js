@@ -108,6 +108,8 @@ function openChat(id) {
   renderProjectChip();
   syncChips();
   syncChatToolset(chatById(id));   // a chat comes back with the tools it was written with
+  // after the current chat is the one asked for, so a queue is never shown in the wrong chat
+  if (typeof paintQueue === 'function') paintQueue();
 }
 function switchChat(id) {
   if (!chatById(id)) return;
