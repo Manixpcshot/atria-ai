@@ -193,6 +193,8 @@ async function boot() {
     const meta = await window.__atria.app_meta();
     appMeta = meta || null;
     if (meta && meta.version) els.spVersion.textContent = meta.version;
+    // The release link carries the version, so it is written once the app knows it.
+    paintGitHubLinks();
   });
   if (bootErrors.length) toast(t('Part of the app did not start ({0}). Restart the app.', ltr(bootErrors.join(', '))), 'err');
 

@@ -8,6 +8,23 @@ const els = {};
 // Where the app keeps its own files (logs, downloads) is shown in Settings.
 let appMeta = null;
 
+// Where the project lives. tests/ui_harness.mjs compares this string with the
+// `repository` line of Cargo.toml, so the two cannot drift apart.
+const GH_REPO = 'https://github.com/Manixpcshot/atria-ai';
+function ghVersion() { return String((appMeta && appMeta.version) || '').replace(/^v/, ''); }
+// The four doors out of the app. The checks one is the honest answer to "is this slow
+// because the work is heavy, or because it is broken": a running check says heavy.
+function ghLinks() {
+  const tag = ghVersion();
+  return [
+    { key: 'release', icon: 'star', href: GH_REPO + (tag ? '/releases/tag/v' + tag : '/releases'),
+      text: tag ? t('Release v{0}', tag) : t('All releases') },
+    { key: 'all', icon: 'list', href: GH_REPO + '/releases', text: t('Every version') },
+    { key: 'checks', icon: 'bench', href: GH_REPO + '/actions', text: t('Builds and checks') },
+    { key: 'issues', icon: 'ask', href: GH_REPO + '/issues/new', text: t('Report a problem') },
+  ];
+}
+
 // A link out of the app, asked for by a click: the same anchor a person would
 // press, so nothing needs a special permission.
 function openExternal(url) {

@@ -2005,6 +2005,29 @@ await section('بازسازی جست‌وجو', async () => {
   a.close();
 });
 
+await section('لینک گیت‌هاب', async () => {
+  const a = await launch({ lang: 'en' });
+  await a.click('#btnSettings');
+  await a.click(a.$('.stab[data-tab="sys"]'));
+  eq('دکمهٔ مخزن در بخش سیستم است', a.$('#ghRepo').textContent.trim(), 'Open repository');
+  const links = a.$$('#ghLinks a').map((x) => [x.dataset.gh, x.getAttribute('href'), x.getAttribute('target'), x.getAttribute('rel')]);
+  eq('چهار در به بیرون، همه به همان مخزن', links.map((x) => x[0]), ['release', 'all', 'checks', 'issues']);
+  ok('نشانیِ نسخه از خودِ برنامه می‌آید', links[0][1].endsWith('/releases/tag/v9.9.9'), links[0][1]);
+  ok('همه از همان نشانی Cargo.toml شروع می‌شوند', links.every((x) => x[1].startsWith('https://github.com/Manixpcshot/atria-ai')), links.map((x) => x[1]));
+  ok('و همه بیرون از برنامه باز می‌شوند', links.every((x) => x[2] === '_blank' && x[3] === 'noopener noreferrer'), links);
+  ok('دکمهٔ مخزن کلیک‌کننده دارد، بی‌این‌که نشانی در HTML باشد', typeof a.$('#ghRepo').onclick === 'function' && !a.$('#ghRepo').getAttribute('href'));
+  ok('پیوندها متن دارند، نه فقط ایکون', a.$$('#ghLinks a span:not(.ico)').every((x) => x.textContent.length > 3));
+  a.close();
+  const fa = await launch({ lang: 'fa' });
+  await fa.click('#btnSettings');
+  await fa.click(fa.$('.stab[data-tab="sys"]'));
+  const texts = fa.$$('#ghLinks a span:not(.ico)').map((x) => x.textContent);
+  eq('چهار پیوند در فارسی هم ساخته می‌شوند', texts.length, 4);
+  ok('نامشان فارسی است', texts.every((x) => /[\u0600-\u06FF]/.test(x)), texts);
+  ok('و دکمه هم', fa.$('#ghRepo').textContent.trim(), 'باز کردن مخزن');
+  fa.close();
+});
+
 await section('گیر نکردن', async () => {
   const a = await launch({ lang: 'en', chats: chatsFixture() });
   await a.say('برو سرچ کن');
@@ -2319,6 +2342,28 @@ area = 'نشان مدل';
   ok('قیف مدل برای سرویس بی‌نشانه همان شکل را می‌گیرد', /els\.mpMark\.dataset\.mark = modelMark\(conn\)/.test(mods) && /brandMark\(conn\)/.test(mods));
   ok('و با عوض‌شدن طراحی، نشان‌ها در جای خود عوض می‌شوند', /paintMarks\(\);/.test(read('frontend/js/theme.js')) && /function paintMarks/.test(mk));
   ok('نشانه‌ها فایل خودشان را دارند و بار می‌شوند', shell.includes('src="js/marks.js"') && shell.indexOf('js/marks.js') < shell.indexOf('js/boot.js'));
+}
+
+area = 'لینک گیت‌هاب';
+{
+  const core = read('frontend/js/core.js'), shell = read('frontend/index.html');
+  const sheet = read('frontend/styles.css'), set = read('frontend/js/settings.js');
+  const boot = read('frontend/js/boot.js'), cargo = read('Cargo.toml');
+  const inRust = (cargo.match(/^repository = "(.+)"$/m) || [])[1];
+  const inJs = (core.match(/const GH_REPO = '(.+)'/) || [])[1];
+  eq('نشانی مخزن در جاوااسکریپت همان Cargo.toml است', inJs, inRust);
+  ok('هیچ نشانی بیرونی در خود صفحه نیست', !/(?:src|href)="https?:/.test(shell));
+  ok('ردیف مخزن و فهرست پیوندها در بخش سیستم‌اند', shell.includes('id="ghRepo"') && shell.includes('id="ghLinks"') && /<h3>Atria on GitHub<\/h3>/.test(shell));
+  ok('پیوندها درجا ساخته می‌شوند، با target و rel درست', /h\('a\.gh-link', \{[\s\S]*?target: '_blank', rel: 'noopener noreferrer', data: \{ gh: x\.key \}/.test(set));
+  ok('بخشِ سیستم که باز می‌شود، پیوندها را می‌کشد', /if \(selected === 'sys'\) paintGitHubLinks\(\)/.test(set) && /els\.ghRepo\.onclick = \(\) => openExternal\(GH_REPO\)/.test(set));
+  ok('وقتی نسخه فهمیده شد، پیوندِ نسخه تازه می‌شود', /paintGitHubLinks\(\);/.test(boot));
+  ok('چهار پیوند، همه در همان مخزن', (core.match(/\{ key: '/g) || []).length === 4
+    && /GH_REPO \+ \(tag/.test(core) && /\/actions/.test(core) && /\/issues\/new/.test(core));
+  ok('استایل خودش را دارد', sheet.includes('.gh-links') && sheet.includes('.gh-link'));
+  const faWords = {};
+  for (const m of read('frontend/js/lang.fa.js').matchAll(/^  '((?:[^'\\]|\\.)*)': '((?:[^'\\]|\\.)*)',$/gm)) faWords[m[1]] = m[2];
+  const ghWords = ['Atria on GitHub', 'The project outside the app', 'Open repository', 'Release v{0}', 'Every version', 'Builds and checks', 'Report a problem'];
+  ok('هرچه ردیف گیت‌هاب می‌گوید فارسی هم دارد', ghWords.every((k) => faWords[k] && /[\u0600-\u06FF]/.test(faWords[k])), ghWords.filter((k) => !faWords[k]));
 }
 
 area = 'کانفیگ مدل';

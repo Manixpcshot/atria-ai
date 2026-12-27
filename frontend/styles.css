@@ -555,6 +555,13 @@ mark.chat-hit.cur { background: var(--amber); color: #1b1330; }
 .project-chip.set { color: var(--accent-text); }
 .project-chip svg.ic { width: 16px; height: 16px; }
 .project-chip > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The GitHub row of Settings → System. */
+.gh-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: -4px; }
+.gh-link { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-text);
+  font-size: 12.5px; text-decoration: none; }
+.gh-link:hover { text-decoration: underline; }
+.gh-link svg.ic { width: 14px; height: 14px; color: var(--soft); }
+.gh-link:hover svg.ic { color: var(--accent-text); }
 .tier-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
 .tier-card { display: flex; flex-direction: column; gap: 7px; padding: 13px 14px; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); background: var(--well); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
 .tier-card:hover { border-color: var(--line-strong); background: var(--hover); }
