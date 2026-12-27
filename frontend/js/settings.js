@@ -13,6 +13,16 @@ const SETTINGS_TAB_COPY = {
   sys: [t('System'), t('Updates, network and the data on this computer.')],
 };
 
+// The four doors, as anchors: the address is visible before the click, and the browser
+// opens them the way it opens any link.
+function paintGitHubLinks() {
+  const box = els.ghLinks;
+  if (!box) return;
+  if (els.ghRepo) els.ghRepo.onclick = () => openExternal(GH_REPO);
+  box.replaceChildren(...ghLinks().map((x) => h('a.gh-link', {
+    href: x.href, target: '_blank', rel: 'noopener noreferrer', data: { gh: x.key },
+  }, iconEl(x.icon, 'gh-ico'), h('span', { text: x.text }))));
+}
 function stabGo(tab) {
   const selected = SETTINGS_TAB_COPY[tab] ? tab : 'conn';
   settingsTab = selected;
@@ -27,6 +37,7 @@ function stabGo(tab) {
   // The connection summary only means something in the connections section.
   setHidden(els.connSummary, selected !== 'conn');
   // Updates are checked while this section is often closed, so it is filled now.
+  if (selected === 'sys') paintGitHubLinks();
   if (selected === 'sys' && typeof paintUpdateLog === 'function') {
     paintUpdateLog();
     if (typeof updateSeen !== 'undefined' && updateSeen) renderUpdateDetails(updateSeen, appMeta);
