@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="theme-terminal.css">
   <link rel="stylesheet" href="motion.css">
   <!-- before the first paint, or the other design or language would flash -->
-  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = ['day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'terminal', 'iris', 'ember', 'sakura', 'neon', 'graphite'].includes(s.theme) ? s.theme : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
+  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = ['day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'terminal', 'iris', 'ember', 'sakura', 'neon', 'graphite', 'norouz', 'yalda'].includes(s.theme) ? s.theme : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
 </head>
 <body>
   <!-- Icons: Lucide (ISC License, parts MIT from Feather); the notice is in icons/LICENSE.txt -->
@@ -181,6 +181,10 @@
           </div>
           <div class="composer">
             <div class="img-tray hidden" id="imgTray"></div>
+            <div class="queue hidden" id="queueStrip" role="status" aria-label="Lines waiting for this answer">
+              <div class="queue-head"><b id="queueCount"></b><span class="queue-note">Sent in order when this answer ends</span></div>
+              <div class="queue-list" id="queueList"></div>
+            </div>
             <textarea id="input" rows="1" dir="auto" aria-label="Message to Atria" placeholder="Write a message…"></textarea>
             <div class="composer-bar">
               <input type="file" id="fileInput" multiple hidden>
@@ -682,6 +686,16 @@
                 <input type="radio" name="theme" value="graphite">
                 <span class="look-shot shot-graphite" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
                 <span class="look-copy"><b>Graphite</b><span>No colour at all, on purpose — for reading without the page talking back.</span></span>
+              </label>
+              <label class="look" data-find="تم نوروزی بهار سبز سنبل norouz spring green نوروز">
+                <input type="radio" name="theme" value="norouz">
+                <span class="look-shot shot-norouz" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Norouz</b><span>A spring room with the window open: hyacinth green and candle gold.</span></span>
+              </label>
+              <label class="look" data-find="تم یلدا شب longest night pomegranate anar یلدا انار سرخ">
+                <input type="radio" name="theme" value="yalda">
+                <span class="look-shot shot-yalda" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Yalda</b><span>The longest night, with a pomegranate and one candle on the cloth.</span></span>
               </label>
             </div>
           </section>

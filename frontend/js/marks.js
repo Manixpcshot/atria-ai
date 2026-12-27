@@ -29,6 +29,8 @@ const THEME_MARKS = {
   sakura: ['bloom', 'leaf', 'orb'],
   neon: ['spark', 'wave', 'orb'],
   graphite: ['cube', 'prism', 'quill'],
+  norouz: ['bloom', 'spark', 'leaf'],
+  yalda: ['quill', 'orb', 'spark'],
 };
 function themeMarks() { return THEME_MARKS[theme()] || MARK_SHAPES.slice(0, 3); }
 function markHash(text) {

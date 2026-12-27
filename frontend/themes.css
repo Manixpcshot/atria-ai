@@ -422,3 +422,66 @@
 :root[data-theme="graphite"][data-contrast="more"] { --line: rgba(246, 248, 249, .28); --line-strong: rgba(246, 248, 249, .47); --soft: #b2b6b9; --dim: #a8adb1; --faint: #94989c; --mid: #cfd2d4; --text: #eceeef; --ink: #f8f9fa; }
 [data-theme="graphite"] .dawn::before { background: radial-gradient(54% 32% at 50% 86%, rgba(210, 218, 226, .12), transparent); }
 [data-theme="graphite"] mark.chat-hit.cur { background: #d8dde1; color: #16181a; }
+
+/* norouz: a spring room with the window open — the green of a hyacinth leaf, the gold of a
+ * candle on the table, and a paper that is white only because the day is long. */
+[data-theme="norouz"] {
+  --indigo: #4a3aa8; --rose: #b8446c; --amber: #a8761a;
+  --grad: linear-gradient(135deg, #4aa76a 0%, #1c7a4a 58%, #a8761a 100%);
+  --bg: #f7fbf4; --side: #eef6e8; --field: #ffffff; --raise: #e4efdb; --float: #fdfefd;
+  --line: rgba(20, 46, 28, .13); --line-strong: rgba(20, 46, 28, .25); --line-hover: rgba(20, 46, 28, .42);
+  --hover: rgba(28, 122, 74, .07); --press: rgba(28, 122, 74, .13);
+  --bright: #14261a; --text: #26402c; --soft: #55705a; --dim: #4e6f53;
+  --accent: #1c7a4a; --accent-text: #14613a; --accent-soft: rgba(28, 122, 74, .11); --solid: #1c7a4a; --solid-hover: #166339;
+  --ok: #1c6b4c; --warn: #8a5710; --bad: #b0273f;
+  --shadow: 0 22px 54px rgba(30, 70, 40, .13), 0 2px 8px rgba(30, 70, 40, .07);
+  --tint: 20, 46, 28; --accent-rgb: 28, 122, 74; --ok-rgb: 28, 107, 76; --warn-rgb: 138, 87, 16; --bad-rgb: 176, 39, 63; --amber-rgb: 168, 118, 26;
+  --white: #14261a; --ink: #1d3524; --mid: #3c5742; --faint: #6d8772; --edge: #7b9580; --on-solid: #f4fbf5;
+  --cyan: #12657a; --violet: #5a3fa8; --ok-text: #14563c; --warn-text: #6f450a; --bad-text: #8c1f35; --link: #14613a; --code-ink: #8a5110;
+  --danger: #b0273f; --danger-hover: #8c1f35; --accent-deep: #d7ecd8;
+  --sheet: #ffffff; --me: #e8f3df; --pop: #fdfefd; --ask: #f6f1e0; --chip: rgba(247, 251, 244, .88); --well: rgba(30, 70, 40, .06); --veil: rgba(24, 52, 32, .22); --code-bg: #f2f7ee;
+  --drop: 0 10px 30px rgba(30, 70, 40, .12); --brand: linear-gradient(90deg, #1c7a4a, #7fb98a 55%, #a8761a); --knob: #fff;
+  --c-kw: #5a3fa8; --c-str: #8a5110; --c-num: #1a5fa8; --c-typ: #12657a; --c-add: #1c6b4c; --c-del: #b0273f; --link-hover: #0f4a2c;
+  --card: rgba(30, 70, 40, .03); --shade: rgba(30, 70, 40, .08);
+  --sky-glow: radial-gradient(64% 38% at 46% 88%, rgba(120, 190, 130, .28), transparent 72%), radial-gradient(34% 22% at 74% 78%, rgba(230, 190, 90, .22), transparent 74%);
+  --sky: linear-gradient(180deg, #eaf6ef 0%, #f8fcf5 52%, #fdfdf8 90%);
+  --rim: linear-gradient(90deg, transparent 24%, rgba(255, 255, 255, .9) 38%, #fff 50%, rgba(214, 240, 206, .9) 62%, transparent 76%);
+  --rim-glow: linear-gradient(90deg, transparent 26%, rgba(120, 180, 130, .4) 38%, rgba(255, 255, 255, .9) 50%, rgba(226, 190, 100, .4) 62%, transparent 74%);
+  --land: radial-gradient(40% 10% at 50% 0, #cfe8c4, transparent), #e6f2dd;
+  color-scheme: light;
+}
+:root[data-theme="norouz"][data-contrast="more"] { --line: rgba(14, 34, 20, .26); --line-strong: rgba(14, 34, 20, .44); --soft: #45604a; --dim: #3f5f45; --faint: #527058; --mid: #2c4632; --text: #1a3120; --ink: #0e2113; }
+[data-theme="norouz"] .dawn::before { background: radial-gradient(56% 32% at 46% 86%, rgba(120, 190, 130, .22), transparent); }
+[data-theme="norouz"] mark.chat-hit.cur { background: #ffd98a; color: #2a1c05; }
+
+/* yalda: the longest night of the year, with a pomegranate on the cloth and one candle. Dark,
+ * but not cold — the red is fruit and the gold is a flame, and the night is only the room around
+ * them. */
+[data-theme="yalda"] {
+  --indigo: #b58ae0; --rose: #ef6a7c; --amber: #f0c473;
+  --grad: linear-gradient(135deg, #f7dca6 0%, #e0455a 58%, #7d2340 100%);
+  --bg: #120a10; --side: #170d14; --field: #1a0f16; --raise: #241522; --float: #1d1119;
+  --line: rgba(250, 232, 224, .12); --line-strong: rgba(250, 232, 224, .24); --line-hover: rgba(250, 232, 224, .42);
+  --hover: rgba(250, 232, 224, .05); --press: rgba(250, 232, 224, .11);
+  --bright: #fbede6; --text: #e6d2c9; --soft: #b8998f; --dim: #ac8d84;
+  --accent: #ef6a7c; --accent-text: #ff9aa8; --accent-soft: rgba(239, 106, 124, .13); --solid: #ef6a7c; --solid-hover: #ff8b9a;
+  --ok: #9fd08a; --warn: #f0c473; --bad: #f28b8b;
+  --shadow: 0 24px 62px rgba(6, 2, 6, .82), 0 0 0 1px rgba(250, 232, 224, .05);
+  --tint: 250, 232, 224; --accent-rgb: 239, 106, 124; --ok-rgb: 159, 208, 138; --warn-rgb: 240, 196, 115; --bad-rgb: 242, 139, 139; --amber-rgb: 240, 196, 115;
+  --white: #fbede6; --ink: #f6e2da; --mid: #d3b9b0; --faint: #9c7f77; --edge: #a98b83; --on-solid: #26060b;
+  --cyan: #86cfc4; --violet: #c79bf0; --ok-text: #c0e6b1; --warn-text: #f8dda8; --bad-text: #f8c3bb; --link: #f0a0ac; --code-ink: #f2d2a0;
+  --danger: #e0455a; --danger-hover: #f28b8b; --accent-deep: #3a1220;
+  --sheet: #170d14; --me: #2b1520; --pop: #1f1219; --ask: #26141c; --chip: rgba(18, 10, 16, .86); --well: rgba(6, 2, 6, .45); --veil: rgba(6, 2, 6, .76); --code-bg: #0d0710;
+  --drop: 0 10px 34px rgba(6, 2, 6, .6); --brand: linear-gradient(90deg, #e0455a, #f7dca6 58%, #b58ae0); --knob: #fff;
+  --c-kw: #c79bf0; --c-str: #f2c98d; --c-num: #8ec7ee; --c-typ: #86cfc4; --c-add: #9fd08a; --c-del: #f28b8b; --link-hover: #ffc6cf;
+  --card: rgba(250, 232, 224, .04); --shade: rgba(6, 2, 6, .42);
+  --sky-glow: radial-gradient(56% 34% at 50% 88%, rgba(224, 69, 90, .2), transparent 72%), radial-gradient(30% 20% at 66% 82%, rgba(240, 196, 115, .2), transparent 74%);
+  --sky: linear-gradient(180deg, #0b0509 0%, #150b13 52%, #2a1220 86%);
+  --rim: linear-gradient(90deg, transparent 26%, rgba(224, 90, 110, .5) 38%, #ffd7dd 50%, rgba(240, 196, 115, .5) 62%, transparent 74%);
+  --rim-glow: linear-gradient(90deg, transparent 28%, rgba(224, 90, 110, .36) 40%, rgba(255, 215, 221, .58) 50%, rgba(240, 196, 115, .36) 60%, transparent 72%);
+  --land: radial-gradient(40% 10% at 50% 0, #2a1220, transparent), #120a10;
+  color-scheme: dark;
+}
+:root[data-theme="yalda"][data-contrast="more"] { --line: rgba(253, 240, 235, .28); --line-strong: rgba(253, 240, 235, .46); --soft: #c7a89f; --dim: #bfa098; --faint: #b3948c; --mid: #e0c9c1; --text: #f4e5de; --ink: #fdf3ef; }
+[data-theme="yalda"] .dawn::before { background: radial-gradient(54% 30% at 50% 86%, rgba(224, 69, 90, .18), transparent), radial-gradient(26% 18% at 68% 84%, rgba(240, 196, 115, .16), transparent); }
+[data-theme="yalda"] mark.chat-hit.cur { background: #f0c473; color: #2a1606; }

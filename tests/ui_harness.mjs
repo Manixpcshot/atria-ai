@@ -1468,7 +1468,7 @@ await section('ظاهر: سپیده‌دم و ترمینال', async () => {
   broken.close();
 });
 
-await section('پانزده طراحی', async () => {
+await section('هفده طراحی', async () => {
   const styles = read('frontend/styles.css'), themes = read('frontend/themes.css'), terminal = read('frontend/theme-terminal.css');
   const a = await launch();
   const root = a.w.document.documentElement;
@@ -1477,7 +1477,7 @@ await section('پانزده طراحی', async () => {
     /d\.theme = \[(.*?)\]\.includes/.exec(read('frontend/index.html'))[1].split(', ').map((x) => x.slice(1, -1)).sort(),
     a.$$('input[name="theme"]').map((x) => x.value), Object.keys(a.ev('THEME_NAMES')),
   ], [names.filter((x) => x !== 'dawn').sort(), names, names]);
-  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow|claude|linen|moss|iris|ember|sakura|neon|graphite)"\]/.test(x)));
+  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow|claude|linen|moss|iris|ember|sakura|neon|graphite|norouz|yalda)"\]/.test(x)));
   // The header of a code block has to stay with its buttons.
   ok('سربرگ کد به بالا چسبان است', /\.md \.code-head \{ position: sticky; z-index: \d+; top: 0; \}/.test(styles));
   ok('کد بلند همان‌جا ورق می‌خورد', /\.md \.code-lines \{ overflow: auto; max-height: [^;]+; \}/.test(styles));
@@ -1506,7 +1506,7 @@ await section('پانزده طراحی', async () => {
   // Text has to be readable in every one of them (WCAG, 4.5 to 1).
   const block = (css, head) => { const at = css.indexOf(head); return Object.fromEntries([...css.slice(at, css.indexOf('\n}', at)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])); };
   const base = block(styles, ':root {');
-  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], claude: [themes, '[data-theme="claude"] {'], linen: [themes, '[data-theme="linen"] {'], moss: [themes, '[data-theme="moss"] {'], iris: [themes, '[data-theme="iris"] {'], ember: [themes, '[data-theme="ember"] {'], sakura: [themes, '[data-theme="sakura"] {'], neon: [themes, '[data-theme="neon"] {'], graphite: [themes, '[data-theme="graphite"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
+  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], claude: [themes, '[data-theme="claude"] {'], linen: [themes, '[data-theme="linen"] {'], moss: [themes, '[data-theme="moss"] {'], iris: [themes, '[data-theme="iris"] {'], ember: [themes, '[data-theme="ember"] {'], sakura: [themes, '[data-theme="sakura"] {'], neon: [themes, '[data-theme="neon"] {'], graphite: [themes, '[data-theme="graphite"] {'], norouz: [themes, '[data-theme="norouz"] {'], yalda: [themes, '[data-theme="yalda"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
   const light = (hex) => { const h = hex.length === 4 ? [...hex.slice(1)].map((x) => x + x) : hex.slice(1).match(/../g); const [r, g, b] = h.map((x) => parseInt(x, 16) / 255).map((x) => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
   const ratio = (x, y) => { const [p, q] = [light(x), light(y)].sort((m, n) => n - m); return (p + .05) / (q + .05); };
   const weak = [];
@@ -1519,7 +1519,7 @@ await section('پانزده طراحی', async () => {
     for (const ink of ['--c-kw', '--c-str', '--c-num', '--c-typ', '--c-add', '--c-del']) check(ink, '--code-bg', 4.5);
     check('--text', '--me', 4.5); check('--on-solid', '--solid', 4.5); check('--on-solid', '--solid-hover', 4.5); check('--white', '--accent-deep', 4.5);
   }
-  eq('نوشته‌ها در هر پانزده طراحی خوانا هستند', weak, []);
+  eq('نوشته‌ها در هر هفده طراحی خوانا هستند', weak, []);
 });
 
 await section('حرکت‌ها', async () => {
@@ -2047,6 +2047,7 @@ await section('گیر نکردن', async () => {
   a.ev('paintQuiet(st.run)');
   ok('با یک خبر، نوشتهٔ انتظار می‌رود', a.hidden('.live-wait'));
   await a.emit('atria:text', { delta: 'پاسخ' });
+  await a.done('پاسخ');
   // A task that ran out of steps is continued, not begun again.
   await a.say('سرچ کن');
   await a.emit('atria:error', { message: 'api error (508): the task reached the limit of 64 steps' });
@@ -2056,8 +2057,9 @@ await section('گیر نکردن', async () => {
   await a.click(a.$$('.end-card .btn').at(-1));
   const mine = () => a.saved().find((c) => c.id === a.st.currentId);
   const auto = mine().messages.filter((m) => m.auto);
+  // four user lines: one from the fixture chat, the two said here, and the auto line of «Continue»
   eq('ادامه، پرسش تازه می‌فرستد و پاسخ نیمه‌کاره را دور نمی‌ریزد',
-    [a.of('chat_send').length - sends, mine().messages.filter((m) => m.role === 'user').length, mine().messages.filter((m) => m.error).length], [1, 3, 1]);
+    [a.of('chat_send').length - sends, mine().messages.filter((m) => m.role === 'user').length, mine().messages.filter((m) => m.error).length], [1, 4, 1]);
   eq('یک پیامِ ادامه، و همان جمله‌ای که به مدل گفته می‌شود', [auto.length, auto[0].role, /already found/.test(auto[0].text)], [1, 'user', true]);
   await a.done('ادامهٔ پاسخ');
   // Any other error keeps the one button it had.
@@ -2326,11 +2328,11 @@ area = 'نشان مدل';
   eq('هر طراحی سه نشان خودش را دارد', sets.map((m) => m[1]).sort(), [...list].sort());
   // A design is only finished when its tile, its name and its mark all exist.
   const tiles = [...shell.matchAll(/<input type="radio" name="theme" value="([a-z]+)">/g)].map((m) => m[1]);
-  eq('هر پانزده طراحی، قیف خودش را در تنظیمات دارد', tiles, list);
+  eq('هر هفده طراحی، قیف خودش را در تنظیمات دارد', tiles, list);
   ok('هر قیف، رنگ‌های خودش را در stylesheet دارد', list.every((x) => sheet.includes('.shot-' + (x === 'terminal' ? 'term' : x) + ' {')),
     list.filter((x) => !sheet.includes('.shot-' + (x === 'terminal' ? 'term' : x) + ' {')));
   const shown = Object.fromEntries([...read('frontend/js/theme.js').matchAll(/([a-z]+): t\('([A-Z][^']*)'\)/g)].map((m) => [m[1], m[2]]));
-  ok('نام هر پانزده طراحی فارسی دارد', list.every((x) => shown[x] && faNames[shown[x]] && /[\u0600-\u06FF]/.test(faNames[shown[x]])),
+  ok('نام هر هفده طراحی فارسی دارد', list.every((x) => shown[x] && faNames[shown[x]] && /[\u0600-\u06FF]/.test(faNames[shown[x]])),
     list.filter((x) => !faNames[shown[x] || '']));
   ok('هیچ دو طراحی‌ای همان سه شکل را ندارند', new Set(sets.map((m) => m[2].replace(/\s/g, ''))).size === sets.length);
   const shapes = (mk.match(/MARK_SHAPES = \[([^\]]*)\]/) || ['', ''])[1].split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean);
@@ -2548,8 +2550,17 @@ await section('انتشار فقط ویندوز', async () => {
   // the version is one thing in all three places
   const cargo = read('Cargo.toml'), conf = read('crates/atria-app/tauri.conf.json'), lock = read('Cargo.lock');
   const ver = /\[workspace\.package\][^[]*?version\s*=\s*"([^"]+)"/.exec(cargo)[1];
-  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.44.2', '0.44.2']);
+  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.45.0', '0.45.0']);
   eq('و در Cargo.lock هم همان سه بسته', [...lock.matchAll(/name = "atria-[a-z]+"\nversion = "([^"]+)"/g)].map((m) => m[1]), [ver, ver, ver]);
+  // the work cannot be published without the note that says what it is
+  let notes = '';
+  try { notes = read(`docs/releases/v${ver}.md`); } catch (e) { notes = ''; }
+  ok(`یادداشت انتشارِ همین نسخه (v${ver}) در مخزن است`, notes.length > 1500 && /^# v/.test(notes), [notes.length, notes.slice(0, 40)]);
+  // the Persian part has to be a section, not a phrase: letters alone are counted, because the
+  // text carries spaces and half-spaces between them
+  const faLetters = (notes.match(/[\u0600-\u06FF]/g) || []).length;
+  ok('و هر دو زبان را دارد', notes.includes('# فارسی') && /^## آزمودن/m.test(notes) && /^## Checked/m.test(notes) && faLetters > 1200,
+    [notes.includes('# فارسی'), faLetters]);
   // what the user is actually shown, in Persian, when a release has no file for them
   const fa = await launch({ lang: 'fa', engine: {
     app_meta: () => ({ version: '9.9.9', engine: 'Rust 9.9.9 · Tauri 2', os: 'linux', arch: 'x86_64', updater: 'package', platform_asset: '', signing_key: 'a1b2 c3d4 e5f6 0718' }),
@@ -2566,6 +2577,105 @@ await section('انتشار فقط ویندوز', async () => {
   await win.ev('checkForUpdate(false)');
   ok('روی ویندوز همان فایل معرفی می‌شود', !win.hidden('#updPlatform') && win.$('#updPlatform').textContent === 'atria.exe' && !!win.$('#updFiles .upd-file.mine'));
   win.close();
+});
+
+
+/* ---------------- the parts that only exist while time passes ----------------
+ * A run is measured in seconds and an animation runs in frames, so a test that calls the paint
+ * function by hand proves nothing about either. Here the clock is allowed to actually run: the
+ * snow is watched through requestAnimationFrame (which is how its ReferenceError hid for two
+ * releases), and an open tool card is left alone for a second to see whether it grows a number.
+ */
+await section('ثانیه‌های زنده و فریم واقعی', async () => {
+  const snow = await launch({ chats: chatsFixture() });
+  eq('محیط آزمون فریم می‌سازد (وگرنه این آزمون چیزی را اثبات نمی‌کند)', snow.ev('typeof requestAnimationFrame === "function"'), true);
+  snow.ev("st.settings.less_motion = false; st.settings.theme = 'snow'; paintTheme();");
+  await sleep(140);
+  const before = snow.ev('snow().flakes.map((f) => Math.round(f.y)).join(",")');
+  ok('حلقهٔ انیمیشن بی‌خطا می‌چرخد', snow.errors.length === 0, snow.errors.slice(0, 2));
+  const flakes = snow.ev('snow().flakes.length');
+  ok('دانه‌ها در همان چرخش خودکار هست', flakes > 0, flakes);
+  await sleep(200);
+  const after = snow.ev('snow().flakes.map((f) => Math.round(f.y)).join(",")');
+  ok('موقعیتِ دانه‌ها بین دو فریم عوض شده است', before !== after, [before.slice(0, 30), after.slice(0, 30)]);
+  ok('بامِ برف هم در همین چرخش نقاشی می‌شود', /M0 /.test(snow.ev("(els.sfPile && els.sfPile.getAttribute('d')) || ''")));
+  snow.close();
+
+  const a = await launch({ lang: 'en', chats: chatsFixture() });
+  await a.say('یک کاری بکن');
+  await a.emit('atria:tool_start', { id: 'x1', name: 'read_file', label: 'read', input: { path: '/tmp/a' } });
+  await a.emit('atria:tool_start', { id: 'x2', name: 'read_file', label: 'read', input: { path: '/tmp/b' } });
+  await a.emit('atria:tool_start', { id: 'x3', name: 'read_file', label: 'read', input: { path: '/tmp/b' } });
+  const states = () => a.$$('.tool-card').map((c) => (c.querySelector('.tool-state') || {}).textContent || '');
+  await sleep(1200);
+  ok('کارتِ باز ثانیه‌های خودش را می‌شمارد', states().length > 0 && states().every((x) => /· \d+ s$/.test(x)), states());
+  ok('کارتِ تکرار هم وقتش را می‌گیرد و یادداشتش را نگه می‌دارد', states().some((x) => /repeat/i.test(x) && /· \d+ s$/.test(x)), states());
+  const tally = a.$('.live-tally');
+  ok('و شمارنده می‌گوید چند فراخوانی و چند تکرار', tally && !tally.classList.contains('hidden') && /3 calls/.test(tally.textContent) && /1 the same twice/.test(tally.textContent), tally && tally.textContent);
+  await a.emit('atria:tool_end', { id: 'x1', ok: true, output: 'ok' });
+  const done = a.$$('.tool-card').find((c) => c.classList.contains('done'));
+  ok('کارتِ تمام‌شده دیگر ثانیه نمی‌گیرد', done && !/· 0:0/.test(done.querySelector('.tool-state').textContent), done && done.querySelector('.tool-state').textContent);
+  a.close();
+
+  // the same numbers, said in Persian
+  const fa = await launch({ lang: 'fa', chats: chatsFixture() });
+  await fa.say('سلام');
+  await fa.emit('atria:tool_start', { id: 'p1', name: 'web_search', label: 's', input: { query: 'x' } });
+  await sleep(1200);
+  ok('شمارنده به فارسی هم نوشته می‌شود', /فراخوانی/.test(fa.$('.live-tally').textContent), fa.$('.live-tally').textContent);
+  fa.close();
+});
+
+/* ---------------- the short queue ---------------- */
+await section('صف پیام', async () => {
+  const a = await launch({ lang: 'fa', chats: chatsFixture() });
+  await a.say('پرسش اول');
+  await a.type('#input', 'پرسش دوم'); await a.click('#btnSend');
+  ok('وسط پاسخ، خط تازه در صف می‌نشیند نه در گفتگو', a.$('#queueStrip').classList.contains('hidden') === false
+    && a.$$('#queueList .q-row').length === 1 && a.saved().find((c) => c.id === a.st.currentId).messages.filter((m) => m.role === 'user').length === 2, a.$$('#queueList .q-row').length);
+  ok('و خبرش داده می‌شود', a.toasts().some((x) => /در صف/.test(x)), a.toasts());
+  await a.type('#input', 'پرسش سوم'); await a.click('#btnSend');
+  await a.type('#input', 'پرسش چهارم'); await a.click('#btnSend');
+  await a.type('#input', 'پرسش پنجم'); await a.click('#btnSend');
+  eq('صف سه خط بیشتر نگه نمی‌دارد', a.$$('#queueList .q-row').length, 3);
+  ok('چهارمی رد می‌شود و گفته می‌شود', a.toasts().some((x) => /صف ۳ خط/.test(x)), a.toasts().slice(-1));
+  ok('خطِ ردشده از کادر هم نمی‌رود', a.$('#input').value === 'پرسش پنجم', a.$('#input').value);
+  a.ev("els.input.value = ''");                     // the box is emptied without firing the flush
+  const sends = a.of('chat_send').length;
+  await a.done('پاسخ اول'); await sleep(40);
+  ok('با تمام‌شدن پاسخ، صف خودش راه می‌افتد', a.of('chat_send').length === sends + 1 && a.$$('#queueList .q-row').length === 2, [a.of('chat_send').length - sends, a.$$('#queueList .q-row').length]);
+  await a.done('پاسخ دوم'); await sleep(40);
+  eq('و خط بعدی در نوبت می‌ماند', [a.of('chat_send').length - sends, a.$$('#queueList .q-row').length], [2, 1]);
+  // a draft in the box comes first
+  a.type('#input', 'یک نوشتهٔ نصفه'); await a.done('پاسخ سوم'); await sleep(40);
+  ok('تا نوشته‌ای در کادر است، صف نمی‌فرستد', a.of('chat_send').length - sends === 2 && a.$$('#queueList .q-row').length === 1, [a.of('chat_send').length - sends, a.$$('#queueList .q-row').length]);
+  a.ev("els.input.value = ''; els.input.dispatchEvent(new window.Event('input'));"); await sleep(40);
+  eq('به‌محض خالی‌شدن کادر، صف می‌رود', [a.of('chat_send').length - sends, a.$$('#queueList .q-row').length], [3, 0]);
+  ok('و نوار صف پنهان می‌شود', a.hidden('#queueStrip'));
+  // the two buttons on a row
+  const b = await launch({ lang: 'fa', chats: chatsFixture() });
+  await b.say('سوال');
+  await b.type('#input', 'ادامه بده'); await b.click('#btnSend');
+  await b.click(b.$$('#queueList .q-row')[0].querySelectorAll('.q-btn')[0]);
+  ok('«برگرداندن به کادر» خط را پس می‌دهد', b.$$('#queueList .q-row').length === 0 && b.$('#input').value === 'ادامه بده', b.$('#input').value);
+  b.ev("els.input.value = ''");
+  await b.type('#input', 'این را نفرست'); await b.click('#btnSend');
+  await b.click(b.$$('#queueList .q-row')[0].querySelectorAll('.q-btn')[1]);
+  ok('«حذفش کن» بی‌آنکه چیزی بفرستد پاکش می‌کند', b.$$('#queueList .q-row').length === 0 && b.$('#input').value === '', [b.$$('#queueList .q-row').length, b.$('#input').value]);
+  b.done('پاسخ');
+  ok('صفِ پاک‌شده بعد از پاسخ هم نمی‌آید', b.$$('#queueList .q-row').length === 0);
+  b.close();
+  // and the queue belongs to the chat it was typed in
+  const c = await launch({ lang: 'fa', chats: chatsFixture() });
+  await c.say('چتِ این');
+  await c.type('#input', 'خطِ این چت'); await c.click('#btnSend');
+  const first = c.st.currentId;
+  const other = c.ev("st.chats.map((x) => x.id).find((id) => id !== '" + first + "')");
+  await c.ev("openChat('" + other + "')");
+  ok('صفِ چت دیگر در این چت دیده نمی‌شود', c.hidden('#queueStrip') || c.$$('#queueList .q-row').every((r) => !/خطِ این چت/.test(r.textContent)));
+  await c.ev("openChat('" + first + "')");
+  ok('و با برگشتن سر جایش است', c.$$('#queueList .q-row').some((r) => /خطِ این چت/.test(r.textContent)));
+  c.close();
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
