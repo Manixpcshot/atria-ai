@@ -6,7 +6,11 @@ function updateModelPick() {
   const conn = activeConn();
   const problem = connProblem(conn);
   els.mpName.textContent = model || (conn && conn.kind === 'deepseek_web' ? 'DeepSeek' : t('Choose a model'));
-  els.mpMark.replaceChildren(...(conn ? connMark(conn).childNodes : []));
+  // A named service keeps its own logo; anything else is shown by the design's mark, which is
+  // the shape of the model rather than a letter of its name.
+  els.mpMark.dataset.mark = modelMark(conn);
+  if (conn && brandMark(conn)) els.mpMark.replaceChildren(...connMark(conn).childNodes);
+  else els.mpMark.innerHTML = markIcon(els.mpMark.dataset.mark);
   els.modelPick.classList.toggle('needs-setup', !!problem);
   els.modelPick.title = conn ? `${model || kindLabel(conn.kind)} · ${conn.name}${problem ? '\n' + problem : ''}` : t('No connection yet');
   els.modelPick.setAttribute('aria-label', conn ? t('Model: {0}; connection: {1}', model || kindLabel(conn.kind), conn.name) : t('Choose a model'));

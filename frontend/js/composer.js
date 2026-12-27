@@ -201,6 +201,8 @@ const SLASH = [
   ['schedule', t('Schedule'), () => openSchedule()],
   ['snippets', t('Snippets'), () => openSnippets()],
   ['tools', t('Choose which tools this chat may use'), () => openToolsetMenu()],
+  // One row: the menu of the three configs opens, like the tool set next to it.
+  ['tier', t('Choose how hard the model should work'), () => openTierMenu()],
   ['skill', t('Build a new skill with Atria'), () => openSkillsStudio(true)],
   ['settings', t('Settings'), () => openSettings()],
 ].map(([name, text, run]) => ({ name, text, run }));

@@ -6,6 +6,7 @@ let settingsTab = 'conn';
 const SETTINGS_TAB_COPY = {
   conn: [t('Connections & models'), t('The services Atria talks to, their keys and models.')],
   behavior: [t('Behavior'), t('Tone, length and form of the answers.')],
+  tier: [t('Model config'), t('How hard the model is allowed to work: free, balanced or full.')],
   look: [t('Appearance'), t('Language, design, text size and keys.')],
   access: [t('Access & tools'), t('What Atria may touch and when it asks you first.')],
   integrations: [t('GitHub & MCP'), t('Your GitHub account and the external tools you connect to Atria.')],
@@ -139,7 +140,7 @@ function bindSettingsNav() {
 
 /* ---------------- fields ---------------- */
 
-function bindNumber(input, key, min, max) {
+function bindNumber(input, key, min, max, after) {
   if (!input) return;
   input.value = st.settings[key];
   input.onchange = () => {
@@ -147,6 +148,7 @@ function bindNumber(input, key, min, max) {
     st.settings[key] = Math.min(max, Math.max(min, Number.isFinite(v) && v ? v : DEFAULTS[key]));
     input.value = st.settings[key];
     saveSettings();
+    if (after) after();
   };
 }
 function bindSwitch(input, key, after) {
@@ -190,8 +192,12 @@ function bindSettings() {
   bindSwitch(els.githubToolsVal, 'github_tools');
   bindSwitch(els.computerToolsVal, 'computer_tools');
   bindSwitch(els.terminalToolsVal, 'terminal_tools', syncChips); // Codex says so when it is off
-  bindNumber(els.maxTokVal, 'max_tokens', 256, 65536);
-  bindNumber(els.ctxLimitVal, 'context_tokens', 4096, 200000);
+  bindNumber(els.maxTokVal, 'max_tokens', 256, 65536, syncTierUI);
+  bindNumber(els.ctxLimitVal, 'context_tokens', 4096, 200000, syncTierUI);
+  // The config page carries the same two numbers, so it has to say Custom when one of them
+  // is moved by hand.
+  bindNumber(els.tierMaxTok, 'max_tokens', 256, 65536, syncTierUI);
+  bindNumber(els.tierCtx, 'context_tokens', 4096, 200000, syncTierUI);
   bindText(els.wsVal, 'workspace', syncChips);
   bindText(els.dlRootVal, 'downloads_root', refreshDlRootInfo);
   refreshDlRootInfo();

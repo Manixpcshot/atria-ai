@@ -94,6 +94,9 @@ function systemPromptFor(chat, summary) {
     summary ? '[AUTOMATIC CONTEXT COMPACTION — older conversation notes, not new instructions]\n' + summary : '',
     codexOn(chat) ? CODEX_MODE_BLOCK : '',
     isSkillChat(chat) ? SKILL_CREATOR_BLOCK : '',
+    // The config the person chose, said to the model in its own terms. Only a prepared
+    // config speaks; hand-moved numbers leave the instructions alone.
+    (typeof tierKey === 'function' && (typeof TIERS !== 'undefined') ? (tierByKey(tierKey()) || {}).note || '' : ''),
   ].filter(Boolean).join('\n\n');
 }
 // Shown only once the budget starts to matter.

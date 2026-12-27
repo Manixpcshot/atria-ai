@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="theme-terminal.css">
   <link rel="stylesheet" href="motion.css">
   <!-- before the first paint, or the other design or language would flash -->
-  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = ['day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'terminal'].includes(s.theme) ? s.theme : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
+  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = ['day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'terminal', 'iris', 'ember', 'sakura'].includes(s.theme) ? s.theme : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
 </head>
 <body>
   <!-- Icons: Lucide (ISC License, parts MIT from Feather); the notice is in icons/LICENSE.txt -->
@@ -62,6 +62,14 @@
     <symbol id="i-forward" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
     <symbol id="i-plan" viewBox="0 0 24 24"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></symbol>
     <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/></symbol>
+    <symbol id="i-mk-orb" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M15.6 8.4a5.2 5.2 0 0 1-7.2 7.2"/><path d="M12 4v1.6"/></symbol>
+    <symbol id="i-mk-spark" viewBox="0 0 24 24"><path d="M12 3.4c.7 4.5 3.7 7.5 8.2 8.2-4.5.7-7.5 3.7-8.2 8.2-.7-4.5-3.7-7.5-8.2-8.2 4.5-.7 7.5-3.7 8.2-8.2Z"/></symbol>
+    <symbol id="i-mk-prism" viewBox="0 0 24 24"><path d="M12 3.6 20.4 18.4H3.6Z"/><path d="M12 3.6v14.8"/><path d="M7.8 11h8.4"/></symbol>
+    <symbol id="i-mk-bloom" viewBox="0 0 24 24"><circle cx="12" cy="7.4" r="3.5"/><circle cx="16.6" cy="12" r="3.5"/><circle cx="12" cy="16.6" r="3.5"/><circle cx="7.4" cy="12" r="3.5"/><path d="M12 10.8v2.4M10.8 12h2.4"/></symbol>
+    <symbol id="i-mk-cube" viewBox="0 0 24 24"><path d="M12 3.2 20 7.6v8.8L12 20.8 4 16.4V7.6Z"/><path d="M4 7.6 12 12l8-4.4M12 12v8.8"/></symbol>
+    <symbol id="i-mk-wave" viewBox="0 0 24 24"><path d="M3 9.4c1.9-2.3 3.9-2.3 5.8 0s3.9 2.3 5.8 0 3.9-2.3 5.8 0"/><path d="M3 15c1.9-2.3 3.9-2.3 5.8 0s3.9 2.3 5.8 0 3.9-2.3 5.8 0"/></symbol>
+    <symbol id="i-mk-quill" viewBox="0 0 24 24"><path d="M20 3.8c-7.2 1.1-12 5.7-13.4 12.2L5 20.2l4.2-1.6c6.4-1.5 10.2-6.6 10.8-14.8Z"/><path d="M8.4 15.6 14.6 9.4"/></symbol>
+    <symbol id="i-mk-leaf" viewBox="0 0 24 24"><path d="M20.5 3.5C10 3.5 4 8.4 4 15.4c0 2 .8 4.1.8 4.1S9.2 11.9 20.5 3.5Z"/><path d="M4.8 19.5 11.4 12.9"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/></symbol>
     <symbol id="i-bench" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
     <symbol id="i-look" viewBox="0 0 24 24"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
@@ -105,46 +113,33 @@
       <section class="chat" aria-label="Chat">
         <div class="dawn" aria-hidden="true"><i class="dawn-sky"></i><i class="dawn-rim"></i><i class="dawn-snow" aria-hidden="true"></i></div>
 
-        <!-- The snowman: a small toy at the head of the chat, dressed one chip at a time (snowman.js) -->
-        <div class="snow-band hidden" id="snowBand" data-balls="3" role="group" aria-label="The snowman">
-          <button class="snow-man" id="snowMan" type="button" title="Roll another snowball" aria-label="Roll another snowball">
-            <svg viewBox="0 0 110 122" aria-hidden="true">
-              <ellipse class="sn-shadow" cx="55" cy="116" rx="35" ry="4.4"/>
-              <g class="sn-b3">
-                <circle class="sn-ball" cx="55" cy="95" r="20.5"/>
-                <g class="sn-gift"><rect class="sn-gift-box" x="75" y="104" width="15" height="12.5" rx="1.6"/><path class="sn-gift-ribbon" d="M82.5 104v12.5M75 110h15"/><path class="sn-gift-bow" d="M82.5 104q-4-4-5-1t5 1q4-4 5-1t-5 1"/></g>
-                <g class="sn-bird"><ellipse class="sn-bird-body" cx="26" cy="107" rx="6" ry="5"/><path class="sn-bird-head" d="M22 103.5a3.4 3.4 0 0 1 6.6 0Z"/><path class="sn-bird-beak" d="M21.6 103.6 18.6 104.6 21.8 105.4Z"/><path class="sn-bird-leg" d="M25 112v2.6M28 112v2.6"/></g>
+        <!-- The snow over the head of the chat: sweep it with the cursor and it stacks into
+             a snowman. One layer, no buttons (snow.js) -->
+        <div class="snow-band hidden" id="snowBand" tabindex="0" role="group" aria-label="Sweep the snow into a snowman">
+          <svg class="snow-field" id="snowField" data-built="0" preserveAspectRatio="none" aria-hidden="true">
+            <ellipse class="sf-shadow" id="sfShadow" cx="0" cy="0" rx="20" ry="3.2"/>
+            <path class="sf-pile" id="sfPile"/>
+            <g class="sf-man">
+              <circle class="sf-base" id="sfBase" cx="0" cy="0" r="0"/>
+              <g class="sf-arms" id="sfArms" transform="translate(0 0)">
+                <path d="M-13 0-30-9M-23-5l-5-9M-23-5l-9 1"/>
+                <path d="M13-2 30-13M23-9l5-9M23-9l9 2"/>
               </g>
-              <g class="sn-b2">
-                <circle class="sn-ball" cx="55" cy="69" r="15.5"/>
-                <path class="sn-arm sn-arm-l" d="M40 68 20 60M26 62l-4-8M26 62l-7 1"/>
-                <path class="sn-arm sn-arm-r" d="M70 68l19-6M84 63l4-8M84 63l7 2"/>
-                <circle class="sn-mitten" cx="89" cy="62" r="3.8"/>
-                <g class="sn-lamp"><path class="sn-lamp-hook" d="M89 62v6"/><path class="sn-lamp-body" d="M85.5 68h7l1 8.5h-9Z"/><circle class="sn-lamp-glow" cx="89" cy="72.5" r="2.4"/></g>
-                <circle class="sn-btn sn-btn1" cx="55" cy="63" r="1.7"/>
-                <circle class="sn-btn sn-btn2" cx="55" cy="69.5" r="1.7"/>
-                <circle class="sn-btn sn-btn3" cx="55" cy="76" r="1.7"/>
+              <circle class="sf-torso" id="sfTorso" cx="0" cy="0" r="0"/>
+              <circle class="sf-head" id="sfHead" cx="0" cy="0" r="0"/>
+              <g class="sf-face" id="sfFace">
+                <circle class="sf-eye-l" cx="-3.4" cy="-1.6" r="1.25"/>
+                <circle class="sf-eye-r" cx="3.4" cy="-1.6" r="1.25"/>
+                <path class="sf-nose" d="M0-.4 6.6 1.1 0 2.4Z"/>
+                <path class="sf-smile" d="M-3.6 4.2q3.6 2.6 7.2 0"/>
               </g>
-              <g class="sn-b1">
-                <circle class="sn-ball" cx="55" cy="46" r="11.5"/>
-                <path class="sn-scarf" d="M45 55.5q10 3.5 20 0l1 3q-11 3.5-22 0ZM62 58l4 12-4.5-1Z"/>
-                <circle class="sn-eye sn-eye-l" cx="51" cy="44" r="1.5"/>
-                <circle class="sn-eye sn-eye-r" cx="59" cy="44" r="1.5"/>
-                <path class="sn-twinkle" d="M50.2 44h1.6M51 43.2v1.6M58.2 44h1.6M59 43.2v1.6"/>
-                <path class="sn-carrot" d="M55 45.6 64 47.6 55 49.2Z"/>
-                <path class="sn-branch" d="M55 47.5 64 45M58 46.6 57 44.4M60.5 46l1.1-2"/>
-                <path class="sn-smile" d="M50.5 50.5q4.5 3 9 0"/>
-                <circle class="sn-gasp" cx="55" cy="51.5" r="2.2"/>
-                <g class="sn-hat sn-hat-top"><path class="sn-hat-brim" d="M42 38.5h26"/><path class="sn-hat-crown" d="M46 38 47 25h16l1 13Z"/><path class="sn-hat-band" d="M46.6 33h16.8"/></g>
-                <g class="sn-hat sn-hat-knit"><path class="sn-hat-crown" d="M44.5 38q10.5-17 21 0Z"/><path class="sn-hat-band" d="M43.5 37.5h23"/><circle class="sn-hat-ball" cx="55" cy="22.5" r="3"/></g>
-                <g class="sn-hat sn-hat-wreath"><path class="sn-hat-brim" d="M45 36.5q10-4.5 20 0"/><circle class="sn-hat-berry" cx="60" cy="33.5" r="1.6"/><circle class="sn-hat-berry" cx="50" cy="33.6" r="1.6"/></g>
-              </g>
-            </svg>
-          </button>
+              <path class="sf-scarf" d="M-10 10q10 4 20 0l1.4 3.4q-11 4-22 0Z"/>
+            </g>
+            <g class="sf-flakes" id="sfFlakes"></g>
+          </svg>
           <div class="snow-copy">
-            <b id="snowTitle">The snowman</b>
+            <b id="snowTitle">Swept snow</b>
             <span class="snow-hint" id="snowHint"></span>
-            <div class="snow-tray" id="snowTray"></div>
           </div>
         </div>
         <div class="chat-search hidden" id="chatSearchBar" role="search">
@@ -204,6 +199,7 @@
                 <button type="button" class="cs-btn on" id="codexChatBtn" aria-pressed="true" title="Chat and everyday tasks">Chat</button>
                 <button type="button" class="cs-btn" id="codexCodeBtn" aria-pressed="false" title="Programming in the project folder, with file edits and a terminal">Codex</button>
               </div>
+              <button class="access-pick" id="tierPick" type="button" aria-haspopup="menu" aria-controls="tierMenu" aria-expanded="false"></button>
               <button class="access-pick" id="toolsetPick" type="button" aria-haspopup="menu" aria-controls="toolsetMenu" aria-expanded="false"></button>
               <button class="access-pick hidden" id="accessPick" type="button" aria-haspopup="menu" aria-controls="accessMenu" aria-expanded="false"></button>
               <button class="project-chip" id="projectChip" type="button" aria-haspopup="true" aria-expanded="false"></button>
@@ -266,6 +262,7 @@
           <i class="sp-pill" id="settingsPill" aria-hidden="true"></i>
           <button class="stab active" type="button" data-tab="conn"><svg class="ic" aria-hidden="true"><use href="#i-conn"/></svg><span>Connections &amp; models</span><i class="stab-flag hidden" id="navConnFlag"></i></button>
           <button class="stab" type="button" data-tab="behavior"><svg class="ic" aria-hidden="true"><use href="#i-tune"/></svg><span>Behavior</span></button>
+          <button class="stab" type="button" data-tab="tier"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span>Model config</span></button>
           <button class="stab" type="button" data-tab="look"><svg class="ic" aria-hidden="true"><use href="#i-look"/></svg><span>Appearance</span></button>
           <hr>
           <button class="stab" type="button" data-tab="access"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>Access &amp; tools</span><i class="stab-flag hidden" id="navAccessFlag"></i></button>
@@ -391,6 +388,22 @@
         </div>
 
         <!-- ===== behavior ===== -->
+        <!-- ===== model config ===== -->
+        <div class="stab-body tier" data-tab="tier">
+          <div class="tier-cards" id="tierCards" role="radiogroup" aria-label="Model configs"></div>
+          <p class="fhint">The three cards move the switches of “Behavior” — thinking, the output limit, the history that is sent and the temperature. Nothing here is a hidden setting: change a number yourself and the card reads Custom.</p>
+          <div class="tier-numbers-box">
+            <div class="field"><label class="flabel" for="tierMaxTok">Answer limit per part (tokens)</label>
+              <input type="number" id="tierMaxTok" min="256" max="65536" step="256" dir="ltr">
+              <span class="fhint">A free key usually cuts an answer off past its own ceiling; a smaller number means more, shorter messages that never fail.</span>
+            </div>
+            <div class="field"><label class="flabel" for="tierCtx">History the model sees (tokens)</label>
+              <input type="number" id="tierCtx" min="4096" max="200000" step="1024" dir="ltr">
+              <span class="fhint">Older messages are summarised past this. Small is cheap and fast; big keeps a long project in one view.</span>
+            </div>
+          </div>
+        </div>
+
         <div class="stab-body" data-tab="behavior">
           <section class="set-group">
             <h3>Answer</h3>
@@ -639,6 +652,21 @@
                 <input type="radio" name="theme" value="moss">
                 <span class="look-shot shot-moss" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
                 <span class="look-copy"><b>Moss</b><span>A quiet dark green, lit by a low lamp instead of a screen.</span></span>
+              </label>
+              <label class="look" data-find="تم بنفش ارغوانی شب iris night violet زنبق">
+                <input type="radio" name="theme" value="iris">
+                <span class="look-shot shot-iris" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Iris</b><span>A violet night, the colour of the flower at dusk.</span></span>
+              </label>
+              <label class="look" data-find="تم آتش ذغال نارنجی ember fire dark warm گرم">
+                <input type="radio" name="theme" value="ember">
+                <span class="look-shot shot-ember" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Ember</b><span>A dark room with one fire in it.</span></span>
+              </label>
+              <label class="look" data-find="تم صورتی شکوفه sakura light pink روشن بهاری">
+                <input type="radio" name="theme" value="sakura">
+                <span class="look-shot shot-sakura" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Sakura</b><span>Pale blossom light, for a room with the curtains open.</span></span>
               </label>
               <label class="look" data-find="تم تاریک تیره dark theme terminal">
                 <input type="radio" name="theme" value="terminal">
@@ -1088,6 +1116,7 @@
   <div class="menu model-menu hidden" id="modelMenu" role="dialog" aria-label="Choose a model"></div>
   <div class="menu access-menu hidden" id="accessMenu" role="menu" aria-label="Codex access"></div>
   <div class="menu toolset-menu hidden" id="toolsetMenu" role="menu" aria-label="Tool sets"></div>
+  <div class="menu toolset-menu hidden" id="tierMenu" role="menu" aria-label="Model configs"></div>
   <div class="menu project-menu hidden" id="projectMenu" aria-label="Choose project"></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
@@ -1100,6 +1129,7 @@
   <script src="js/motion.js"></script>
   <script src="js/persona.js"></script>
   <script src="js/provider-logos.js"></script>
+  <script src="js/marks.js"></script>
   <script src="js/providers.js"></script>
   <script src="js/projects.js"></script>
   <script src="js/state.js"></script>
@@ -1108,8 +1138,9 @@
   <script src="js/settings.js"></script>
   <script src="js/tools.js"></script>
   <script src="js/toolsets.js"></script>
+  <script src="js/tiers.js"></script>
   <script src="js/search.js"></script>
-  <script src="js/snowman.js"></script>
+  <script src="js/snow.js"></script>
   <script src="js/messages.js"></script>
   <script src="js/context.js"></script>
   <script src="js/run.js"></script>
