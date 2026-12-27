@@ -1,7 +1,7 @@
 /* Atria UI · state, storage and disk sync */
 'use strict';
 
-const THEMES = ['dawn', 'day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'iris', 'ember', 'sakura', 'terminal']; // the same list stands at the top of index.html
+const THEMES = ['dawn', 'day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'iris', 'ember', 'sakura', 'terminal', 'neon', 'graphite']; // the same list stands at the top of index.html
 const DEFAULTS = {
   provider: 'atria',
   api_key: '',
@@ -249,7 +249,7 @@ function diagRows() {
     [t('Engine'), (appMeta && appMeta.engine) || ''],
     [t('This computer'), [(appMeta && appMeta.os), (appMeta && appMeta.arch)].filter(Boolean).join(' · ')],
     [t('Service'), [conn && conn.label, st.settings.model].filter(Boolean).join(' · ')],
-    [t('Update file'), (appMeta && appMeta.platform_asset) || ''],
+    [t('Update file'), (appMeta && appMeta.platform_asset) || t('none for this system')],
     [t('Signing key'), (appMeta && appMeta.signing_key) || ''],
     [t('Chats'), diskDirs ? diskDirs.chats : ''],
     [t('Workspace'), diskDirs ? diskDirs.workspace : ''],

@@ -10,6 +10,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM, VirtualConsole } from 'jsdom';
+import { parse as ndParse } from 'acorn';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // A Windows checkout has CRLF line ends; the patterns below expect LF.
@@ -1442,6 +1443,7 @@ await section('ظاهر: سپیده‌دم و ترمینال', async () => {
   a.ev("openSettings('look')");
   ok('بخش ظاهر باز می‌شود', a.$('.stab-body.active').dataset.tab === 'look');
   await a.click('input[name="theme"][value="terminal"]');
+  const afterTerminal = a.ev("THEMES[(THEMES.indexOf('terminal') + 1) % THEMES.length]");
   eq('انتخاب همان لحظه اعمال و ذخیره می‌شود', [root.dataset.theme, a.settings().theme], ['terminal', 'terminal']);
   a.ev('closeModal(els.settingsModal)');
   await a.click('#btnNew');
@@ -1452,7 +1454,7 @@ await section('ظاهر: سپیده‌دم و ترمینال', async () => {
   a.type('#input', '/the');
   eq('دستورها با / پیدا می‌شوند', a.$$('.sm-name').map((x) => x.textContent), ['/theme']);
   a.key('#input', 'Enter'); await sleep(10);
-  eq('دستور اجرا می‌شود و چیزی فرستاده نمی‌شود', [root.dataset.theme, a.$('#input').value, a.of('chat_send').length], ['dawn', '', 0]);
+  eq('دستور اجرا می‌شود و چیزی فرستاده نمی‌شود', [root.dataset.theme, a.$('#input').value, a.of('chat_send').length], [afterTerminal, '', 0]);
   a.type('#input', '/model'); a.key('#input', 'Enter'); await sleep(10);
   ok('/model کارت مدل را باز نگه می‌دارد', !a.hidden('#modelMenu'));
   a.type('#input', '/home/me را ببین'); a.key('#input', 'Enter'); await sleep(5);
@@ -1461,12 +1463,12 @@ await section('ظاهر: سپیده‌دم و ترمینال', async () => {
   eq('در سپیده‌دم Escape پاسخ را متوقف نمی‌کند', a.of('chat_stop').length, 0);
   a.close();
 
-  const broken = await launch({ settings: { theme: 'neon' } });
+  const broken = await launch({ settings: { theme: 'no-such-look' } });
   eq('ظاهر ناشناخته به پیش‌فرض برمی‌گردد', [broken.w.document.documentElement.dataset.theme, broken.st.settings.theme], ['dawn', 'dawn']);
   broken.close();
 });
 
-await section('سیزده طراحی', async () => {
+await section('پانزده طراحی', async () => {
   const styles = read('frontend/styles.css'), themes = read('frontend/themes.css'), terminal = read('frontend/theme-terminal.css');
   const a = await launch();
   const root = a.w.document.documentElement;
@@ -1475,7 +1477,7 @@ await section('سیزده طراحی', async () => {
     /d\.theme = \[(.*?)\]\.includes/.exec(read('frontend/index.html'))[1].split(', ').map((x) => x.slice(1, -1)).sort(),
     a.$$('input[name="theme"]').map((x) => x.value), Object.keys(a.ev('THEME_NAMES')),
   ], [names.filter((x) => x !== 'dawn').sort(), names, names]);
-  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow|claude|linen|moss|iris|ember|sakura)"\]/.test(x)));
+  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow|claude|linen|moss|iris|ember|sakura|neon|graphite)"\]/.test(x)));
   // The header of a code block has to stay with its buttons.
   ok('سربرگ کد به بالا چسبان است', /\.md \.code-head \{ position: sticky; z-index: \d+; top: 0; \}/.test(styles));
   ok('کد بلند همان‌جا ورق می‌خورد', /\.md \.code-lines \{ overflow: auto; max-height: [^;]+; \}/.test(styles));
@@ -1504,7 +1506,7 @@ await section('سیزده طراحی', async () => {
   // Text has to be readable in every one of them (WCAG, 4.5 to 1).
   const block = (css, head) => { const at = css.indexOf(head); return Object.fromEntries([...css.slice(at, css.indexOf('\n}', at)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])); };
   const base = block(styles, ':root {');
-  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], claude: [themes, '[data-theme="claude"] {'], linen: [themes, '[data-theme="linen"] {'], moss: [themes, '[data-theme="moss"] {'], iris: [themes, '[data-theme="iris"] {'], ember: [themes, '[data-theme="ember"] {'], sakura: [themes, '[data-theme="sakura"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
+  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], claude: [themes, '[data-theme="claude"] {'], linen: [themes, '[data-theme="linen"] {'], moss: [themes, '[data-theme="moss"] {'], iris: [themes, '[data-theme="iris"] {'], ember: [themes, '[data-theme="ember"] {'], sakura: [themes, '[data-theme="sakura"] {'], neon: [themes, '[data-theme="neon"] {'], graphite: [themes, '[data-theme="graphite"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
   const light = (hex) => { const h = hex.length === 4 ? [...hex.slice(1)].map((x) => x + x) : hex.slice(1).match(/../g); const [r, g, b] = h.map((x) => parseInt(x, 16) / 255).map((x) => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
   const ratio = (x, y) => { const [p, q] = [light(x), light(y)].sort((m, n) => n - m); return (p + .05) / (q + .05); };
   const weak = [];
@@ -1517,7 +1519,7 @@ await section('سیزده طراحی', async () => {
     for (const ink of ['--c-kw', '--c-str', '--c-num', '--c-typ', '--c-add', '--c-del']) check(ink, '--code-bg', 4.5);
     check('--text', '--me', 4.5); check('--on-solid', '--solid', 4.5); check('--on-solid', '--solid-hover', 4.5); check('--white', '--accent-deep', 4.5);
   }
-  eq('نوشته‌ها در هر سیزده طراحی خوانا هستند', weak, []);
+  eq('نوشته‌ها در هر پانزده طراحی خوانا هستند', weak, []);
 });
 
 await section('حرکت‌ها', async () => {
@@ -2324,11 +2326,11 @@ area = 'نشان مدل';
   eq('هر طراحی سه نشان خودش را دارد', sets.map((m) => m[1]).sort(), [...list].sort());
   // A design is only finished when its tile, its name and its mark all exist.
   const tiles = [...shell.matchAll(/<input type="radio" name="theme" value="([a-z]+)">/g)].map((m) => m[1]);
-  eq('هر سیزده طراحی، قیف خودش را در تنظیمات دارد', tiles, list);
+  eq('هر پانزده طراحی، قیف خودش را در تنظیمات دارد', tiles, list);
   ok('هر قیف، رنگ‌های خودش را در stylesheet دارد', list.every((x) => sheet.includes('.shot-' + (x === 'terminal' ? 'term' : x) + ' {')),
     list.filter((x) => !sheet.includes('.shot-' + (x === 'terminal' ? 'term' : x) + ' {')));
   const shown = Object.fromEntries([...read('frontend/js/theme.js').matchAll(/([a-z]+): t\('([A-Z][^']*)'\)/g)].map((m) => [m[1], m[2]]));
-  ok('نام هر سیزده طراحی فارسی دارد', list.every((x) => shown[x] && faNames[shown[x]] && /[\u0600-\u06FF]/.test(faNames[shown[x]])),
+  ok('نام هر پانزده طراحی فارسی دارد', list.every((x) => shown[x] && faNames[shown[x]] && /[\u0600-\u06FF]/.test(faNames[shown[x]])),
     list.filter((x) => !faNames[shown[x] || '']));
   ok('هیچ دو طراحی‌ای همان سه شکل را ندارند', new Set(sets.map((m) => m[2].replace(/\s/g, ''))).size === sets.length);
   const shapes = (mk.match(/MARK_SHAPES = \[([^\]]*)\]/) || ['', ''])[1].split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean);
@@ -2438,6 +2440,133 @@ ok('موتور تکرار همان فراخوانی را با جواب قبلی 
   /fn tool_key\(name: &str, input: &serde_json::Value\)/.test(agent) && /already ran in this task/.test(agent)
     && /called\.entry\(key\)/.test(agent) && /HashMap<String, \(String, bool, u32\)>/.test(agent));
 ok('مهلت ۱۰ دقیقه‌ای که رابط می‌گوید همان مهلت موتور است', /COMMAND_TIMEOUT_SECS: u64 = 600/.test(read('crates/atria-core/src/tools.rs')) && /at most 10 minutes/.test(read('frontend/index.html')));
+
+
+/* ---------------- no hidden names: the bug class that jsdom cannot see ----------------
+ * A name that was never declared throws ReferenceError the first time it is read, and in a
+ * 'use strict' file the first write throws too. jsdom never noticed either one, because it
+ * has no requestAnimationFrame and never runs an animation loop: that is exactly how the snow
+ * of v0.44.0 was dead on arrival and 777 checks stayed green. So the whole front end is read
+ * as one scope here, and every name used must be declared somewhere in it.
+ */
+await section('هیچ نام پنهانی نیست', async () => {
+  const ndGlobals = new Set(['window', 'document', 'console', 'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Promise', 'Set', 'Map', 'WeakMap', 'WeakSet', 'Date', 'RegExp', 'Error', 'TypeError', 'RangeError', 'Symbol', 'BigInt', 'undefined', 'globalThis', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'queueMicrotask', 'MutationObserver', 'IntersectionObserver', 'ResizeObserver', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage', 'indexedDB', 'fetch', 'URL', 'URLSearchParams', 'Blob', 'File', 'FileReader', 'FormData', 'TextEncoder', 'TextDecoder', 'crypto', 'alert', 'confirm', 'prompt', 'open', 'close', 'focus', 'blur', 'print', 'addEventListener', 'removeEventListener', 'dispatchEvent', 'innerWidth', 'innerHeight', 'scrollTo', 'getComputedStyle', 'getSelection', 'matchMedia', 'encodeURI', 'decodeURI', 'encodeURIComponent', 'decodeURIComponent', 'parseInt', 'parseFloat', 'isNaN', 'structuredClone', 'atob', 'btoa', 'Intl', 'Proxy', 'Reflect', 'ArrayBuffer', 'DataView', 'Uint8Array', 'Int32Array', 'Float32Array', 'Image', 'Audio', 'AudioContext', 'SpeechSynthesisUtterance', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'WheelEvent', 'DragEvent', 'ClipboardItem', 'DataTransfer', 'DOMParser', 'XMLSerializer', 'XMLHttpRequest', 'WebSocket', 'Worker', 'HTMLElement', 'Element', 'Node', 'SVGElement', 'NodeFilter', 'TreeWalker', 'Range', 'Selection', 'CSS', 'DOMMatrix', 'Path2D', 'ImageData', 'OffscreenCanvas', 'AbortController', 'ReadableStream', 'reportError']);
+  const ndPattern = (n, into) => {
+    if (!n) return;
+    if (n.type === 'Identifier') into.add(n.name);
+    else if (n.type === 'ObjectPattern') n.properties.forEach((x) => ndPattern(x.value || x.argument, into));
+    else if (n.type === 'ArrayPattern') n.elements.forEach((x) => ndPattern(x, into));
+    else if (n.type === 'AssignmentPattern') ndPattern(n.left, into);
+    else if (n.type === 'RestElement') ndPattern(n.argument, into);
+  };
+  // every name a file gives the program: variables, functions, classes, params, catch, imports
+  const ndDeclare = (node, into) => {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'VariableDeclarator') ndPattern(node.id, into);
+    if ((node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') && node.id) into.add(node.id.name);
+    if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') (node.params || []).forEach((x) => ndPattern(x, into));
+    if (node.type === 'CatchClause') ndPattern(node.param, into);
+    if (node.type === 'LabeledStatement') into.add(node.label.name);
+    for (const k in node) {
+      if (k === 'type' || k === 'start' || k === 'end' || k === 'loc') continue;
+      const v = node[k];
+      if (Array.isArray(v)) v.forEach((c) => ndDeclare(c, into)); else ndDeclare(v, into);
+    }
+  };
+  // every name a file asks for: an Identifier that is not a property, a key or a binding
+  const ndUse = (node, parent, out) => {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'Identifier' && parent) {
+      const prop = parent.type === 'MemberExpression' && !parent.computed && parent.property === node;
+      const key = (parent.type === 'Property' || parent.type === 'MethodDefinition') && parent.key === node && !parent.computed;
+      const bound = parent.type === 'VariableDeclarator' && parent.id === node;
+      const fnName = ((parent.type === 'FunctionDeclaration' || parent.type === 'ClassDeclaration') && parent.id === node)
+        || (parent.type === 'FunctionExpression' && parent.id === node);
+      const label = parent.type === 'LabeledStatement' || ((parent.type === 'BreakStatement' || parent.type === 'ContinueStatement') && parent.label === node);
+      if (!prop && !key && !bound && !fnName && !label) out.add(node.name);
+    }
+    for (const k in node) {
+      if (k === 'type' || k === 'start' || k === 'end' || k === 'loc') continue;
+      const v = node[k];
+      if (Array.isArray(v)) v.forEach((c) => ndUse(c, node, out)); else if (v && v.type) ndUse(v, node, out);
+    }
+  };
+  const ndUnits = readdirSync(join(ROOT, 'frontend/js')).filter((f) => f.endsWith('.js')).map((f) => ['frontend/js/' + f, read('frontend/js/' + f)]);
+  const shell = read('frontend/index.html');
+  [...shell.matchAll(/<script>([\s\S]*?)<\/script>/g)].forEach((m, i) => ndUnits.push(['index.html script ' + i, m[1]]));
+  const ndFiles = [];
+  for (const [name, src] of ndUnits) {
+    let tree = null;
+    try { tree = ndParse(src, { ecmaVersion: 'latest', sourceType: 'script' }); } catch (e) { eq(name + ' می‌خوانده شود', e.message, 'parseable'); continue; }
+    ndFiles.push([name, tree, src]);
+  }
+  const ndKnown = new Set();
+  ndFiles.forEach(([, tree]) => ndDeclare(tree, ndKnown));
+  // what a file puts on window is a declaration too, and so is every handler named in HTML
+  ndFiles.forEach(([, , src]) => { for (const m of src.matchAll(/window\.([A-Za-z_$][\w$]*)\s*=/g)) ndKnown.add(m[1]); });
+  for (const m of shell.matchAll(/on[a-z]+="([A-Za-z_$][\w$]*)\s*\(/g)) ndKnown.add(m[1]);
+  const hidden = [];
+  for (const [name, tree] of ndFiles) {
+    const used = new Set();
+    ndUse(tree, null, used);
+    for (const x of used) if (!ndKnown.has(x) && !ndGlobals.has(x)) hidden.push(name + ' → ' + x);
+  }
+  eq('هیچ اسمی استفاده نمی‌شود جز اعلام‌شده‌ها', hidden, []);
+  // the two that were broken when this guard was written, so their fix is on record
+  ok('ساعتِ انیمیشنِ برف اعلام شده است (/use strict/ برف بی‌آن می‌مرد)', /let snowLast = 0/.test(read('frontend/js/snow.js')));
+  ok('انتخابِ استودیوی مهارت اعلام شده است', /let skillSel = ''/.test(read('frontend/js/skills.js')));
+  ok('skills.js و search.js هم سخت‌گیرانه‌اند', ['skills.js', 'search.js'].every((f) => /^\/\*[\s\S]*?\*\/\n'use strict';/m.test(read('frontend/js/' + f))));
+  // a place that is never run in jsdom has to be guarded by reading it
+  ok('حلقهٔ انیمیشن بیرون از jsdom است، پس همین‌جا خوانده می‌شود', /snowFrame = requestAnimationFrame\(snowLoop\)/.test(read('frontend/js/snow.js')));
+});
+
+/* ---------------- Windows files only, from this release ---------------- */
+await section('انتشار فقط ویندوز', async () => {
+  const wf = read('.github/workflows/windows-release.yml'), sign = read('scripts/sign-release.mjs'), upd = read('crates/atria-app/src/updates.rs');
+  // comments may name what is gone (they explain why), so they are read out first
+  const part = (from, to) => wf.slice(wf.indexOf(from), wf.indexOf(to)).replace(/^[ \t]*#.*$/gm, '');
+  const mac = part('\n  macos:', '\n  linux:'), lin = part('\n  linux:', '\n  publish:');
+  ok('کار macos چیزی نمی‌سازد و چیزی نمی‌فرستد', !/tauri build/.test(mac) && !/upload-artifact/.test(mac) && !/\.dmg/.test(mac), [mac.match(/tauri build|upload-artifact|\.dmg/g) || []]);
+  ok('کار linux چیزی نمی‌سازد و چیزی نمی‌فرستد', !/tauri build/.test(lin) && !/upload-artifact/.test(lin) && !/AppImage|_amd64\.deb/.test(lin), [lin.match(/tauri build|upload-artifact|AppImage|_amd64\.deb/g) || []]);
+  ok('ولی هر دو هنوز آزمون‌ها را اجرا می‌کنند', /ci-test\.sh/.test(mac) && /ci-test\.sh/.test(lin) && /ui_harness\.mjs/.test(lin));
+  const winJob = part('\n  windows:', '\n  macos:');
+  ok('ویندوز همان‌جا فایل‌ها را می‌سازد و می‌فرستد', /cargo build --release --locked -p atria-app/.test(winJob) && /cargo build --release --locked -p atria-cli/.test(winJob) && /upload-artifact/.test(winJob)
+    && /Compress-Archive/.test(part('\n      - name: Stage files', '\n  macos:')));
+  ok('publish هر دو کار دیگر را لازم دارد', /needs: \[windows, macos, linux\]/.test(wf));
+  // the file list is built from updaterFiles, so both are read together
+  const quoted = (src) => [...src.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const updaterList = quoted((sign.match(/const updaterFiles = \[([^\]]*)\]/) || ['', ''])[1]);
+  const allList = [...updaterList, ...quoted((sign.match(/const files = \[([\s\S]*?)\n\];/) || ['', ''])[1])];
+  eq('امضاکننده فقط فایل‌های ویندوز را می‌خواهد', [...new Set(allList)].sort(), ['Atria-Dawn-win64.zip', 'atria-cli.exe', 'atria.exe'].sort());
+  ok('نام فایل مک و لینوکس از امضاکننده رفته', !/dmg|deb|AppImage/.test(sign));
+  ok('خودِ برنامه هم برای مک و لینوکس فایلی نام نمی‌کند', /pub fn platform_asset_name\(_version: &str\)[\s\S]{0,200}?String::new\(\)/.test(upd) && !/dmg|_amd64\.deb/.test(upd.slice(upd.indexOf('pub fn platform_asset_name'), upd.indexOf('pub fn signing_key_fingerprint'))));
+  ok('در تنظیمات اعلام شده است', /data-t="windows-only-note"/.test(read('frontend/index.html')) && /از <bdi dir="ltr">v0\.44\.2<\/bdi> به بعد، هر ریلیز فقط <b>فایل‌های ویندوز<\/b>/.test(read('frontend/js/lang.fa.js')));
+  // and it has to be said in the release note that goes out with the files
+  const note = read('docs/releases/v0.44.2.md');
+  ok('یادداشت انتشار (انگلیسی) همان را می‌گوید', /Windows files only/i.test(note) && /macOS/i.test(note) && /Linux/.test(note));
+  ok('و به فارسی هم نوشته شده', /فایل‌های ویندوز/.test(note) && /مک/.test(note) && /لینوکس/.test(note));
+  // the version is one thing in all three places
+  const cargo = read('Cargo.toml'), conf = read('crates/atria-app/tauri.conf.json'), lock = read('Cargo.lock');
+  const ver = /\[workspace\.package\][^[]*?version\s*=\s*"([^"]+)"/.exec(cargo)[1];
+  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.44.2', '0.44.2']);
+  eq('و در Cargo.lock هم همان سه بسته', [...lock.matchAll(/name = "atria-[a-z]+"\nversion = "([^"]+)"/g)].map((m) => m[1]), [ver, ver, ver]);
+  // what the user is actually shown, in Persian, when a release has no file for them
+  const fa = await launch({ lang: 'fa', engine: {
+    app_meta: () => ({ version: '9.9.9', engine: 'Rust 9.9.9 · Tauri 2', os: 'linux', arch: 'x86_64', updater: 'package', platform_asset: '', signing_key: 'a1b2 c3d4 e5f6 0718' }),
+    update_check: () => ({ available: true, can_install: false, updater: 'package', platform_asset: '', os: 'linux', current_version: '0.44.1', latest_version: '0.44.2', download_size: 0, release_url: 'https://github.com/Manixpcshot/atria-ai/releases/tag/v0.44.2', tag: 'v0.44.2', channel: 'stable', signature: 'verified', checked_at: Math.floor(Date.now() / 1000), published_at: new Date().toISOString(), notes: 'Windows files only.', assets: [{ name: 'atria.exe', url: 'https://x/atria.exe', sha256: 'a'.repeat(64), size: 9000000 }] }),
+  } });
+  await fa.ev('checkForUpdate(false)');
+  ok('راه به‌روزرسانی راست گفته می‌شود', /این ریلیز فایلی برای این سیستم ندارد/.test(fa.$('#updMeta').textContent), fa.$('#updMeta').textContent);
+  ok('و نام فایلی که وجود ندارد نشان داده نمی‌شود', fa.hidden('#updPlatform'));
+  ok('پرسش هم همان را می‌گوید، نه «بسته را نصب کنید»', /فقط فایل ویندوز/.test(fa.$('#updatePromptBody').textContent), fa.$('#updatePromptBody').textContent);
+  eq('هیچ فایلی برای این سیستم برجسته نمی‌شود', fa.$$('#updFiles .upd-file.mine').length, 0);
+  fa.close();
+  // on Windows nothing changed: the file is named and the self-update still offered
+  const win = await launch({ engine: { update_check: () => ({ available: true, can_install: true, updater: 'self', platform_asset: 'atria.exe', current_version: '0.44.1', latest_version: '0.44.2', download_size: 20000000, assets: [{ name: 'atria.exe', url: 'https://x/atria.exe', sha256: 'a'.repeat(64), size: 20000000 }], notes: '' }) } });
+  await win.ev('checkForUpdate(false)');
+  ok('روی ویندوز همان فایل معرفی می‌شود', !win.hidden('#updPlatform') && win.$('#updPlatform').textContent === 'atria.exe' && !!win.$('#updFiles .upd-file.mine'));
+  win.close();
+});
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 process.exit(failures.length ? 1 : 0);
