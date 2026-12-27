@@ -4,7 +4,7 @@
  * result under it, and the keys that go with that (theme-terminal.css). */
 'use strict';
 
-const THEME_NAMES = { dawn: t('Dawn'), day: t('Day'), midnight: t('Midnight'), aurora: t('Aurora'), christmas: t('Christmas'), snow: t('Snow'), claude: t('Claude'), linen: t('Linen'), moss: t('Moss'), iris: t('Iris'), ember: t('Ember'), sakura: t('Sakura'), terminal: t('Terminal') };
+const THEME_NAMES = { dawn: t('Dawn'), day: t('Day'), midnight: t('Midnight'), aurora: t('Aurora'), christmas: t('Christmas'), snow: t('Snow'), claude: t('Claude'), linen: t('Linen'), moss: t('Moss'), iris: t('Iris'), ember: t('Ember'), sakura: t('Sakura'), terminal: t('Terminal'), neon: t('Neon'), graphite: t('Graphite') };
 function theme() { return THEMES.includes(st.settings.theme) ? st.settings.theme : 'dawn'; }
 function terminalOn() { return theme() === 'terminal'; }
 function setTheme(name, from) {

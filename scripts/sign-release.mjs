@@ -20,15 +20,16 @@ if (appVersion !== version || cargoVersion !== version) {
   throw new Error(`tag ${tag} does not match the sources (tauri.conf.json ${appVersion}, Cargo.toml ${cargoVersion})`);
 }
 
+// Since v0.44.2 a release carries Windows files only. The macOS image and the Linux
+// packages used to be listed here, and their absence was an error that stopped the
+// release: that rule is gone with the files. Older releases keep everything they were
+// published with — this list is only about what a new tag must contain.
+// (version is still read above: a tag that disagrees with the sources would offer an
+// update to itself, Windows or not.)
 const updaterFiles = ['atria.exe', 'Atria-Dawn-win64.zip'];
 const files = [
   ...updaterFiles,
   'atria-cli.exe',
-  'Atria-Dawn-macos.dmg',
-  'atria-cli',
-  `Atria_${version}_amd64.deb`,
-  `Atria_${version}_amd64.AppImage`,
-  'atria-cli-linux-x86_64',
 ];
 const missing = files.filter((name) => !fs.existsSync(path.join(dir, name)));
 if (missing.length) throw new Error(`release files are missing: ${missing.join(', ')}`);

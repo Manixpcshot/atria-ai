@@ -16,10 +16,22 @@ function sizeNote(u) { return u.download_size ? ` (${fmtBytes(u.download_size)})
  * release: its date, its channel, its files with hashes, and how this computer
  * would be updated. Nothing here downloads anything. */
 
+// Whether this release holds a file for this computer at all. From v0.44.2 a Windows
+// build is the only one published, and the program says so with an empty
+// platform_asset; the file list of the release is the last word, because a release that
+// predates the change still carries its image and packages.
+function releaseAsset(u, meta) {
+  const mine = String((u && u.platform_asset) || (meta && meta.platform_asset) || '').toLowerCase();
+  if (!mine) return '';
+  const files = (u && u.assets) || [];
+  if (files.length && !files.some((a) => String(a.name).toLowerCase() === mine)) return '';
+  return mine;
+}
 // How this computer gets its updates, in one short line.
 function updaterText(u, meta) {
   if (u && (u.updater === 'self' || u.can_install)) return t('Atria replaces its own file');
   const who = (meta && meta.os) || '';
+  if (!releaseAsset(u, meta)) return t('This release has no file for this system');
   if (who === 'macos') return t('The release page has a disk image to install');
   if (who === 'linux') return t('The release page has a package to install');
   return t('The release page has the files');
@@ -35,7 +47,8 @@ function renderUpdateDetails(u, meta) {
   els.updSig.textContent = signed ? t('Signature verified') : t('Signature missing');
   els.updSig.classList.toggle('bad', !signed);
 
-  if (meta && meta.platform_asset) { els.updPlatform.textContent = meta.platform_asset; setHidden(els.updPlatform, false); }
+  const mine = releaseAsset(u, meta) || (meta && meta.platform_asset) || '';
+  if (mine) { els.updPlatform.textContent = mine; setHidden(els.updPlatform, false); }
   const pub = u.published_at ? new Date(u.published_at).getTime() : 0;
   const rows = [
     updRow(t('You have'), 'v' + (u.current_version || (meta && meta.version) || '?')),
@@ -106,7 +119,9 @@ function showUpdatePrompt() {
   els.updatePromptTitle.textContent = t('Version {0} is ready', ltr(u.latest_version || ''));
   els.updatePromptBody.textContent = u.can_install
     ? t('You have version {0}. The new file{1} is downloaded from the official release page, its signature is checked, and Atria closes and opens again once.', ltr(u.current_version || ''), sizeNote(u))
-    : t('You have version {0}. On this system, get the new package from the official release page and install it.', ltr(u.current_version || ''));
+    : releaseAsset(u, appMeta)
+      ? t('You have version {0}. On this system, get the new package from the official release page and install it.', ltr(u.current_version || ''))
+      : t('You have version {0}. From v0.44.2 on, a release carries Windows files only, so there is no package for this system: the version you have keeps working, and the source is on GitHub.', ltr(u.current_version || ''));
   els.updatePromptYes.textContent = u.can_install ? t('Update and restart') : t('Open download page');
   els.updatePromptStatus.textContent = '';
   openModal(els.updateModal, { focus: els.updatePromptYes });

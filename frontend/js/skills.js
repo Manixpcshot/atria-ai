@@ -3,6 +3,8 @@
  * a conversation, not a form: the studio takes a plain-words brief, the agent writes the file
  * in a chat of its own, and the studio reads the result back and checks it the way a
  * marketplace scan would — before anything is zipped, priced or published. */
+'use strict';
+
 
 // A chat made here knows it: it carries the skill rules, and the studio finds it again.
 function isSkillChat(chat) { return !!(chat && chat.kind === 'skill'); }
@@ -10,6 +12,11 @@ function isSkillChat(chat) { return !!(chat && chat.kind === 'skill'); }
 // The marketplace mentioned in the studio. The page keeps no external address of its own —
 // the app hands the URL to the system browser when asked.
 const AGENSI_URL = 'https://agensi.io';
+
+// The chat the studio is showing right now ('' before one is picked). It was written by
+// selectSkill and read by the paint functions without ever being declared, which in a strict
+// file throws on the read and in a loose one leaks a window global: declared now.
+let skillSel = '';
 
 // A worked brief, so the studio is never an empty page.
 const SKILL_PRESET = {

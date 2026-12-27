@@ -23,6 +23,7 @@ const SNOW_STAGES = [12, 24, 36, 46]; // mound depth for a base, a torso, a head
 let snowField = null;   // the whole simulation, built once the band has a size
 let snowFrame = 0;      // the animation handle
 let snowSeen = false;   // said "he is finished" already
+let snowLast = 0;       // the previous frame's stamp, so dt is real time and not a guess
 
 function snowOn() { return theme() === 'snow'; }
 function snowStages() { return SNOW_STAGES; }

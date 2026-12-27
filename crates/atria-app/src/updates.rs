@@ -158,13 +158,18 @@ async fn latest_verified() -> Result<(SignedManifest, serde_json::Value, reqwest
 }
 
 /// The file a person on this computer would download.
-pub fn platform_asset_name(version: &str) -> String {
+///
+/// Since v0.44.2 a release carries Windows files only: `atria.exe`, its zip and the Windows CLI.
+/// The macOS image and the Linux packages took the longest to build and were the least used, so
+/// the work now goes into the one place it lands. A build of this app for another system answers
+/// with an empty name — there is nothing there to fetch, and saying so is better than naming a
+/// file that a release does not carry. An empty name is also how the interface knows to explain
+/// itself instead of offering a download.
+pub fn platform_asset_name(_version: &str) -> String {
     if cfg!(windows) {
         "atria.exe".to_string()
-    } else if cfg!(target_os = "macos") {
-        "Atria-Dawn-macos.dmg".to_string()
     } else {
-        format!("Atria_{version}_amd64.deb")
+        String::new()
     }
 }
 

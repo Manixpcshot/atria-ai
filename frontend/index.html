@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="theme-terminal.css">
   <link rel="stylesheet" href="motion.css">
   <!-- before the first paint, or the other design or language would flash -->
-  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = ['day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'terminal', 'iris', 'ember', 'sakura'].includes(s.theme) ? s.theme : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
+  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = ['day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'terminal', 'iris', 'ember', 'sakura', 'neon', 'graphite'].includes(s.theme) ? s.theme : 'dawn'; if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
 </head>
 <body>
   <!-- Icons: Lucide (ISC License, parts MIT from Feather); the notice is in icons/LICENSE.txt -->
@@ -673,6 +673,16 @@
                 <span class="look-shot shot-term" aria-hidden="true"><i class="s-me"></i><i class="s-a"></i><i class="s-b"></i><i class="s-diff"></i><i class="s-c"></i><i class="s-ask"></i></span>
                 <span class="look-copy"><b>Terminal</b><span data-t="terminal">In the style of <bdi dir="ltr">Claude Code</bdi>: one line per action, its result below.</span></span>
               </label>
+              <label class="look" data-find="تم نئون دارک نئون neon cyan magenta بنفش تاریک شب">
+                <input type="radio" name="theme" value="neon">
+                <span class="look-shot shot-neon" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Neon</b><span>A dark room with the tubes on: cyan and magenta, nothing else.</span></span>
+              </label>
+              <label class="look" data-find="تم خاکستری بی‌رنگ graphite grey neutral monochrome تمرکز مطالعه">
+                <input type="radio" name="theme" value="graphite">
+                <span class="look-shot shot-graphite" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Graphite</b><span>No colour at all, on purpose — for reading without the page talking back.</span></span>
+              </label>
             </div>
           </section>
 
@@ -754,6 +764,7 @@
               <h4>Recent checks</h4>
               <ul class="upd-log" id="updLog"></ul>
             </div>
+            <p class="fhint upd-only" data-t="windows-only-note">From <bdi dir="ltr">v0.44.2</bdi> on, a release carries <b>Windows files only</b>. The macOS image and the Linux packages took the longest to build and were the least used, so the time now goes into the one file people install. A macOS or Linux build still runs its tests on every change, and anyone can build it from the source below.</p>
             <p class="fhint" data-t="signature">The <bdi dir="ltr">Ed25519</bdi> signature and <bdi dir="ltr">SHA-256</bdi> hash of the file are checked before every install.</p>
           </section>
 

@@ -16,6 +16,8 @@
  *  - keeps the exact offset of every hit, because foldText() replaces characters one for
  *    one, so the snippet can highlight the real letters from the original text.
  */
+'use strict';
+
 
 const AppSearch = (() => {
   const cache = new Map();           // chatId -> { rev, titleFold, parts: [{ fold, raw, role, ts }] }

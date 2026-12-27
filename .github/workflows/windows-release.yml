@@ -1,9 +1,18 @@
-name: Release (Windows + macOS + Linux)
+name: Release (Windows files; macOS and Linux are tested)
 
 # Pull request, or a manual run on a branch: builds and tests everything,
 # publishes nothing.
-# Pushed vX.Y.Z tag: also signs the files and publishes the release, once all
-# three platforms are done. Publishing a release by hand does the same.
+# Pushed vX.Y.Z tag: signs the Windows files and publishes the release, once all
+# three platforms are done with their tests. Publishing by hand does the same.
+#
+# SINCE v0.44.2 A RELEASE CARRIES WINDOWS FILES ONLY.
+# The macOS disk image and the Linux .deb/.AppImage are no longer published: they
+# were the slowest part of every run (the universal image alone was about 26 of the
+# 30 minutes) and the least used, so a release now spends its time on the one
+# binary people actually install. macOS and Linux still run the test suite here, so
+# a source build for those systems is watched, and anyone on them can build the app
+# with `cargo tauri build`. Atria on Windows updates itself in place (updates.rs), so
+# the release page is only needed for a first install.
 on:
   pull_request:
     branches: [main]
@@ -87,19 +96,21 @@ jobs:
           retention-days: 7
 
   macos:
-    # The arm64 pool (macos-latest) regularly has no free machine and GitHub
-    # cancels the job after 15 minutes. Intel has its own queue and builds the
-    # same universal files. This image is offered until August 2027.
+    # v0.44.2 on: no files come out of this job. It is kept because the engine is
+    # Rust and macOS is a place people build it: `cargo test --release` here says the
+    # code still holds on Apple systems. No Tauri CLI, no bundle, no artifact.
+    # The arm64 pool (macos-latest) regularly has no free machine and GitHub cancels
+    # the job after 15 minutes, so Intel is kept — it is only tests now, and it waits
+    # less.
     runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Rust (stable + Apple targets)
+      - name: Install Rust (stable)
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Cache cargo registry and target
         uses: Swatinem/rust-cache@v2
@@ -107,52 +118,9 @@ jobs:
           workspaces: ". -> target"
           key: atria-rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'crates/**/Cargo.toml') }}
 
-      - name: Install Tauri CLI v2
-        run: npm install -g @tauri-apps/cli@^2
-
-      - name: Build atria-cli (Apple Silicon + Intel)
-        run: cargo build --release --locked -p atria-cli --target aarch64-apple-darwin --target x86_64-apple-darwin
-
-      - name: Build Atria (universal .dmg)
-        run: |
-          set -o pipefail
-          # Last, not first: on Intel this folder also holds Homebrew's cargo,
-          # which has no arm64 target.
-          export PATH="$PATH:$(npm prefix -g)/bin"
-          build() { tauri build --bundles dmg --target universal-apple-darwin 2>&1 | tee "$RUNNER_TEMP/tauri.log"; }
-          # macOS sometimes still holds the new disk image ("Resource busy").
-          # The program itself is built by then, so another try is short.
-          again() {
-            grep -q 'bundle_dmg.sh' "$RUNNER_TEMP/tauri.log" || return 1
-            for disk in $(hdiutil info | awk '/^\/dev\/disk[0-9]+[[:space:]]/ { print $1 }'); do hdiutil detach "$disk" -force || true; done
-            rm -f ../../target/universal-apple-darwin/release/bundle/macos/rw.*.dmg
-            sleep 15
-            build
-          }
-          build || again || again || {
-            # Repeat the end of the log on the run's summary page.
-            echo "::error title=tauri build::$(tail -n 40 "$RUNNER_TEMP/tauri.log" | perl -pe 's/\e\[[0-9;]*m//g; s/%/%25/g; s/\r//g; s/\n/%0A/')"
-            exit 1
-          }
-        working-directory: crates/atria-app
-
-      - name: Stage files
-        run: |
-          mkdir -p release-assets
-          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg release-assets/Atria-Dawn-macos.dmg
-          lipo -create -output release-assets/atria-cli \
-            target/aarch64-apple-darwin/release/atria-cli \
-            target/x86_64-apple-darwin/release/atria-cli
-          lipo -info release-assets/atria-cli
-          ls -la release-assets
-
-      - name: Keep files for the publish job
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-macos
-          path: release-assets/
-          if-no-files-found: error
-          retention-days: 7
+      # Failures are also shown as an annotation, readable without the log.
+      - name: Run all tests
+        run: bash scripts/ci-test.sh
 
   linux:
     # The oldest supported image keeps the glibc requirement low.
@@ -177,37 +145,27 @@ jobs:
           workspaces: ". -> target"
           key: atria-rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'crates/**/Cargo.toml') }}
 
-      - name: Install Tauri CLI v2
-        run: npm install -g @tauri-apps/cli@^2
+      - name: Install Node (UI tests only)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The interface tests run here in full, on the cheapest machine.
+      - name: Syntax-check frontend
+        run: for f in frontend/js/*.js tests/ui_harness.mjs; do node --check "$f" || exit 1; done
+      - name: Run UI harness
+        run: |
+          npm ci --prefix tests --ignore-scripts --no-audit --no-fund
+          node tests/ui_harness.mjs
+          node scripts/theme-contrast.mjs
 
       # Failures are also shown as an annotation, readable without the log.
       - name: Run all tests
         run: bash scripts/ci-test.sh
 
-      - name: Build atria-cli (release)
-        run: cargo build --release --locked -p atria-cli
-
-      - name: Build Atria (.deb + .AppImage)
-        env:
-          # Runners have no FUSE; the AppImage tools unpack themselves instead.
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: tauri build --bundles deb,appimage
-        working-directory: crates/atria-app
-
-      - name: Stage files
-        run: |
-          mkdir -p release-assets
-          cp target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage release-assets/
-          cp target/release/atria-cli release-assets/atria-cli-linux-x86_64
-          ls -la release-assets
-
-      - name: Keep files for the publish job
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-linux
-          path: release-assets/
-          if-no-files-found: error
-          retention-days: 7
+      # v0.44.2 on: this job builds and tests, and publishes nothing. The .deb and
+      # the .AppImage are not made any more; `tauri build --bundles deb,appimage`
+      # stays a local command for anyone who wants them.
 
   publish:
     needs: [windows, macos, linux]

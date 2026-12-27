@@ -556,6 +556,9 @@ mark.chat-hit.cur { background: var(--amber); color: #1b1330; }
 .project-chip svg.ic { width: 16px; height: 16px; }
 .project-chip > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The GitHub row of Settings → System. */
+/* the one sentence in the Update section that is not about a check */
+.fhint.upd-only { margin-block-start: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.fhint.upd-only b { color: var(--bright); }
 .gh-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: -4px; }
 .gh-link { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-text);
   font-size: 12.5px; text-decoration: none; }
@@ -1206,6 +1209,8 @@ label.set-row { cursor: pointer; }
 .shot-iris { --s-line: rgba(226, 214, 246, .2); --s-side: #0e0917; --s-rim: #b79bf0; --s-land: #0b0713; --s-glow: rgba(160, 130, 220, .32); --s-hi: linear-gradient(90deg, #c3a9f5, #f0e8ff 60%, #a98fe0); --s-box: #120c1c; background: radial-gradient(60% 34% at 50% 84%, rgba(150, 120, 210, .26), transparent 72%), linear-gradient(180deg, #07040d 0%, #1a1030 100%); }
 .shot-ember { --s-line: rgba(246, 228, 210, .2); --s-side: #1a100a; --s-rim: #f0a56a; --s-land: #150c07; --s-glow: rgba(230, 140, 70, .34); --s-hi: linear-gradient(90deg, #f2b27a, #fdeee2 60%, #d9773f); --s-box: #1d1209; background: radial-gradient(64% 38% at 50% 86%, rgba(220, 130, 60, .28), transparent 72%), linear-gradient(180deg, #0d0704 0%, #34180a 100%); }
 .shot-sakura { --s-line: rgba(70, 30, 45, .16); --s-side: #f9e9ef; --s-rim: #e08fb0; --s-land: #fbeef3; --s-glow: rgba(230, 160, 185, .5); --s-hi: linear-gradient(90deg, #b8446c, #e08fb0 60%, #a8799a); --s-box: #fff; background: radial-gradient(66% 40% at 50% 88%, rgba(230, 160, 185, .34), transparent 72%), linear-gradient(180deg, #fdeaf0 0%, #fffdfd 100%); }
+.shot-neon { --s-line: rgba(190, 240, 255, .22); --s-side: #0a0916; --s-rim: #2de2ff; --s-land: #07060e; --s-glow: rgba(45, 226, 255, .38); --s-hi: linear-gradient(90deg, #2de2ff, #ecfaff 55%, #ff5ecb); --s-box: #100e1f; background: radial-gradient(60% 36% at 42% 86%, rgba(45, 226, 255, .24), transparent 72%), radial-gradient(46% 30% at 72% 80%, rgba(255, 94, 203, .2), transparent 74%), linear-gradient(180deg, #05040b 0%, #171042 100%); }
+.shot-graphite { --s-line: rgba(238, 240, 242, .2); --s-side: #141516; --s-rim: #cfd4d9; --s-land: #101112; --s-glow: rgba(210, 216, 222, .22); --s-hi: linear-gradient(90deg, #e8ebed, #9aa1a8 60%, #cfd4d9); --s-box: #191a1c; background: radial-gradient(64% 38% at 50% 86%, rgba(210, 216, 222, .14), transparent 72%), linear-gradient(180deg, #0c0d0e 0%, #232628 100%); }
 .shot-claude .s-moon, .shot-linen .s-moon { display: none; }
 .shot-sakura .s-moon { display: none; }
 .shot-term { background: #1a1917; }
