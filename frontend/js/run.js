@@ -500,7 +500,8 @@ function paintOpenCards(run) {
     if (!card._t0) continue;
     const node = card.querySelector('.tool-state');
     if (!node) continue;
-    node.textContent = (card._base || t('Running…')) + ' · ' + tookText(Date.now() - card._t0);
+    const took = tookText(Date.now() - card._t0);
+    node.textContent = took ? (card._base || t('Running…')) + ' · ' + took : (card._base || node.textContent);
   }
 }
 // A run that says nothing for a quarter of a minute looks like a frozen window, and a frozen

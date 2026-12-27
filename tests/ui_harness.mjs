@@ -19,10 +19,12 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 let passed = 0;
 const failures = [];
+const failureNotes = [];   // the same lines with the got/want behind them, for the CI summary
 let area = '';
 function ok(name, cond, detail) {
   if (cond) { passed += 1; return; }
   failures.push(`${area}: ${name}`);
+  failureNotes.push(`${area}: ${name}${detail === undefined ? '' : ' — ' + JSON.stringify(detail)}`);
   console.log(`✗ ${area}: ${name}${detail === undefined ? '' : `\n    ${JSON.stringify(detail)}`}`);
 }
 const eq = (name, a, b) => ok(name, JSON.stringify(a) === JSON.stringify(b), { got: a, want: b });
@@ -215,7 +217,7 @@ async function launch(opts = {}) {
 }
 async function section(name, fn) {
   area = name;
-  try { await fn(); } catch (e) { failures.push(`${name}: ${e.message}`); console.log(`✗ ${name}: ${e.stack.split('\n').slice(0, 4).join('\n')}`); }
+  try { await fn(); } catch (e) { failures.push(`${name}: ${e.message}`); failureNotes.push(`${area}: ${name}: ${e.message}`); console.log(`✗ ${name}: ${e.stack.split('\n').slice(0, 4).join('\n')}`); }
 }
 const NOW = Date.now();
 const chatsFixture = () => [
@@ -2607,9 +2609,15 @@ await section('ثانیه‌های زنده و فریم واقعی', async () =>
   await a.emit('atria:tool_start', { id: 'x2', name: 'read_file', label: 'read', input: { path: '/tmp/b' } });
   await a.emit('atria:tool_start', { id: 'x3', name: 'read_file', label: 'read', input: { path: '/tmp/b' } });
   const states = () => a.$$('.tool-card').map((c) => (c.querySelector('.tool-state') || {}).textContent || '');
-  await sleep(1200);
-  ok('کارتِ باز ثانیه‌های خودش را می‌شمارد', states().length > 0 && states().every((x) => /· \d+ s$/.test(x)), states());
-  ok('کارتِ تکرار هم وقتش را می‌گیرد و یادداشتش را نگه می‌دارد', states().some((x) => /repeat/i.test(x) && /· \d+ s$/.test(x)), states());
+  // deterministic first: an hour-old card, painted on demand, must read the age it has
+  a.ev("document.querySelectorAll('.tool-card').forEach((c) => { c._t0 = Date.now() - 75000; }); paintOpenCards(st.run);");
+  const long = a.ev('tookText(75000)');
+  ok('کارتِ باز عمرِ خودش را می‌گیرد', states().length > 0 && states().every((x) => x.endsWith('· ' + long)), [states(), long]);
+  ok('کارتِ تکرار یادداشتش را نگه می‌دارد و زمان را رویش می‌گذارد', states().some((x) => /repeat/i.test(x) && x.endsWith('· ' + long)), states());
+  a.ev("document.querySelectorAll('.tool-card').forEach((c) => { c._t0 = Date.now(); });");
+  await sleep(1600);
+  ok('و در چرخشِ واقعیِ زمان هم عدد می‌شمارد', states().every((x) => /· \d+ s$/.test(x)), states());
+  a.ev('paintTally(st.run)');
   const tally = a.$('.live-tally');
   ok('و شمارنده می‌گوید چند فراخوانی و چند تکرار', tally && !tally.classList.contains('hidden') && /3 calls/.test(tally.textContent) && /1 the same twice/.test(tally.textContent), tally && tally.textContent);
   await a.emit('atria:tool_end', { id: 'x1', ok: true, output: 'ok' });
@@ -2621,7 +2629,7 @@ await section('ثانیه‌های زنده و فریم واقعی', async () =>
   const fa = await launch({ lang: 'fa', chats: chatsFixture() });
   await fa.say('سلام');
   await fa.emit('atria:tool_start', { id: 'p1', name: 'web_search', label: 's', input: { query: 'x' } });
-  await sleep(1200);
+  fa.ev('paintTally(st.run)');
   ok('شمارنده به فارسی هم نوشته می‌شود', /فراخوانی/.test(fa.$('.live-tally').textContent), fa.$('.live-tally').textContent);
   fa.close();
 });
@@ -2679,4 +2687,10 @@ await section('صف پیام', async () => {
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
+// On GitHub Actions every failure is also an annotation, so the reason is on the run's summary
+// page and can be read without the job log.
+if (process.env.GITHUB_ACTIONS) {
+  const clean = (x) => String(x).replace(/\r/g, '').replace(/\n/g, ' ').replace(/%/g, '%25').replace(/:/g, '%3A').slice(0, 500);
+  for (const f of failureNotes.slice(0, 12)) console.log(`::error title=ui_harness::${clean(f)}`);
+}
 process.exit(failures.length ? 1 : 0);
