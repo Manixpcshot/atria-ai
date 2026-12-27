@@ -4,7 +4,7 @@
  * result under it, and the keys that go with that (theme-terminal.css). */
 'use strict';
 
-const THEME_NAMES = { dawn: t('Dawn'), day: t('Day'), midnight: t('Midnight'), aurora: t('Aurora'), christmas: t('Christmas'), snow: t('Snow'), claude: t('Claude'), linen: t('Linen'), moss: t('Moss'), terminal: t('Terminal') };
+const THEME_NAMES = { dawn: t('Dawn'), day: t('Day'), midnight: t('Midnight'), aurora: t('Aurora'), christmas: t('Christmas'), snow: t('Snow'), claude: t('Claude'), linen: t('Linen'), moss: t('Moss'), iris: t('Iris'), ember: t('Ember'), sakura: t('Sakura'), terminal: t('Terminal') };
 function theme() { return THEMES.includes(st.settings.theme) ? st.settings.theme : 'dawn'; }
 function terminalOn() { return theme() === 'terminal'; }
 function setTheme(name, from) {
@@ -24,7 +24,8 @@ function paintTheme() {
   document.querySelectorAll('input[name="theme"]').forEach((x) => { x.checked = x.value === theme(); });
   paintWelcome();
   paintHints();
-  paintSnowman();   // the snowman only stands in the snowy designs
+  paintSnow();      // the snow only lies over the chat in the snowy designs
+  paintMarks();     // the one thing a design changes in place: which mark a model wears
   autosize();
   updateScrollButton();
 }

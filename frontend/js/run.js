@@ -26,15 +26,19 @@ function newRun(chat) {
     older: null,        // earlier answers to the same question
     view: liveViewEl(),
     timer: 0,
+    beat: Date.now(),     // the last word from the engine; a long silence is worth saying
+    calls: new Map(),     // name+input -> how often this run asked for the same thing
   };
 }
 function liveViewEl() {
   const now = h('span.live-now');
   const clock = h('span.run-time');
+  const wait = h('span.live-wait hidden', { attrs: { role: 'status' } });
+
   const typing = h('div.typing', { attrs: { role: 'status' } }, h('span.dots', null, mk('i'), mk('i'), mk('i')),
-    h('b.live-word', { text: workWord() }), now, clock, h('span.live-esc', { text: t('Esc to stop') }));
+    h('b.live-word', { text: workWord() }), now, clock, wait, h('span.live-esc', { text: t('Esc to stop') }));
   const stack = h('div.stack', null, typing);
-  return { wrap: h('div.msg.ai.live', null, aiMark(), stack), stack, typing, now, clock };
+  return { wrap: h('div.msg.ai.live', null, aiMark(), stack), stack, typing, now, clock, wait };
 }
 function setTyping(run, on) { setHidden(run.view.typing, !on); }
 // `what` is a command, a path or a query. It has its own direction, so the end
@@ -220,6 +224,12 @@ function onToolArgs(id, count) {
 function onToolStart(id, name, label, input) {
   live((run) => {
     toolPhase(run);
+    // The same call over and over is the shape of a stuck agent. Say it on the card, in the
+    // same words the engine gives back to the model.
+    const key = (name || '') + JSON.stringify(input === undefined ? '' : input);
+    const seen = (run.calls.get(key) || 0) + 1;
+    run.calls.set(key, seen);
+    if (seen > 1 && id) run.repeat = (run.repeat || 0) + 1;
     if (name === 'update_plan') { if (id) run.planIds.add(String(id)); return showPlan(run, input); }
     if (id) run.planIds.delete(String(id));
     let card = findCard(run, id);
@@ -232,7 +242,10 @@ function onToolStart(id, name, label, input) {
     item.desc = clip(toolDesc(name, input), 400);
     card._t0 = Date.now();
     paintToolInput(card);
-    setToolState(card, t('Running…'));
+    if (seen > 1) {
+      card.classList.add('again');
+      setToolState(card, t('A repeat of an earlier call — the answer is already above'));
+    } else setToolState(card, t('Running…'));
     paintGroup(run.group);
     setNow(run, item.title, clip(item.desc, 90));
   });
@@ -450,7 +463,25 @@ function startTurn(older) {
   }).catch((e) => failRun(errText(e)));
 }
 function tickRun(run) {
-  run.timer = setInterval(() => { run.view.clock.textContent = tookText(Date.now() - run.startedAt); }, 1000);
+  run.timer = setInterval(() => {
+    run.view.clock.textContent = tookText(Date.now() - run.startedAt);
+    paintQuiet(run);
+  }, 1000);
+}
+// A run that says nothing for a quarter of a minute looks like a frozen window, and a frozen
+// window is what makes people close the app. So the silence itself is said out loud, with the
+// one number that matters: how long it has been quiet.
+function paintQuiet(run) {
+  if (!run || run.waiting) return;
+  const quiet = Math.round((Date.now() - (run.beat || run.startedAt)) / 1000);
+  const node = run.view.wait;
+  if (!node) return;
+  if (quiet < 14) { setHidden(node, true); node.textContent = ''; return; }
+  setHidden(node, false);
+  node.textContent = quiet < 45
+    ? t('Nothing back for {0}', num(quiet) + 's')
+    : t('Nothing back for {0} — a web search or a long command can take this long. Esc stops it; the same question asked in a smaller piece usually answers.', num(quiet) + 's');
+  node.classList.toggle('long', quiet >= 45);
 }
 function stop() {
   if (!st.run) return;
@@ -458,6 +489,20 @@ function stop() {
   setNow(st.run, t('Stopping…'));
   setTyping(st.run, true);
   window.__atria.chat_stop().catch((e) => { els.btnStop.disabled = false; toast(t('Could not stop: {0}', errText(e)), 'err'); });
+}
+// A task that ran out of steps is not a task to redo. One new line from the user, and the
+// model sees everything it already found: it only has to finish what is left.
+function continueRun() {
+  const chat = currentChat();
+  if (st.sending || !chat) return;
+  const text = t('Finish what you started. Use what you already found here, do not repeat a search or a command that already answered, and keep to as few steps as you can.');
+  const message = { role: 'user', text, plain: text, ts: Date.now(), auto: true };
+  chat.messages.push(message);
+  saveChats(chat.id);
+  const node = messageEl(message);
+  node.classList.add('fresh');
+  els.messages.appendChild(node);
+  startTurn();
 }
 // Runs the last question again; an unfinished answer to it is replaced.
 function retryLast() {
@@ -605,7 +650,10 @@ function paintUsage() {
 /* ---------------- engine events ---------------- */
 
 function listenEvents() {
-  const on = (name, fn) => window.__atria.listen(name, (e) => fn((e && e.payload) || {}));
+  const on = (name, fn) => window.__atria.listen(name, (e) => {
+    if (st.run) st.run.beat = Date.now();
+    fn((e && e.payload) || {});
+  });
   const notify = () => { if (document.hasFocus && !document.hasFocus()) window.__atria.invoke('notify_run_done', {}).catch(() => {}); };
   on('atria:thinking', (p) => onThinking(p.delta));
   on('atria:text', (p) => onText(p.delta));

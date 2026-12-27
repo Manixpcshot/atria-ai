@@ -1,7 +1,7 @@
 /* Atria UI · state, storage and disk sync */
 'use strict';
 
-const THEMES = ['dawn', 'day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'terminal']; // the same list stands at the top of index.html
+const THEMES = ['dawn', 'day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'iris', 'ember', 'sakura', 'terminal']; // the same list stands at the top of index.html
 const DEFAULTS = {
   provider: 'atria',
   api_key: '',
@@ -18,6 +18,7 @@ const DEFAULTS = {
   auto_update: true, // look for a new version at start-up and say so
   code_access: 'auto', // or 'ask', 'read'
   temp: 0.7,
+  tier: '', // the chosen model config; '' means the numbers below are the person's own
   stream: true,
   system: PERSONA,
   max_tokens: 8192,

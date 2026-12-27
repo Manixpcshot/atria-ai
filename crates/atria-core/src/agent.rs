@@ -26,6 +26,18 @@ pub const MAX_ROUNDS: u32 = 64;
 const MAX_OUTPUT_CONTINUATIONS: u32 = 3;
 const CONTINUATION_PROMPT: &str = "Continue exactly from where the previous assistant message stopped at the output limit. Do not repeat already generated text. Finish the user's original request and preserve its format.";
 
+/// The same name and the same arguments are the same call.
+fn tool_key(name: &str, input: &serde_json::Value) -> String {
+    format!("{name}{input}")
+}
+
+/// What the model is told when it asks for a call it already made in this task.
+fn repeat_note(hits: u32, label: &str) -> String {
+    format!(
+        "[{label} already ran in this task {hits} time(s) and its answer is above. Calling it again gives the same result: change what you ask for, use another tool, or answer with what you have.]"
+    )
+}
+
 fn tool_is_enabled(tools: &[serde_json::Value], name: &str) -> bool {
     tools.iter().any(|tool| tool.get("name").and_then(serde_json::Value::as_str) == Some(name))
 }
@@ -255,6 +267,11 @@ pub async fn run_agent(
     // refuses the first one.
     let mut sees = cfg.kind != crate::client::ApiKind::DeepSeekWeb;
     let mut output_continuations = 0u32;
+    // Every call of this task, with its answer and how often it was asked again.
+    // Repeating the exact same search is how a run gets stuck: the model asks, gets
+    // the same page, asks again. The second time it is answered from here instead of
+    // from the network, with a line that tells it to move on.
+    let mut called: std::collections::HashMap<String, (String, bool, u32)> = std::collections::HashMap::new();
     // MCP servers run local commands, so their tools are only advertised under
     // the explicit Full Access opt-in. The catalog is resolved once per turn.
     let mcp_tools = if cfg.full_access_mode && !cfg.mcp_servers.is_empty() {
@@ -470,7 +487,11 @@ pub async fn run_agent(
                         input: input.clone(),
                     });
                     let tool_enabled = tool_is_enabled(&tools, &name);
-                    let res = if !tool_enabled {
+                    let key = tool_key(name, input);
+                    let res = if let Some((before, was_error, hits)) = called.get(&key).cloned() {
+                        called.insert(key.clone(), (before.clone(), was_error, hits + 1));
+                        ToolOutcome { output: format!("{before}\n\n{}", repeat_note(hits + 1, &label)), is_error: was_error }
+                    } else if !tool_enabled {
                         crate::tools::ToolOutcome {
                             output: format!("tool {name:?} is disabled in the current settings"),
                             is_error: true,
@@ -516,6 +537,7 @@ pub async fn run_agent(
                     } else {
                         execute_with_data_root(name, input, mem, root, data_root, false)
                     };
+                    called.entry(key).or_insert_with(|| (res.output.clone(), res.is_error, 0));
                     emit(AgentEvent::ToolEnd {
                         id: id.clone(),
                         name: name.clone(),
@@ -685,6 +707,17 @@ mod tests {
         assert_eq!(visible.len(), 1);
         assert_eq!(visible[0].plain_text(), "A long answer, part one. Part two.");
         assert!(visible[0].content.iter().all(|block| !matches!(block, Block::Thinking { .. })));
+    }
+
+    #[test]
+    fn the_same_call_twice_is_one_call_and_says_so() {
+        let a = tool_key("web_search", &serde_json::json!({ "query": "release notes" }));
+        let b = tool_key("web_search", &serde_json::json!({ "query": "release notes" }));
+        let c = tool_key("web_search", &serde_json::json!({ "query": "release assets" }));
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        let note = repeat_note(2, "Web search");
+        assert!(note.contains("2 time(s)") && note.contains("Web search") && note.contains("another tool"));
     }
 
     #[test]

@@ -226,7 +226,14 @@ function markdownEl(text) {
   window.md.renderAll(box, text || '');
   return box;
 }
-function aiMark() { return h('div.avatar', { attrs: { 'aria-hidden': 'true' } }, h('img', { src: 'logo.svg', alt: '' })); }
+// The answer carries the mark of the model that wrote it, in the shapes of the design that is
+// on: inline svg, so it takes the colours of the theme the way every other mark does.
+function aiMark() {
+  const box = h('div.avatar', { attrs: { 'aria-hidden': 'true' } });
+  box.innerHTML = markIcon(modelMark());
+  box.dataset.mark = modelMark();
+  return box;
+}
 
 function messageEl(m) {
   const text = msgText(m);
@@ -345,8 +352,17 @@ function endCardEl(m) {
     copy.appendChild(h('code', { text: clip(engineText(reason), 600), attrs: { dir: 'auto' } }));
   } else copy.appendChild(h('b', { text: t('You stopped the answer.') }));
   card.appendChild(copy);
-  if (!m.failed) card.appendChild(h('button.btn.retry-btn', { onclick: retryLast }, iconEl('retry'), m.error ? t('Try again') : t('Answer again')));
+  if (!m.failed) {
+    card.appendChild(h('button.btn.retry-btn', { onclick: retryLast }, iconEl('retry'), m.error ? t('Try again') : t('Answer again')));
+    // Out of steps or out of length: the work is half done, so the honest button is "continue".
+    if (ranOut(m.error)) card.appendChild(h('button.btn.retry-btn.go', { onclick: continueRun }, iconEl('forward'), t('Continue')));
+  }
   return card;
+}
+// Which errors mean "there was more to do" rather than "ask me again from the start".
+function ranOut(raw) {
+  const text = String(raw || '');
+  return /\(508\)|limit of 64 steps|output limit/i.test(text);
 }
 function explainRunError(raw) {
   const text = String(raw || '');

@@ -247,8 +247,12 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .stack { display: flex; flex-direction: column; min-width: 0; }
 .msg.ai .stack { flex: 1; gap: 12px; }
 .msg.user .stack { align-items: flex-end; max-width: 84%; gap: 6px; }
-.avatar { width: 28px; flex: none; padding-top: 1px; }
+/* The mark above an answer is the model's own, in the shapes of the design (marks.js). */
+.avatar { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: calc(9px * var(--round));
+  background: var(--accent-soft); color: var(--accent-text); }
+.avatar svg.ic { width: 17px; height: 17px; }
 .avatar img { display: block; width: 28px; height: 28px; border-radius: calc(8px * var(--round)); }
+.mp-mark[data-mark] svg.ic { width: 16px; height: 16px; color: var(--accent-text); }
 .bubble { min-width: 0; max-width: 100%; }
 .msg.user .bubble { padding: 9px 15px; border: 1px solid var(--line); border-radius: calc(16px * var(--round)); border-end-end-radius: calc(5px * var(--round)); background: var(--me); }
 .msg-imgs { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -465,88 +469,47 @@ pre.diff-lines { overflow: auto; font: 11.5px/1.75 var(--mono); user-select: tex
 .c-del { color: var(--c-del); }
 
 /* search inside the chat */
-/* ================= the snowman above the chat ================= */
-/* He stands at the head of the conversation and the chips under him are the whole game:
- * one click, the next thing happens to him. Balls are nested groups, so rolling him down
- * takes his hat and his arms with them. */
-.snow-band { position: relative; z-index: 3; display: flex; align-items: flex-start; gap: 14px;
-  flex: none; margin: 6px auto 0; width: min(var(--column), calc(100% - 48px)); padding: 8px 14px 10px;
-  border: 1px solid var(--line); border-radius: calc(16px * var(--round)); background: var(--chip);
-  backdrop-filter: blur(8px); box-shadow: var(--drop); }
-.snow-band:focus-within, .snow-band:has(.snow-man:hover) { border-color: var(--line-strong); }
-.snow-man { flex: none; width: 104px; height: 116px; padding: 0; border: 0; background: none; cursor: pointer;
-  transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
-.snow-man:hover { transform: translateY(-2px) rotate(-1.5deg); }
-.snow-man:active { transform: translateY(1px) scale(.98); }
-.snow-man svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.snow-man svg * { fill: none; stroke: var(--mid); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.snow-man svg g { display: contents; }
-.sn-ball { fill: var(--sheet); stroke: var(--line-strong); stroke-width: 1.4; }
-.sn-shadow { fill: rgba(var(--tint), .12); stroke: none; }
-.sn-b2, .sn-b1, .sn-b3 { display: none; }
-.snow-band .sn-b3 { display: inline; }
-.snow-band[data-balls="2"] .sn-b2, .snow-band[data-balls="3"] .sn-b2, .snow-band[data-balls="3"] .sn-b1 { display: inline; }
-.sn-arm { stroke: #9a7248; stroke-width: 1.7; }
-.sn-mitten { fill: var(--danger); stroke: var(--danger); }
-.sn-scarf { fill: var(--danger); stroke: var(--danger); }
-.sn-carrot { fill: var(--amber); stroke: var(--amber); }
-.sn-branch { stroke: #9a7248; }
-.sn-eye, .sn-smile, .sn-gasp, .sn-btn, .sn-twinkle, .sn-arm, .sn-mitten, .sn-scarf,
-.sn-hat, .sn-lamp, .sn-bird, .sn-gift { display: none; }
-.snow-band[data-arms="1"] .sn-arm, .snow-band[data-arms="2"] .sn-arm { display: inline; }
-.snow-band[data-arms="2"] .sn-mitten { display: inline; }
-.snow-band[data-scarf="1"] .sn-scarf { display: inline; }
-.snow-band[data-scarf="2"] .sn-scarf { display: inline; fill: var(--ok); stroke: var(--ok); }
-.snow-band[data-scarf="3"] .sn-scarf { display: inline; fill: var(--amber); stroke: var(--amber); }
-.snow-band[data-eyes="1"] .sn-eye { display: inline; fill: var(--ink); stroke: var(--ink); }
-.snow-band[data-eyes="2"] .sn-twinkle { display: inline; stroke: var(--ink); stroke-width: 1.3; }
-.snow-band[data-nose="1"] .sn-carrot { display: inline; fill: var(--amber); stroke: var(--amber); }
-.snow-band[data-nose="2"] .sn-branch { display: inline; stroke: #9a7248; }
-.snow-band[data-mouth="1"] .sn-smile { display: inline; stroke: var(--ink); stroke-width: 1.5; }
-.snow-band[data-mouth="2"] .sn-gasp { display: inline; fill: var(--ink); stroke: var(--ink); }
-.snow-band[data-buttons="1"] .sn-btn1, .snow-band[data-buttons="2"] .sn-btn1, .snow-band[data-buttons="2"] .sn-btn2,
-.snow-band[data-buttons="3"] .sn-btn1, .snow-band[data-buttons="3"] .sn-btn2, .snow-band[data-buttons="3"] .sn-btn3 {
-  display: inline; fill: var(--ink); stroke: var(--ink); }
-.snow-band[data-hat="1"] .sn-hat-top, .snow-band[data-hat="2"] .sn-hat-knit, .snow-band[data-hat="3"] .sn-hat-wreath { display: inline; }
-.sn-hat-crown { fill: var(--ink); stroke: var(--ink); }
-.sn-hat-band { stroke: var(--danger); stroke-width: 2.4; }
-.sn-hat-ball, .sn-hat-berry { fill: var(--danger); stroke: var(--danger); }
-.snow-band[data-bird="1"] .sn-bird { display: inline; }
-.sn-bird-body { fill: var(--sheet); stroke: var(--mid); }
-.sn-bird-head { fill: var(--amber); stroke: var(--mid); }
-.sn-bird-beak, .sn-bird-leg { stroke: var(--amber); stroke-width: 1.2; }
-.snow-band[data-lamp="1"] .sn-lamp { display: inline; }
-.sn-lamp-body { fill: var(--sheet); stroke: var(--mid); }
-.sn-lamp-glow { fill: var(--amber); stroke: var(--amber); }
-.sn-lamp-hook { stroke: var(--mid); stroke-width: 1.1; }
-.snow-band[data-gift="1"] .sn-gift { display: inline; }
-.sn-gift-box { fill: var(--accent-soft); stroke: var(--accent); }
-.sn-gift-ribbon, .sn-gift-bow { stroke: var(--accent); stroke-width: 1.3; }
-.snow-copy { display: grid; gap: 4px; min-width: 0; padding-top: 6px; }
+/* ================= the snow over the head of the chat ================= */
+/* One layer, drawn by snow.js: the flakes, the depth of the snow along the bottom, and the
+ * man that the swept snow makes in the middle. There is nothing to click — the cursor itself
+ * is the broom, so the band must never eat a click from the chat under it. */
+.snow-band { position: relative; z-index: 3; overflow: hidden; flex: none; height: 104px;
+  margin: 6px auto 0; width: min(var(--column), calc(100% - 48px));
+  border: 1px solid var(--line); border-radius: calc(16px * var(--round));
+  background: linear-gradient(180deg, var(--chip), var(--well)); backdrop-filter: blur(8px);
+  box-shadow: var(--drop); cursor: grab; outline: 0; }
+.snow-band:active { cursor: grabbing; }
+.snow-band:focus-visible { border-color: var(--accent); box-shadow: var(--drop), 0 0 0 3px var(--accent-soft); }
+.snow-field { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.sf-pile { fill: var(--sheet); stroke: var(--line-strong); stroke-width: 1.2; stroke-linejoin: round; }
+.sf-shadow { fill: rgba(var(--tint), .14); }
+.sf-flakes circle { fill: var(--bright); }
+.sf-base, .sf-torso, .sf-head { fill: var(--sheet); stroke: var(--line-strong); stroke-width: 1.3; }
+.sf-base, .sf-torso, .sf-head, .sf-arms, .sf-face, .sf-scarf { opacity: 0; transition: opacity .45s ease; }
+.snow-field.has-base .sf-base, .snow-field.has-torso .sf-torso, .snow-field.has-head .sf-head,
+.snow-field.has-arms .sf-arms, .snow-field.has-face .sf-face, .snow-field.has-scarf .sf-scarf { opacity: 1; }
+.sf-arms path { fill: none; stroke: #9a7248; stroke-width: 1.7; stroke-linecap: round; }
+.sf-face circle { fill: var(--ink); }
+.sf-nose { fill: var(--amber); }
+.sf-smile { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linecap: round; }
+.sf-scarf { fill: var(--danger); stroke: var(--danger); stroke-width: 1; }
+/* A run that has gone quiet says so; a call that repeats itself looks like one. */
+.live-wait { color: var(--amber); font-size: 12px; }
+.live-wait.long { color: var(--danger); }
+.live-wait.hidden { display: none; }
+.tool-card.again > .tool-head svg.ic { color: var(--amber); }
+.tool-card.again > .tool-state { color: var(--amber); }
+.btn.retry-btn.go svg.ic { transform: none; }
+.snow-copy { position: absolute; inset-inline-start: 14px; inset-block-start: 8px; display: grid; gap: 2px; max-width: min(78%, 44ch); pointer-events: none; }
 .snow-copy b { color: var(--bright); font-size: 13px; font-weight: 650; }
-.snow-hint { color: var(--soft); font-size: 12px; line-height: 1.6; }
-.snow-tray { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
-.snow-chip { display: flex; align-items: baseline; gap: 5px; padding: 3px 9px; border: 1px solid var(--line);
-  border-radius: 999px; background: var(--well); color: var(--mid); cursor: pointer; font: 500 11px/1.6 var(--font);
-  transition: background .18s, border-color .18s, color .18s; }
-.snow-chip i { font-style: normal; color: var(--faint); }
-.snow-chip b { font-weight: 650; }
-.snow-chip:hover { border-color: var(--line-strong); background: var(--hover); color: var(--bright); }
-.snow-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); }
-.snow-chip[aria-pressed="true"] i { color: var(--accent-text); opacity: .75; }
-/* A finished man is worth a little light of his own. */
+.snow-hint { color: var(--soft); font-size: 12px; line-height: 1.55; }
+/* A finished man is worth a little light of his own, and one nod. */
 [data-snow-full] .snow-band { border-color: var(--accent); box-shadow: var(--drop), 0 0 0 3px var(--accent-soft); }
-[data-snow-full] .snow-man { animation: snow-cheer 3.4s cubic-bezier(.2, .8, .2, 1) infinite; }
-@keyframes snow-cheer { 0%, 68%, 100% { transform: none; } 78% { transform: rotate(2.5deg); } 88% { transform: rotate(-2deg); } }
+.snow-field.has-scarf .sf-man { animation: snow-cheer 4.2s cubic-bezier(.2, .8, .2, 1) infinite; transform-origin: bottom center; transform-box: fill-box; }
+@keyframes snow-cheer { 0%, 72%, 100% { transform: none; } 82% { transform: rotate(2.2deg); } 92% { transform: rotate(-1.8deg); } }
 .chat:has(.chat-search:not(.hidden)) .snow-band { display: none; }
-@media (max-height: 700px) {
-  .snow-band { gap: 10px; margin-top: 2px; padding-block: 6px; }
-  .snow-man { width: 66px; height: 76px; }
-}
-@media (max-width: 760px) {
-  .snow-band { width: calc(100% - 32px); }
-  .snow-man { width: 62px; height: 72px; }
-}
+@media (max-height: 700px) { .snow-band { height: 84px; margin-top: 2px; } }
+@media (max-width: 760px) { .snow-band { width: calc(100% - 32px); height: 92px; } }
 
 /* The in-chat search bar sits on top of the band, so the band steps aside. */
 .chat-search { position: absolute; top: 12px; left: 50%; z-index: 20; display: flex; align-items: center; gap: 2px; width: min(440px, calc(100% - 32px)); padding-block: 5px; padding-inline: 12px 6px; border: 1px solid var(--line-strong); border-radius: calc(12px * var(--round)); background: var(--float); box-shadow: var(--shadow); transform: translateX(-50%); }
@@ -592,6 +555,18 @@ mark.chat-hit.cur { background: var(--amber); color: #1b1330; }
 .project-chip.set { color: var(--accent-text); }
 .project-chip svg.ic { width: 16px; height: 16px; }
 .project-chip > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tier-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.tier-card { display: flex; flex-direction: column; gap: 7px; padding: 13px 14px; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); background: var(--well); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.tier-card:hover { border-color: var(--line-strong); background: var(--hover); }
+.tier-card.on { border-color: rgba(var(--accent-rgb), .55); background: var(--accent-soft); }
+.tier-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.tier-head svg.ic { width: 17px; height: 17px; color: var(--soft); }
+.tier-card.on .tier-head svg.ic { color: var(--accent-text); }
+.tier-card b { color: var(--bright); font-weight: 650; }
+.tier-about { color: var(--soft); font-size: 12.5px; line-height: 1.7; }
+.tier-numbers { color: var(--mid); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.tier-numbers-box { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 620px) { .tier-numbers-box { grid-template-columns: 1fr; } }
 .toolset-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
 .toolset-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: calc(8px * var(--round)); background: none; color: var(--soft); font: 12.5px var(--font); cursor: pointer; }
 .toolset-chip:hover { background: var(--hover); color: var(--text); }
@@ -1220,7 +1195,12 @@ label.set-row { cursor: pointer; }
 .shot-claude { --s-line: rgba(56, 44, 30, .18); --s-side: #e9e4d9; --s-rim: #d9a37f; --s-land: #f7f2e9; --s-glow: rgba(214, 160, 120, .5); --s-hi: linear-gradient(90deg, #c05f3b, #b98a3c 60%, #7f5a3a); --s-box: #fbf9f5; background: linear-gradient(180deg, #f6efe4 0%, #f9f5ee 48%, #fdf6ec 100%); }
 .shot-linen { --s-line: rgba(28, 34, 42, .16); --s-side: #eef0f2; --s-rim: #b8c6d2; --s-land: #f8f9fa; --s-glow: rgba(150, 180, 200, .45); --s-hi: linear-gradient(90deg, #2f6b8f, #4d86a8 60%, #6b7f8c); --s-box: #fff; background: linear-gradient(180deg, #eef2f6 0%, #f7f8f9 50%, #fbfbfc 100%); }
 .shot-moss { --s-line: rgba(220, 236, 212, .18); --s-side: #0c100c; --s-rim: #8fae6a; --s-land: #0b0f0b; --s-glow: rgba(150, 190, 110, .3); --s-hi: linear-gradient(90deg, #a3c46e, #7fc3a8 60%, #6ea3c4); --s-box: #131812; background: radial-gradient(70% 40% at 50% 84%, rgba(120, 160, 90, .24), transparent 72%), linear-gradient(180deg, #070b06 0%, #16210f 100%); }
+/* the three new designs, as seen from far away */
+.shot-iris { --s-line: rgba(226, 214, 246, .2); --s-side: #0e0917; --s-rim: #b79bf0; --s-land: #0b0713; --s-glow: rgba(160, 130, 220, .32); --s-hi: linear-gradient(90deg, #c3a9f5, #f0e8ff 60%, #a98fe0); --s-box: #120c1c; background: radial-gradient(60% 34% at 50% 84%, rgba(150, 120, 210, .26), transparent 72%), linear-gradient(180deg, #07040d 0%, #1a1030 100%); }
+.shot-ember { --s-line: rgba(246, 228, 210, .2); --s-side: #1a100a; --s-rim: #f0a56a; --s-land: #150c07; --s-glow: rgba(230, 140, 70, .34); --s-hi: linear-gradient(90deg, #f2b27a, #fdeee2 60%, #d9773f); --s-box: #1d1209; background: radial-gradient(64% 38% at 50% 86%, rgba(220, 130, 60, .28), transparent 72%), linear-gradient(180deg, #0d0704 0%, #34180a 100%); }
+.shot-sakura { --s-line: rgba(70, 30, 45, .16); --s-side: #f9e9ef; --s-rim: #e08fb0; --s-land: #fbeef3; --s-glow: rgba(230, 160, 185, .5); --s-hi: linear-gradient(90deg, #b8446c, #e08fb0 60%, #a8799a); --s-box: #fff; background: radial-gradient(66% 40% at 50% 88%, rgba(230, 160, 185, .34), transparent 72%), linear-gradient(180deg, #fdeaf0 0%, #fffdfd 100%); }
 .shot-claude .s-moon, .shot-linen .s-moon { display: none; }
+.shot-sakura .s-moon { display: none; }
 .shot-term { background: #1a1917; }
 .shot-term i { right: 14px; height: 6px; border-radius: 1px; background: #9c978b; }
 .shot-term .s-me { top: 14px; left: 14px; height: 18px; background: #2a2723; box-shadow: inset -3px 0 #d97757; }

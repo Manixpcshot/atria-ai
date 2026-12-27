@@ -558,7 +558,9 @@ await section('حالت‌ها و دسترسی', async () => {
 await section('اتصال‌ها', async () => {
   const a = await launch({ chats: chatsFixture() });
   await a.click('#btnSettings');
-  eq('شش بخش، هرکدام با بدنهٔ خودش', a.$$('.stab').map((x) => !!a.$(`.stab-body[data-tab="${x.dataset.tab}"]`)), Array(6).fill(true));
+  eq('هفت بخش، هرکدام با بدنهٔ خودش', a.$$('.stab').map((x) => !!a.$(`.stab-body[data-tab="${x.dataset.tab}"]`)), Array(7).fill(true));
+  eq('نام بخش‌ها از همان‌جا می‌آید که فهرست‌شان در index.html است', a.$$('.stab').map((x) => x.dataset.tab), ['conn', 'behavior', 'tier', 'look', 'access', 'integrations', 'sys']);
+  ok('بخش کانفیگ مدل، کارت و عددهای خودش را دارد', !!a.$('#tierCards') && !!a.$('#tierMaxTok') && !!a.$('#tierCtx'));
   for (const tab of a.$$('.stab')) { await a.click(tab); ok('بخش ' + tab.dataset.tab, a.$('.stab-body.active').dataset.tab === tab.dataset.tab); }
   await a.click(a.$('.stab[data-tab="conn"]'));
   const before = a.of('secret_set').length;
@@ -1464,7 +1466,7 @@ await section('ظاهر: سپیده‌دم و ترمینال', async () => {
   broken.close();
 });
 
-await section('ده طراحی', async () => {
+await section('سیزده طراحی', async () => {
   const styles = read('frontend/styles.css'), themes = read('frontend/themes.css'), terminal = read('frontend/theme-terminal.css');
   const a = await launch();
   const root = a.w.document.documentElement;
@@ -1473,7 +1475,7 @@ await section('ده طراحی', async () => {
     /d\.theme = \[(.*?)\]\.includes/.exec(read('frontend/index.html'))[1].split(', ').map((x) => x.slice(1, -1)).sort(),
     a.$$('input[name="theme"]').map((x) => x.value), Object.keys(a.ev('THEME_NAMES')),
   ], [names.filter((x) => x !== 'dawn').sort(), names, names]);
-  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow|claude|linen|moss)"\]/.test(x)));
+  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow|claude|linen|moss|iris|ember|sakura)"\]/.test(x)));
   // The header of a code block has to stay with its buttons.
   ok('سربرگ کد به بالا چسبان است', /\.md \.code-head \{ position: sticky; z-index: \d+; top: 0; \}/.test(styles));
   ok('کد بلند همان‌جا ورق می‌خورد', /\.md \.code-lines \{ overflow: auto; max-height: [^;]+; \}/.test(styles));
@@ -1502,7 +1504,7 @@ await section('ده طراحی', async () => {
   // Text has to be readable in every one of them (WCAG, 4.5 to 1).
   const block = (css, head) => { const at = css.indexOf(head); return Object.fromEntries([...css.slice(at, css.indexOf('\n}', at)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])); };
   const base = block(styles, ':root {');
-  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], claude: [themes, '[data-theme="claude"] {'], linen: [themes, '[data-theme="linen"] {'], moss: [themes, '[data-theme="moss"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
+  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], claude: [themes, '[data-theme="claude"] {'], linen: [themes, '[data-theme="linen"] {'], moss: [themes, '[data-theme="moss"] {'], iris: [themes, '[data-theme="iris"] {'], ember: [themes, '[data-theme="ember"] {'], sakura: [themes, '[data-theme="sakura"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
   const light = (hex) => { const h = hex.length === 4 ? [...hex.slice(1)].map((x) => x + x) : hex.slice(1).match(/../g); const [r, g, b] = h.map((x) => parseInt(x, 16) / 255).map((x) => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
   const ratio = (x, y) => { const [p, q] = [light(x), light(y)].sort((m, n) => n - m); return (p + .05) / (q + .05); };
   const weak = [];
@@ -1515,7 +1517,7 @@ await section('ده طراحی', async () => {
     for (const ink of ['--c-kw', '--c-str', '--c-num', '--c-typ', '--c-add', '--c-del']) check(ink, '--code-bg', 4.5);
     check('--text', '--me', 4.5); check('--on-solid', '--solid', 4.5); check('--on-solid', '--solid-hover', 4.5); check('--white', '--accent-deep', 4.5);
   }
-  eq('نوشته‌ها در هر ده طراحی خوانا هستند', weak, []);
+  eq('نوشته‌ها در هر سیزده طراحی خوانا هستند', weak, []);
 });
 
 await section('حرکت‌ها', async () => {
@@ -2003,48 +2005,206 @@ await section('بازسازی جست‌وجو', async () => {
   a.close();
 });
 
+await section('گیر نکردن', async () => {
+  const a = await launch({ lang: 'en', chats: chatsFixture() });
+  await a.say('برو سرچ کن');
+  await a.emit('atria:tool_start', { id: 't1', name: 'web_search', label: 'web search', input: { query: 'rust 1.85 release notes' } });
+  await a.emit('atria:tool_end', { id: 't1', ok: true, output: '1. A\n   URL: https://a.com\n' });
+  await a.emit('atria:tool_start', { id: 't2', name: 'web_search', label: 'web search', input: { query: 'rust 1.85 release notes' } });
+  const last = a.$$('.tool-card').at(-1);
+  ok('تکرارِ همان فراخوانی روی کارتش نوشته می‌شود',
+    last.classList.contains('again') && /repeat/i.test(last.querySelector('.tool-state').textContent), last.querySelector('.tool-state').textContent);
+  await a.emit('atria:tool_end', { id: 't2', ok: true, output: '1. A\n   URL: https://a.com\n' });
+  // A window that says nothing for a minute has to say that it is waiting.
+  a.ev('st.run.beat = Date.now() - 60000; paintQuiet(st.run)');
+  ok('سکوت طولانی نوشته می‌شود', !a.hidden('.live-wait') && a.$('.live-wait').classList.contains('long') && /60s/.test(a.$('.live-wait').textContent), a.$('.live-wait').textContent);
+  await a.emit('atria:thinking', { delta: 'حالا پاسخ می‌دهم. ' });
+  a.ev('paintQuiet(st.run)');
+  ok('با یک خبر، نوشتهٔ انتظار می‌رود', a.hidden('.live-wait'));
+  await a.emit('atria:text', { delta: 'پاسخ' });
+  // A task that ran out of steps is continued, not begun again.
+  await a.say('سرچ کن');
+  await a.emit('atria:error', { message: 'api error (508): the task reached the limit of 64 steps' });
+  const btns = a.$$('.end-card .btn').map((x) => x.textContent.trim());
+  eq('کارت سقف، «ادامه» هم دارد', btns, ['Try again', 'Continue']);
+  const sends = a.of('chat_send').length;
+  await a.click(a.$$('.end-card .btn').at(-1));
+  const mine = () => a.saved().find((c) => c.id === a.st.currentId);
+  const auto = mine().messages.filter((m) => m.auto);
+  eq('ادامه، پرسش تازه می‌فرستد و پاسخ نیمه‌کاره را دور نمی‌ریزد',
+    [a.of('chat_send').length - sends, mine().messages.filter((m) => m.role === 'user').length, mine().messages.filter((m) => m.error).length], [1, 3, 1]);
+  eq('یک پیامِ ادامه، و همان جمله‌ای که به مدل گفته می‌شود', [auto.length, auto[0].role, /already found/.test(auto[0].text)], [1, 'user', true]);
+  await a.done('ادامهٔ پاسخ');
+  // Any other error keeps the one button it had.
+  const b = await launch({ lang: 'fa', chats: chatsFixture() });
+  await b.say('سلام');
+  await b.emit('atria:error', { message: 'api error (429): too many requests' });
+  eq('خطای دیگری، دکمهٔ ادامه ندارد', b.$$('.end-card .btn').map((x) => x.textContent.trim()), ['تلاش دوباره']);
+  b.close();
+  a.close();
+});
+
+await section('نشان مدل', async () => {
+  const a = await launch({ lang: 'en', chats: chatsFixture(), settings: { theme: 'dawn' } });
+  await a.say('سلام');
+  await a.done('پاسخ');
+  const href = () => a.$('.msg.ai .avatar use').getAttribute('href');
+  const shape = () => href().replace('#i-mk-', '');
+  const dawn = a.ev('JSON.stringify(themeMarks())');
+  ok('بالای پاسخ، یکی از سه نشانِ همین طراحی ایستاده', JSON.parse(dawn).includes(shape()), [dawn, shape()]);
+  const stable = shape();
+  a.ev('renderHistory("keep")');
+  eq('شکلِ یک مدل با دوباره‌کشیدن history عوض نمی‌شود', shape(), stable);
+  // A different model under the same design may wear a different shape; the same model never does.
+  eq('یک مدل همیشه یک شکل دارد', a.ev('modelMark(null, "gpt-5") === modelMark(null, "gpt-5")'), true);
+  const many = a.ev('new Set(["gpt-5","claude-4","llama-4","gemini-3","qwen-3"].map((m) => modelMark(null, m))).size');
+  ok('مدل‌های دیگرِ یک طراحی همه یک شکل ندارند', many > 1, many);
+  a.ev("setTheme('terminal')");
+  const term = a.ev('JSON.stringify(themeMarks())');
+  ok('با طراحی ترمینال، نشان در جای خودش عوض می‌شود', JSON.parse(term).includes(shape()), [term, shape()]);
+  eq('نشانِ قیف مدل هم از همان فهرست است', a.ev(`JSON.parse(${JSON.stringify(term)}).includes(els.mpMark.dataset.mark)`), true);
+  ok('هیچ <img>‌ای در آواتار نمانده', !a.$('.msg.ai .avatar').querySelector('img'));
+  a.close();
+});
+
+await section('کانفیگ مدل', async () => {
+  const ACCESS = ['tools_enabled', 'file_tools', 'terminal_tools', 'web_search_tools', 'github_tools', 'computer_tools', 'full_access_mode', 'autonomous_mode', 'codex'];
+  const a = await launch({ lang: 'en', chats: chatsFixture() });
+  await a.click('#btnSettings');
+  await a.click(a.$('.stab[data-tab="tier"]'));
+  const cards = a.$$('.tier-card');
+  eq('سه کانفیگ روی صفحه هست', cards.map((c) => c.dataset.tier), ['free', 'medium', 'pro']);
+  ok('کارت رایگان فکرکردن را خاموش می‌گوید', /No thinking block/.test(cards[0].textContent), cards[0].textContent.slice(0, 60));
+  const doors = () => JSON.stringify(ACCESS.map((k) => [k, a.settings()[k]]));
+  const before = doors();
+  await a.click(cards[0]);
+  eq('کارت رایگان هر چهار کلید را جابه‌جا می‌کند', [a.settings().thinking, a.settings().max_tokens, a.settings().context_tokens, a.settings().stream], [false, 1024, 8192, true]);
+  eq('کلیدهای صفحهٔ رفتار همان لحظه کشیده می‌شوند', [a.$('#thinkVal').checked, a.$('#maxTokVal').value, a.$('#ctxLimitVal').value], [false, '1024', '8192']);
+  ok('کانفیگ ذخیره می‌شود', a.settings().tier === 'free');
+  eq('چیپس نام کانفیگ را می‌گوید', [a.$('#tierPick').textContent.trim(), a.$('#tierPick').dataset.state], ['Free', 'exact']);
+  ok('یک کانفیگ هیچ دری را باز یا بسته نمی‌کند', doors() === before, [doors(), before]);
+  ok('صفحهٔ رفتار، همان کانفیگ را انتخاب‌شده نگه می‌دارد', a.$('.tier-card[data-tier="free"]').classList.contains('on'));
+  // A hand-moved number has to be visible, not hidden under the name of the config.
+  a.type('#tierMaxTok', '4096', 'change');
+  eq('عدد دستی، قیفِ رفتار را هم جابه‌جا می‌کند', a.$('#maxTokVal').value, '4096');
+  eq('و چیپس را دو رنگ می‌کند', a.$('#tierPick').dataset.state, 'partial');
+  ok('مدل دیگر جملهٔ کانفیگ را نمی‌شنود', a.ev('systemPromptFor(currentChat()).includes("[BUDGET MODE]")') === false);
+  await a.click(a.$('.tier-card[data-tier="pro"]'));
+  ok('کانفیگ حرفه‌ای فکرکردن را روشن می‌کند', a.settings().thinking === true && a.settings().max_tokens === 16384 && a.settings().context_tokens === 65536);
+  ok('و جملهٔ خودش را به مدل می‌گوید', a.ev('systemPromptFor(currentChat()).includes("[FULL MODE]")') === true);
+  eq('عدد دستیِ قبلی جایش را پس می‌دهد', [a.$('#maxTokVal').value, a.$('#tierMaxTok').value], ['16384', '16384']);
+  await a.click(a.$('.tier-card[data-tier="free"]'));
+  await a.click('#settingsX');
+  // The real proof: what leaves the window when a config is on.
+  await a.say('سلام');
+  const sent = a.last('chat_send').payload;
+  eq('کانفیگ رایگان با همان عددها به موتور می‌رود', [sent.max_tokens, sent.thinking, sent.temperature, sent.stream], [1024, false, 0.5, true]);
+  ok('و با جملهٔ خودش', sent.system.includes('[BUDGET MODE]') && sent.system.includes('free API key'), sent.system.slice(-80));
+  ok('بدون این‌که دری را باز کند', sent.tools_enabled === false && sent.full_access_mode === false && sent.file_tools === false);
+  const was = a.settings().tier;
+  a.ev('cycleTier()');
+  ok('چرخش، کانفیگ بعدی را می‌آورد', [was, a.settings().tier, a.settings().max_tokens], ['free', 'medium', 8192]);
+  eq('چیپس در نوار نوشتن هست', !!a.$('#tierPick'), true);
+  a.close();
+  // The config survives a reload, in Persian, with a menu that counts the three in numbers.
+  const b = await launch({ lang: 'fa', settings: { tier: 'free', thinking: false, max_tokens: 1024, context_tokens: 8192, temp: 0.5, stream: true } });
+  eq('چیپس فارسی', b.$('#tierPick').textContent.trim(), 'رایگان');
+  b.ev('openTierMenu()');
+  eq('منو سه ردیف دارد', b.$$('#tierMenu .access-option').map((x) => x.dataset.tier), ['free', 'medium', 'pro']);
+  ok('ردیف‌های منو عدد می‌گویند نه صفت', /فکرکردن/.test(b.$('#tierMenu .access-option .pm-copy small').textContent), b.$('#tierMenu .access-option .pm-copy small').textContent);
+  ok('و کارت‌های صفحه هم فارسی‌اند', /کلید API رایگان/.test(b.$('.tier-card[data-tier="free"]').textContent));
+  b.close();
+});
+
 await section('طراحی برفی و آدم‌برفی', async () => {
   const themes = read('frontend/themes.css'), motion = read('frontend/motion.css'), styles = read('frontend/styles.css');
+  const snowSrc = read('frontend/js/snow.js'), shell = read('frontend/index.html');
   ok('برف برفکیِ طراحی برفی دو لایه است', (themes.match(/\[data-theme="snow"\] \.dawn-snow::/g) || []).length, 2);
   ok('کاشی طراحی برفی اندازه و تکرار ثابت دارد', /background-repeat: repeat; background-size: 300px 420px/.test(themes));
   ok('برف طراحی برفی با transform می‌بارد', /@keyframes snowfall-snow \{ from \{ transform:/.test(motion) && /@keyframes snowfar-snow \{ from \{ transform:/.test(motion));
-  ok('با جست‌وجوی درون گفتگو آدم‌برفی کنار می‌رود', /\.chat:has\(\.chat-search:not\(\.hidden\)\) \.snow-band \{ display: none/.test(styles));
+  ok('با جست‌وجوی درون گفتگو نوار برف کنار می‌رود', /\.chat:has\(\.chat-search:not\(\.hidden\)\) \.snow-band \{ display: none/.test(styles));
   ok('آدم‌برفی کامل برف را تندتر می‌کند', /\[data-theme="snow"\]\[data-snow-full\] \.dawn-snow::before \{ animation-duration/.test(motion));
-  ok('آدم‌برفی پیش از هر چیز در صفحه هست', /id="snowBand"/.test(read('frontend/index.html')) && /\.snow-band \{/.test(styles));
+  // The old toy is really gone: no tray, no chips, no ten parts to click through.
+  const game = ['id="snowTray"', 'class="snow-chip"', '.snow-chip', 'data-part', 'id="snowMan"'];
+  ok('دیگر هیچ چیزی برای لباس‌کردن نیست', !game.some((needle) => shell.includes(needle) || styles.includes(needle)), game.filter((n) => shell.includes(n) || styles.includes(n)));
+  let oldGameLeft = false;
+  try { read('frontend/js/snowman.js'); oldGameLeft = true; } catch { /* gone, which is the point */ }
+  ok('و فایل قدیمی هم نمانده', !oldGameLeft && !snowSrc.includes('SNOW_PARTS') && !shell.includes('js/snowman.js'), oldGameLeft);
+  // One layer over the chat header, and it must never stand between a hand and the chat.
+  ok('یک لایه است، نه ده تکهٔ کلیک‌شدنی', /id="snowField"/.test(shell) && /\.snow-field \{[^}]*pointer-events: none/.test(styles.replace(/\n/g, ' ')));
+  ok('و تصویر آماده‌ای در آن نیست', !/<img/.test((shell.match(/<svg class="snow-field"[\s\S]*?<\/svg>/) || [''])[0]));
+  // The physics is four rules; a rewrite that drops one of them stops being snow.
+  ok('برف چهار قاعده دارد: افتادن، راندن، نشستن، ریختنِ گوداله',
+    /p\.vy \+= 26 \* step/.test(snowSrc) && /b\.vx \* 0\.9/.test(snowSrc)
+      && /f\.cols\[at\] = Math\.min\(SNOW_MAX_H, f\.cols\[at\] \+ SNOW_PACK\)/.test(snowSrc)
+      && /Math\.abs\(diff\) > 2\.6/.test(snowSrc));
+  ok('ارتفاع برف یک میدانِ ستون است، نه یک عدد', /const SNOW_COLS = 64/.test(snowSrc) && /cols: new Array\(SNOW_COLS\)\.fill\(0\)/.test(snowSrc));
+  ok('آدم‌برفی از همان گودال وسط خوانده می‌شود', /function snowBuilt/.test(snowSrc) && /snowMound\(f\)/.test(snowSrc)
+    && (snowSrc.match(/SNOW_STAGES = \[(\d+), (\d+), (\d+), (\d+)\]/) || [1, 2, 3, 4, 5]).slice(1).map(Number).every((v, i, xs) => !i || v > xs[i - 1]));
+  ok('سرِ برف با کلید هم حرکت می‌کند و با کلید حذف پاک می‌شود', /ArrowLeft: \[-1, 0\], ArrowRight: \[1, 0\]/.test(snowSrc) && /function snowReset/.test(snowSrc));
+  ok('حالت کم‌حرکت، برف را رها نمی‌کند بی‌اجازه', /less_motion === true/.test(snowSrc) && /if \(!snowFrame\) \{ snowStep\(0\.05\); snowPaint\(\); \}/.test(snowSrc));
+  ok('برفِ رو‌بیده در حافظهٔ همان پنجره می‌ماند', /const LS_SNOW = 'atria\.snow\.v1'/.test(snowSrc) && /localStorage\.setItem\(LS_SNOW/.test(snowSrc));
+  ok('و به همان جا وصل است که بقیه', /\['the snow', bindSnow\]/.test(read('frontend/js/boot.js')) && /paintSnow\(\);/.test(read('frontend/js/theme.js')));
+  const faWords = {};
+  for (const m of read('frontend/js/lang.fa.js').matchAll(/^  '((?:[^'\\]|\\.)*)': '((?:[^'\\]|\\.)*)',$/gm)) faWords[m[1]] = m[2];
+  const snowWords = ['Swept snow', 'Sweep the snow into a snowman', 'The finished snowman',
+    'He is standing there because of the snow you pushed here.', 'The snow was swept away'];
+  ok('هرچه نوار برف می‌گوید فارسی هم دارد', snowWords.every((k) => faWords[k] && /[\u0600-\u06FF]/.test(faWords[k])), snowWords.filter((k) => !faWords[k]));
 
-  // بیرون از طراحی برفی، جایی برای آدم‌برفی نیست.
+  // بیرون از طراحی برفی، جایی برای برف نیست.
   const plain = await launch({ settings: { theme: 'day' } });
-  ok('در طراحی روز آدم‌برفی پنهان است', plain.hidden('#snowBand'));
+  ok('در طراحی روز نوار برف پنهان است', plain.hidden('#snowBand'));
   plain.ev("setTheme('snow')");
-  ok('با طراحی برفی ظاهر می‌شود', !plain.hidden('#snowBand') && plain.$('#snowTray').children.length === plain.ev('SNOW_PARTS').length);
+  ok('با طراحی برفی ظاهر می‌شود', !plain.hidden('#snowBand') && !!plain.$('#snowField'));
   plain.close();
 
   const a = await launch({ settings: { theme: 'snow' }, chats: chatsFixture(), lang: 'en' });
   const band = a.$('#snowBand');
-  eq('chip‌ها به همان تعداد جزءند', a.$$('#snowTray .snow-chip b').map((x) => x.textContent.length > 0), a.ev('SNOW_PARTS').map(() => true));
-  a.ev("localStorage.setItem('atria.snowman.v1', JSON.stringify({ balls: 1, hat: 0, scarf: 0, arms: 0, eyes: 0, nose: 0, mouth: 0, buttons: 0, bird: 0, lamp: 0, gift: 0 }))");
-  a.ev('snowLoad(); paintSnowman()');
-  eq('یک گلوله، بی‌کلاه', [band.dataset.balls, band.dataset.hat], ['1', '0']);
-  ok('هنوز کامل نیست', !a.w.document.documentElement.hasAttribute('data-snow-full'));
-  await a.click('#snowMan');
-  eq('کلیک روی آدم‌برفی گلولهٔ بعدی را می‌افزاید', band.dataset.balls, '2');
-  await a.click('#snowTray .snow-chip');
-  eq('کلاه از روی تراش عوض می‌شود', [band.dataset.hat, JSON.parse(a.ev("localStorage.getItem('atria.snowman.v1')")).hat], ['1', 1]);
-  a.ev("Object.assign(snow(), { balls: 3, hat: 1, scarf: 1, arms: 1, eyes: 1, nose: 1, mouth: 1, buttons: 1, bird: 1, lamp: 1, gift: 0 }); paintSnowman()");
-  ok('تا آخرین چیز کامل نشده', !a.w.document.documentElement.hasAttribute('data-snow-full'));
-  await a.click('#snowTray .snow-chip:last-child');
-  ok('وقتی تمام شد، نور خودش را دارد', a.w.document.documentElement.hasAttribute('data-snow-full'));
-  ok('و برنامه همان لحظه می‌گوید', a.toasts().join(' ').includes('The snowman is finished'), a.toasts().join(' | '));
-  eq('زیرش هم همان را می‌گوید', a.$('#snowTitle').textContent, 'The finished snowman');
-  a.ev("Object.assign(snow(), { hat: 0 }); paintSnowman()");
-  ok('با یک جزء کم، نور می‌رود', !a.w.document.documentElement.hasAttribute('data-snow-full'));
-  // تراش در فارسی هم فارسی است.
-  const fa = await launch({ settings: { theme: 'snow' }, lang: 'fa' });
-  const chips = fa.$$('#snowTray .snow-chip').map((x) => x.textContent);
-  ok('برچسب تراش فارسی است', chips.length > 0 && chips.every((x) => /[\u0600-\u06FF]/.test(x)), chips.slice(0, 3));
-  ok('راهنمای آدم‌برفی فارسی است', /[\u0600-\u06FF]/.test(fa.$('#snowHint').textContent), fa.$('#snowHint').textContent);
-  fa.close();
+  a.ev('snowReset()');
+  ok('نوار یک لایهٔ بردار است و بی‌محتوا', !!a.$('svg.snow-field') && a.$('svg.snow-field').getAttribute('aria-hidden') === 'true');
+  a.ev('snowSeed(snow(), 40); snowPaint()');
+  ok('برف می‌بارد: دانه‌ها در لایه‌اند', a.$$('#sfFlakes circle').length, 40);
+  ok('هیچ دانه‌ای بیرون کادر نیست', a.$$('#sfFlakes circle').every((c) => Number(c.getAttribute('r')) >= 1), a.$('#sfFlakes circle').getAttribute('r'));
+  // Flat snow, then a broom moving it to the middle: that is the whole game.
+  a.ev('(() => { const f = snow(); for (let i = 0; i < SNOW_COLS; i++) f.cols[i] = 7; snowPaint(); })()');
+  const before = a.ev('Math.round(snowMound(snow()) * 10) / 10');
+  // A hand moving left to right, six times over: the snow that was flat ends up in the middle.
+  a.ev('(() => { const f = snow(); for (let pass = 0; pass < 6; pass++) for (let k = 0; k < 40; k++) { snowSweep(f.w * (0.10 + 0.40 * k / 39), f.h - 12, 16); snowStep(0.05); } snowPaint(); })()');
+  const moved = a.ev('Math.round(snowMound(snow()) * 10) / 10');
+  ok('روبدستی برف را جابه‌جا می‌کند', moved > before + 1, [before, moved]);
+  ok('برف از کناری که روبیدم کم و در وسط زیاد شده، نه از هیچ خلق',
+    a.ev('(() => { const f = snow(); return f.cols[5] < f.cols[Math.floor(SNOW_COLS / 2)] && f.cols[5] < 7; })()'),
+    a.ev('(() => { const f = snow(); return [f.cols[5], f.cols[Math.floor(SNOW_COLS / 2)]]; })()'));
+  // The man appears stage by stage out of that mound, and nothing else.
+  const stages = ['has-base', 'has-torso', 'has-head', 'has-scarf'];
+  for (const [n, height] of [[1, 13], [2, 25], [3, 37], [4, 47]]) {
+    a.ev('(() => { const f = snow(); for (let i = 0; i < SNOW_COLS; i++) f.cols[i] = ' + height + '; snowPaint(); })()');
+    eq('مرحلهٔ ' + n + ' از آدم‌برفی', [band.dataset.built, a.$('svg.snow-field').classList.contains(stages[n - 1])], [String(n), true]);
+  }
+  ok('آدم‌برفی کامل، نور خودش را دارد', a.w.document.documentElement.hasAttribute('data-snow-full'));
+  ok('و برنامه یک بار می‌گوید', a.toasts().filter((x) => x.includes('The snowman is finished')).length, 1);
+  eq('تیتر هم همان را می‌گوید', a.$('#snowTitle').textContent, 'The finished snowman');
+  ok('گلوله‌ها اندازهٔ گودال را دارند', a.ev('Number(els.sfBase.getAttribute("r")) > 10 && Number(els.sfHead.getAttribute("r")) < Number(els.sfBase.getAttribute("r"))'));
+  ok('بدنه‌ها روی هم نشسته‌اند', a.ev('Number(els.sfHead.getAttribute("cy")) < Number(els.sfBase.getAttribute("cy"))'));
+  a.ev('(() => { const f = snow(); for (let i = 0; i < SNOW_COLS; i++) f.cols[i] = 3; snowPaint(); })()');
+  ok('برفِ کم، آدم‌برفی را هم کم می‌کند', [band.dataset.built, a.w.document.documentElement.hasAttribute('data-snow-full')], ['0', false]);
+  // What was swept stays swept.
+  a.ev('(() => { const f = snow(); for (let i = 0; i < SNOW_COLS; i++) f.cols[i] = 30; snowSave(); })()');
+  const kept = a.ev('JSON.parse(localStorage.getItem("atria.snow.v1")).cols.length');
+  eq('میدان ستون‌ها ذخیره می‌شود', kept, 64);
+  a.ev('snowField = null; snowLoad();');
+  eq('و همان‌طور برمی‌گردد', a.ev('Math.round(snowMound(snow()))'), 30);
+  a.ev('snowReset()');
+  ok('و پاک می‌شود', [a.ev('snowMound(snow())'), a.ev("localStorage.getItem('atria.snow.v1')"), band.dataset.built], [0, null, '0']);
   a.close();
+
+  const fa = await launch({ settings: { theme: 'snow' }, lang: 'fa' });
+  fa.ev("setTheme('snow')");
+  ok('راهنمای برف فارسی است', /[\u0600-\u06FF]/.test(fa.$('#snowHint').textContent), fa.$('#snowHint').textContent);
+  ok('تیترش هم', fa.$('#snowTitle').textContent, 'برفِ روبیده');
+  fa.ev('(() => { const f = snow(); for (let i = 0; i < SNOW_COLS; i++) f.cols[i] = 47; snowPaint(); })()');
+  ok('و پایانِ کار فارسی می‌گوید', fa.toasts().join(' ').includes('آدم‌برفی کامل شد'), fa.toasts().join(' | '));
+  fa.close();
 });
 
 area = 'دستهٔ ابزارها';
@@ -2127,11 +2287,111 @@ area = 'دستهٔ ابزارها';
   ok('هیچ ردیفِ دست‌نخورده‌ای از دسته‌ها جا نمانده', /openToolsetMenu\(\)[\s\S]*?for \(const one of TOOLSETS\)/.test(ts));
 }
 
+area = 'نشان مدل';
+{
+  const mk = read('frontend/js/marks.js');
+  const sheet = read('frontend/styles.css');
+  const faNames = {};
+  for (const m of read('frontend/js/lang.fa.js').matchAll(/^  '((?:[^'\\]|\\.)*)': '((?:[^'\\]|\\.)*)',$/gm)) faNames[m[1]] = m[2];
+  const list = (read('frontend/js/state.js').match(/const THEMES = \[([^\]]*)\]/) || ['', ''])[1].split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean);
+  const shell = read('frontend/index.html');
+  const msgs = read('frontend/js/messages.js');
+  const mods = read('frontend/js/models.js');
+  const sets = [...mk.matchAll(/([a-z]+): \[([^\]]*)\]/g)].filter((m) => list.includes(m[1]));
+  eq('هر طراحی سه نشان خودش را دارد', sets.map((m) => m[1]).sort(), [...list].sort());
+  // A design is only finished when its tile, its name and its mark all exist.
+  const tiles = [...shell.matchAll(/<input type="radio" name="theme" value="([a-z]+)">/g)].map((m) => m[1]);
+  eq('هر سیزده طراحی، قیف خودش را در تنظیمات دارد', tiles, list);
+  ok('هر قیف، رنگ‌های خودش را در stylesheet دارد', list.every((x) => sheet.includes('.shot-' + (x === 'terminal' ? 'term' : x) + ' {')),
+    list.filter((x) => !sheet.includes('.shot-' + (x === 'terminal' ? 'term' : x) + ' {')));
+  const shown = Object.fromEntries([...read('frontend/js/theme.js').matchAll(/([a-z]+): t\('([A-Z][^']*)'\)/g)].map((m) => [m[1], m[2]]));
+  ok('نام هر سیزده طراحی فارسی دارد', list.every((x) => shown[x] && faNames[shown[x]] && /[\u0600-\u06FF]/.test(faNames[shown[x]])),
+    list.filter((x) => !faNames[shown[x] || '']));
+  ok('هیچ دو طراحی‌ای همان سه شکل را ندارند', new Set(sets.map((m) => m[2].replace(/\s/g, ''))).size === sets.length);
+  const shapes = (mk.match(/MARK_SHAPES = \[([^\]]*)\]/) || ['', ''])[1].split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean);
+  const shapeNames = (raw) => raw.split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean);
+  eq('و هر سه، شکلِ شناخته‌شده است', sets.map((m) => shapeNames(m[2]).length), sets.map(() => 3));
+  ok('هیچ شکلی بیرون از فهرست شکل‌ها نیست', sets.every((m) => shapeNames(m[2]).every((x) => shapes.includes(x))),
+    sets.flatMap((m) => shapeNames(m[2]).filter((x) => !shapes.includes(x))));
+  ok('شکل‌های تازه، همگی در اسپرایت صفحه‌اند', shapes.every((x) => shell.includes(`id="i-mk-${x}"`)), shapes.filter((x) => !shell.includes(`id="i-mk-${x}"`)));
+  ok('نشانِ مدل از نام مدل و اتصالش می‌آید، نه از شانس', /markHash\(key\)/.test(mk) && /const key = \[/.test(mk));
+  ok('آدم‌برفی… یعنی پاسخ، نشان درون‌خطی دارد نه تصویر آماده', /box.innerHTML = markIcon/.test(msgs) && !/avatar[^)]*h\('img'/.test(msgs.split('function aiMark')[1].split('\n}')[0]));
+  ok('قیف مدل برای سرویس بی‌نشانه همان شکل را می‌گیرد', /els\.mpMark\.dataset\.mark = modelMark\(conn\)/.test(mods) && /brandMark\(conn\)/.test(mods));
+  ok('و با عوض‌شدن طراحی، نشان‌ها در جای خود عوض می‌شوند', /paintMarks\(\);/.test(read('frontend/js/theme.js')) && /function paintMarks/.test(mk));
+  ok('نشانه‌ها فایل خودشان را دارند و بار می‌شوند', shell.includes('src="js/marks.js"') && shell.indexOf('js/marks.js') < shell.indexOf('js/boot.js'));
+}
+
+area = 'کانفیگ مدل';
+{
+  const tr = read('frontend/js/tiers.js');
+  const shell = read('frontend/index.html');
+  const sheet = read('frontend/styles.css');
+  const defaults = read('frontend/js/state.js');
+  const runSrc = read('frontend/js/run.js');
+  const rust = read('crates/atria-app/src/commands.rs');
+  const context = read('frontend/js/context.js');
+  // The three configs are data, and every number the interface shows comes from that one table.
+  ok('سه کانفیگ، هرکدام با عددهایش', (tr.match(/key: '(free|medium|pro)'/g) || []).length === 3);
+  const tuples = [...tr.matchAll(/values: \{([^}]*)\}/g)].map((m) => m[1].replace(/\s+/g, ' ').trim());
+  eq('هیچ دو کانفیگی مثل هم نیستند', new Set(tuples).size, 3);
+  const free = tuples[0];
+  ok('کانفیگ رایگان واقعاً کم‌خرج است: بدون فکر، سقف کوتاه، تاریخچهٔ کوچک',
+    /thinking: false/.test(free) && Number((free.match(/max_tokens: (\d+)/) || [])[1]) <= 1536
+      && Number((free.match(/context_tokens: (\d+)/) || [])[1]) <= 12288, free);
+  ok('کانفیگ‌ها از کوتاه به بلند چیده شده‌اند',
+    [...tr.matchAll(/max_tokens: (\d+)/g)].map((m) => +m[1]).every((v, i, xs) => !i || v >= xs[i - 1]),
+    [...tr.matchAll(/max_tokens: (\d+)/g)].map((m) => +m[1]));
+  // A config that is only a label in the interface would be a lie: the model has to hear it.
+  ok('هر کانفیگ جمله‌ای به مدل می‌گوید', (tr.match(/note: '\[[A-Z ]+MODE\]/g) || []).length === 3);
+  ok('و همان جمله به دستور سیستم می‌رسد', /tierByKey\(tierKey\(\)\)/.test(context) && /function systemPromptFor/.test(context));
+  // The engine already takes these numbers and the system text; a fourth field repeating them
+  // would be a second source of truth, waiting to disagree with the first.
+  ok('کانفیگ از همان فیلدهای درخواست به موتور می‌رسد', /Number\(s\.max_tokens\)/.test(runSrc)
+    && /thinking: !!s\.thinking/.test(runSrc) && /system: systemPromptFor\(chat, context\.summary\)/.test(runSrc));
+  ok('و یک کلید پنهای در درخواست نیست', !/tier: st\.settings\.tier/.test(runSrc) && !/pub tier: String/.test(rust));
+  ok('در پیش‌فرض‌های ذخیره‌شده جایی دارد', /tier: ''/.test(defaults));
+  // The balanced card is the window as it has always been: adding the section cannot
+  // quietly change how an existing answer comes out.
+  const def = (k) => Number((defaults.match(new RegExp(k + ': (\\S+),')) || [])[1]);
+  eq('کانفیگ متوسط همان عددهای پیش‌فرض است', [def('max_tokens'), def('context_tokens'), def('temp')], [8192, 32768, 0.7]);
+  ok('و فکرکردن پیش‌فرض روشن است', /thinking: true/.test(defaults));
+  // The point of the section is that it is not a secret second source of truth.
+  ok('کانفیگ فقط همان کلیدهای رفتار را جابه‌جا می‌کند',
+    ['thinking', 'max_tokens', 'context_tokens', 'temp', 'stream'].every((k) => tr.includes(k + ':'))
+      && !/st\.settings\.(tools_enabled|file_tools|terminal_tools|web_search_tools|github_tools|computer_tools|full_access_mode|autonomous_mode) =/.test(tr)
+      && !/st\.settings\.codex =/.test(tr));
+  ok('دو عددِ صفحهٔ کانفیگ، همان دو کلید را می‌نویسند',
+    /bindNumber\(els\.tierMaxTok, 'max_tokens'/.test(read('frontend/js/settings.js'))
+      && /bindNumber\(els\.tierCtx, 'context_tokens'/.test(read('frontend/js/settings.js'))
+      && /tierMaxTok: 'max_tokens', tierCtx: 'context_tokens'/.test(tr));
+  const need = ['id="tierPick"', 'id="tierMenu"', 'id="tierCards"', 'data-tab="tier"', 'src="js/tiers.js"'];
+  ok('چیپس، منو، کارت‌ها، بخش و اسکریپت در صفحه هست', need.every((needle) => shell.includes(needle)), need.filter((n) => !shell.includes(n)));
+  const pane = (shell.match(/<div class="stab-body tier"[\s\S]*?\n        <\/div>/) || [''])[0];
+  ok('عدد در HTML دست‌نویس نشده، از جدول می‌آید', !/\d{3,}/.test(pane.replace(/min="\d+"|max="\d+"|step="\d+"/g, '')), pane.match(/\d{3,}/g));
+  ok('کارت‌ها استایل خودشان را دارند', sheet.includes('.tier-cards') && sheet.includes('.tier-card.on') && sheet.includes('.tier-numbers'));
+  ok('به‌مثل بقیه وصل است', /\['model config', bindTier\]/.test(read('frontend/js/boot.js'))
+    && /for \(const one of TIERS\) PALETTE_COMMANDS\.push/.test(read('frontend/js/chats.js'))
+    && /\['tier', t\('Choose how hard the model should work'\)/.test(read('frontend/js/composer.js')));
+  const faWords = {};
+  for (const m of read('frontend/js/lang.fa.js').matchAll(/^  '((?:[^'\\]|\\.)*)': '((?:[^'\\]|\\.)*)',$/gm)) faWords[m[1]] = m[2];
+  const tierWords = ['Free', 'Medium', 'Pro', 'Model config', 'How hard should it work?',
+    'thinking {0} · answer up to {1} tokens · history {2}',
+    'For a free API key. No thinking block, short answers, a small history — the fewest tokens a useful answer can cost.'];
+  ok('هرچه کانفیگ می‌گوید فارسی هم دارد', tierWords.every((k) => faWords[k] && /[\u0600-\u06FF]/.test(faWords[k])),
+    tierWords.filter((k) => !faWords[k]));
+}
+
 area = 'قرارداد با موتور';
 eq('همهٔ فراخوانی‌ها با امضای Rust جورند', [...contractErrors], []);
 ok('امضاها درست خوانده شدند', COMMANDS.size >= 50 && COMMANDS.get('schedule_ack')[0].name === 'ranAt' && STRUCTS.get('ChatPayload').length >= 20 && STRUCTS.get('ScheduledJob').length >= 5, [COMMANDS.size, [...STRUCTS]]);
 const agent = read('crates/atria-core/src/agent.rs');
 ok('سقف ۶۴ مرحله که رابط می‌گوید همان سقف موتور است', /MAX_ROUNDS: u32 = 64/.test(agent));
+// The same call made twice is what a stuck agent does; the engine answers it with the first
+// answer and a sentence, instead of burning the ceiling. (Rust is not compiled in this sandbox:
+// this check reads the source, the tests for it run in CI.)
+ok('موتور تکرار همان فراخوانی را با جواب قبلی پاسخ می‌دهد',
+  /fn tool_key\(name: &str, input: &serde_json::Value\)/.test(agent) && /already ran in this task/.test(agent)
+    && /called\.entry\(key\)/.test(agent) && /HashMap<String, \(String, bool, u32\)>/.test(agent));
 ok('مهلت ۱۰ دقیقه‌ای که رابط می‌گوید همان مهلت موتور است', /COMMAND_TIMEOUT_SECS: u64 = 600/.test(read('crates/atria-core/src/tools.rs')) && /at most 10 minutes/.test(read('frontend/index.html')));
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

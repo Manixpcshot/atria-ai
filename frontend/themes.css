@@ -272,3 +272,88 @@
 }
 :root[data-theme="moss"][data-contrast="more"] { --line: rgba(230, 244, 222, .24); --line-strong: rgba(230, 244, 222, .42); --soft: #a9b6a2; --dim: #a1aea9; --faint: #98a591; --mid: #cbd6c3; --edge: #98a591; --text: #e0e9da; --ink: #eef4e8; }
 [data-theme="moss"] .dawn::before { background: radial-gradient(52% 30% at 50% 82%, rgba(150, 190, 120, .12), transparent); }
+
+/* iris: a violet night, the colour of the flower at dusk. */
+[data-theme="iris"] {
+  --indigo: #b9a2f2; --rose: #d8b6ea; --amber: #f2e9ff;
+  --grad: linear-gradient(135deg, #e7ddfb 0%, #a98fe0 100%);
+  --bg: #0b0713; --side: #0e0917; --field: #0e0917; --raise: #191026; --float: #1d1329;
+  --line: rgba(226, 214, 246, .12); --line-strong: rgba(226, 214, 246, .22); --line-hover: rgba(226, 214, 246, .38);
+  --hover: rgba(226, 214, 246, .06); --press: rgba(226, 214, 246, .12);
+  --bright: #f6f1ff; --text: #ddd3ef; --soft: #a698c0; --dim: #9185a8;
+  --accent: #b79bf0; --accent-text: #cbb8f7; --accent-soft: rgba(183, 155, 240, .14); --solid: #d9c9f8; --solid-hover: #e9deff;
+  --ok: #8fd39a; --warn: #e8c37a; --bad: #ec9188;
+  --shadow: 0 24px 64px rgba(4, 0, 12, .8), 0 0 0 1px rgba(226, 214, 246, .04);
+  --tint: 226, 214, 246; --accent-rgb: 183, 155, 240; --ok-rgb: 143, 211, 154; --warn-rgb: 232, 195, 122; --bad-rgb: 236, 145, 136; --amber-rgb: 232, 214, 250;
+  --white: #f6f1ff; --ink: #ece5fa; --mid: #c8bcdd; --faint: #84789c; --edge: #766b8c; --on-solid: #170f24;
+  --cyan: #8ad8d0; --violet: #cbaae8; --ok-text: #b6e6bd; --warn-text: #f4dca8; --bad-text: #f8c6c0; --link: #c0a9f8; --code-ink: #e6cba8;
+  --danger: #dd7168; --danger-hover: #ec9188; --accent-deep: #2a1f42;
+  --sheet: #120c1c; --me: #1e1530; --pop: #221737; --ask: #1c1430; --chip: rgba(14, 9, 23, .8); --well: rgba(6, 2, 14, .45); --veil: rgba(4, 0, 12, .72); --code-bg: #0d0817;
+  --drop: 0 10px 34px rgba(4, 0, 12, .6); --brand: linear-gradient(90deg, #c3a9f5, #f0e8ff 60%, #a98fe0); --knob: #fff;
+  --c-kw: #c9b2f7; --c-str: #e6cba8; --c-num: #9fc8f2; --c-typ: #8ad8d0; --c-add: #8fd39a; --c-del: #ec9188; --link-hover: #ded0ff;
+  --card: rgba(226, 214, 246, .04); --shade: rgba(4, 0, 12, .4);
+  --sky-glow: radial-gradient(60% 34% at 50% 84%, rgba(150, 120, 210, .2), transparent 72%);
+  --sky: linear-gradient(180deg, #07040d 0%, #0d0718 55%, #1a1030 84%);
+  --rim: linear-gradient(90deg, transparent 27%, rgba(170, 140, 225, .45) 38%, #ece2ff 50%, rgba(170, 140, 225, .45) 62%, transparent 73%);
+  --rim-glow: linear-gradient(90deg, transparent 28%, rgba(160, 130, 215, .32) 40%, rgba(226, 210, 250, .55) 50%, rgba(160, 130, 215, .32) 60%, transparent 72%);
+  --land: radial-gradient(38% 9% at 50% 0, #1a1030, transparent), #0b0713;
+}
+:root[data-theme="iris"][data-contrast="more"] { --line: rgba(238, 230, 252, .26); --line-strong: rgba(238, 230, 252, .44); --soft: #b6a9cd; --dim: #ab9ec2; --faint: #9c8fb2; --mid: #d6cce8; --text: #e9e2f8; --ink: #f2ecfd; }
+[data-theme="iris"] .dawn::before { background: radial-gradient(52% 30% at 50% 82%, rgba(160, 130, 220, .16), transparent); }
+
+/* ember: a dark room with one fire in it. */
+[data-theme="ember"] {
+  --indigo: #f0a56a; --rose: #e58f7a; --amber: #f6c67a;
+  --grad: linear-gradient(135deg, #f8d9ae 0%, #d9773f 100%);
+  --bg: #150c07; --side: #1a100a; --field: #1a100a; --raise: #241610; --float: #2a1b13;
+  --line: rgba(246, 228, 210, .12); --line-strong: rgba(246, 228, 210, .23); --line-hover: rgba(246, 228, 210, .4);
+  --hover: rgba(246, 228, 210, .06); --press: rgba(246, 228, 210, .12);
+  --bright: #fdeee2; --text: #ecd8c8; --soft: #bda08b; --dim: #b19279;
+  --accent: #f0a56a; --accent-text: #f6c294; --accent-soft: rgba(240, 165, 106, .14); --solid: #f7c99b; --solid-hover: #ffe0bd;
+  --ok: #9fd08a; --warn: #f0c473; --bad: #ef9085;
+  --shadow: 0 24px 64px rgba(6, 2, 0, .82), 0 0 0 1px rgba(246, 228, 210, .04);
+  --tint: 246, 228, 210; --accent-rgb: 240, 165, 106; --ok-rgb: 159, 208, 138; --warn-rgb: 240, 196, 115; --bad-rgb: 239, 144, 133; --amber-rgb: 246, 198, 122;
+  --white: #fdeee2; --ink: #f5e5d7; --mid: #d8c1ad; --faint: #997c69; --edge: #8a6e5c; --on-solid: #1a0d05;
+  --cyan: #86cfc4; --violet: #d5a8dc; --ok-text: #c0e6b1; --warn-text: #f8dda8; --bad-text: #f8c3bb; --link: #f0b98a; --code-ink: #f2d2a0;
+  --danger: #e07a6d; --danger-hover: #ef9085; --accent-deep: #3a2114;
+  --sheet: #1d1209; --me: #2b1b11; --pop: #33200f; --ask: #2a1a10; --chip: rgba(22, 13, 8, .8); --well: rgba(8, 3, 0, .45); --veil: rgba(6, 2, 0, .74); --code-bg: #120904;
+  --drop: 0 10px 34px rgba(6, 2, 0, .6); --brand: linear-gradient(90deg, #f2b27a, #fdeee2 60%, #d9773f); --knob: #fff;
+  --c-kw: #d5a8dc; --c-str: #f2c98d; --c-num: #8ec7ee; --c-typ: #86cfc4; --c-add: #9fd08a; --c-del: #ef9085; --link-hover: #ffd9b0;
+  --card: rgba(246, 228, 210, .04); --shade: rgba(6, 2, 0, .42);
+  --sky-glow: radial-gradient(64% 38% at 50% 86%, rgba(220, 130, 60, .22), transparent 72%);
+  --sky: linear-gradient(180deg, #0d0704 0%, #180d06 52%, #34180a 84%);
+  --rim: linear-gradient(90deg, transparent 26%, rgba(230, 150, 80, .5) 38%, #ffdcae 50%, rgba(230, 150, 80, .5) 62%, transparent 74%);
+  --rim-glow: linear-gradient(90deg, transparent 27%, rgba(220, 145, 80, .38) 39%, rgba(255, 216, 170, .6) 50%, rgba(220, 145, 80, .38) 61%, transparent 73%);
+  --land: radial-gradient(40% 10% at 50% 0, #34180a, transparent), #150c07;
+}
+:root[data-theme="ember"][data-contrast="more"] { --line: rgba(253, 238, 226, .26); --line-strong: rgba(253, 238, 226, .45); --soft: #c4a693; --dim: #b79886; --faint: #ac8e7c; --mid: #e5d2c1; --text: #f7e7da; --ink: #fdf1e8; }
+[data-theme="ember"] .dawn::before { background: radial-gradient(54% 32% at 50% 84%, rgba(230, 140, 70, .18), transparent); }
+
+/* sakura: pale blossom light, for a room with the curtains open. */
+[data-theme="sakura"] {
+  --indigo: #a8446e; --rose: #c9557e; --amber: #b47a1e;
+  --grad: linear-gradient(135deg, #e08fb0 0%, #a8446e 58%, #8a3358 100%);
+  --bg: #fff6f8; --side: #f9e9ef; --field: #fff; --raise: #f3dde5; --float: #fffbfc;
+  --line: rgba(70, 30, 45, .13); --line-strong: rgba(70, 30, 45, .24); --line-hover: rgba(70, 30, 45, .42);
+  --hover: rgba(70, 30, 45, .05); --press: rgba(70, 30, 45, .1);
+  --bright: #2a1620; --text: #402934; --soft: #6d515d; --dim: #7a5c68;
+  --accent: #b8446c; --accent-text: #9c3459; --accent-soft: rgba(184, 68, 108, .1); --solid: #b8446c; --solid-hover: #9c3459;
+  --ok: #1c6b4c; --warn: #8a5710; --bad: #ab2740;
+  --shadow: 0 22px 54px rgba(80, 30, 50, .13), 0 2px 8px rgba(80, 30, 50, .07);
+  --tint: 70, 30, 45; --accent-rgb: 184, 68, 108; --ok-rgb: 28, 107, 76; --warn-rgb: 138, 87, 16; --bad-rgb: 171, 39, 64; --amber-rgb: 180, 122, 30;
+  --white: #2a1620; --ink: #35202a; --mid: #563d48; --faint: #8b6f79; --edge: #9a7d87; --on-solid: #fff;
+  --cyan: #12657a; --violet: #6a3fb0; --ok-text: #14563c; --warn-text: #6f450a; --bad-text: #8c1f35; --link: #9c3459; --code-ink: #8a4a12;
+  --danger: #ab2740; --danger-hover: #8c1f35; --accent-deep: #f5dbe6;
+  --sheet: #fff; --me: #f4e3ea; --pop: #fffbfc; --ask: #f7efe3; --chip: rgba(255, 251, 252, .86); --well: rgba(70, 30, 45, .05); --veil: rgba(80, 30, 50, .2); --code-bg: #f9f1f4;
+  --drop: 0 10px 30px rgba(80, 30, 50, .12); --brand: linear-gradient(90deg, #b8446c, #e08fb0 60%, #a8799a); --knob: #fff;
+  --c-kw: #6a3fb0; --c-str: #8a5110; --c-num: #1a5fa8; --c-typ: #12657a; --c-add: #1c6b4c; --c-del: #ab2740; --link-hover: #7c2647;
+  --card: rgba(70, 30, 45, .03); --shade: rgba(70, 30, 45, .08);
+  --sky-glow: radial-gradient(66% 40% at 50% 88%, rgba(230, 160, 185, .3), transparent 72%);
+  --sky: linear-gradient(180deg, #fdeaf0 0%, #fff7f9 48%, #fffdfd 88%);
+  --rim: linear-gradient(90deg, transparent 24%, rgba(255, 255, 255, .9) 38%, #fff 50%, rgba(255, 255, 255, .9) 62%, transparent 76%);
+  --rim-glow: linear-gradient(90deg, transparent 26%, rgba(225, 150, 180, .4) 38%, rgba(255, 255, 255, .95) 50%, rgba(225, 150, 180, .4) 62%, transparent 74%);
+  --land: radial-gradient(40% 10% at 50% 0, #fff, transparent), #fbeef3;
+  color-scheme: light;
+}
+:root[data-theme="sakura"][data-contrast="more"] { --line: rgba(50, 18, 30, .26); --line-strong: rgba(50, 18, 30, .44); --soft: #5c424d; --dim: #634854; --faint: #6f525e; --mid: #4a323c; --text: #33202a; --ink: #24121b; }
+[data-theme="sakura"] .dawn::before { background: radial-gradient(56% 32% at 50% 86%, rgba(230, 150, 180, .2), transparent); }
