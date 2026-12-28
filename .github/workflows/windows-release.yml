@@ -1,21 +1,29 @@
-name: Release (Windows files; macOS and Linux are tested)
+name: Release (Windows only)
 
-# Pull request, or a manual run on a branch: builds and tests everything,
-# publishes nothing.
-# Pushed vX.Y.Z tag: signs the Windows files and publishes the release, once all
-# three platforms are done with their tests. Publishing by hand does the same.
+# A pull request: tests in debug, plus the interface suite. Publishes nothing and builds no
+#   installer — its only job is to answer "does it still work" in a few minutes.
+# A pushed vX.Y.Z tag (or a manual run): tests and builds in release, signs, publishes. The
+#   release stays a draft until every file is up, so nobody can update to a half-built
+#   version, and a failing release build publishes nothing at all.
 #
-# SINCE v0.44.2 A RELEASE CARRIES WINDOWS FILES ONLY.
-# The macOS disk image and the Linux .deb/.AppImage are no longer published: they
-# were the slowest part of every run (the universal image alone was about 26 of the
-# 30 minutes) and the least used, so a release now spends its time on the one
-# binary people actually install. macOS and Linux still run the test suite here, so
-# a source build for those systems is watched, and anyone on them can build the app
-# with `cargo tauri build`. Atria on Windows updates itself in place (updates.rs), so
-# the release page is only needed for a first install.
+# WINDOWS ONLY — AND SINCE v0.45.1, ONLY WINDOWS IS TESTED HERE.
+# v0.44.2 stopped publishing the macOS image and the Linux packages: they were the slowest
+# part of every run and the least used. v0.45.1 removes the macOS job completely, because it
+# then produced nothing and still decided the length of a release: it waited roughly ten
+# minutes for an Apple runner and spent about sixteen more on the suite. Linux stays: four
+# minutes on the cheapest machine, and it is where the interface suite runs.
+#
+# What that leaves for macOS and Linux: the source and `cargo tauri build`. Said plainly — a
+# release that breaks only on Apple or only in the Linux bundle will not be noticed by CI any
+# more. Speed was the ask; this is the cost of it, written here instead of discovered later.
 on:
   pull_request:
     branches: [main]
+    # A sentence in docs/ cannot break a build, and an installer is not made of markdown.
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - 'LICENSE'
   push:
     tags: ['v*.*.*']
   release:
@@ -66,17 +74,22 @@ jobs:
           node scripts/theme-contrast.mjs
 
       - name: Build Atria (release)
+        if: github.event_name != 'pull_request'
         run: cargo build --release --locked -p atria-app
 
       - name: Build atria-cli (release)
+        if: github.event_name != 'pull_request'
         run: cargo build --release --locked -p atria-cli
 
       # Failures are also shown as an annotation, readable without the log.
       - name: Run all tests
         shell: bash
+        env:
+          CI_CARGO_PROFILE: ${{ github.event_name == 'pull_request' && 'debug' || 'release' }}
         run: bash scripts/ci-test.sh
 
       - name: Stage files
+        if: github.event_name != 'pull_request'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path dist-stage, release-assets | Out-Null
@@ -88,39 +101,13 @@ jobs:
           Copy-Item target/release/atria-cli.exe release-assets/atria-cli.exe
 
       - name: Keep files for the publish job
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: release-windows
           path: release-assets/
           if-no-files-found: error
           retention-days: 7
-
-  macos:
-    # v0.44.2 on: no files come out of this job. It is kept because the engine is
-    # Rust and macOS is a place people build it: `cargo test --release` here says the
-    # code still holds on Apple systems. No Tauri CLI, no bundle, no artifact.
-    # The arm64 pool (macos-latest) regularly has no free machine and GitHub cancels
-    # the job after 15 minutes, so Intel is kept — it is only tests now, and it waits
-    # less.
-    runs-on: macos-15-intel
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust (stable)
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-
-      - name: Cache cargo registry and target
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ". -> target"
-          key: atria-rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'crates/**/Cargo.toml') }}
-
-      # Failures are also shown as an annotation, readable without the log.
-      - name: Run all tests
-        run: bash scripts/ci-test.sh
 
   linux:
     # The oldest supported image keeps the glibc requirement low.
@@ -161,6 +148,8 @@ jobs:
 
       # Failures are also shown as an annotation, readable without the log.
       - name: Run all tests
+        env:
+          CI_CARGO_PROFILE: ${{ github.event_name == 'pull_request' && 'debug' || 'release' }}
         run: bash scripts/ci-test.sh
 
       # v0.44.2 on: this job builds and tests, and publishes nothing. The .deb and
@@ -168,7 +157,7 @@ jobs:
       # stays a local command for anyone who wants them.
 
   publish:
-    needs: [windows, macos, linux]
+    needs: [windows, linux]
     if: github.event_name == 'release' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
     runs-on: ubuntu-latest
     permissions:
@@ -177,7 +166,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Collect files from all platforms
+      - name: Collect the Windows files
         uses: actions/download-artifact@v4
         with:
           pattern: release-*

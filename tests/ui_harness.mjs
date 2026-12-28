@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { parse as ndParse } from 'acorn';
+import { parse as yamlParse } from 'yaml';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // A Windows checkout has CRLF line ends; the patterns below expect LF.
@@ -2527,16 +2528,33 @@ await section('هیچ نام پنهانی نیست', async () => {
 /* ---------------- Windows files only, from this release ---------------- */
 await section('انتشار فقط ویندوز', async () => {
   const wf = read('.github/workflows/windows-release.yml'), sign = read('scripts/sign-release.mjs'), upd = read('crates/atria-app/src/updates.rs');
-  // comments may name what is gone (they explain why), so they are read out first
-  const part = (from, to) => wf.slice(wf.indexOf(from), wf.indexOf(to)).replace(/^[ \t]*#.*$/gm, '');
-  const mac = part('\n  macos:', '\n  linux:'), lin = part('\n  linux:', '\n  publish:');
-  ok('کار macos چیزی نمی‌سازد و چیزی نمی‌فرستد', !/tauri build/.test(mac) && !/upload-artifact/.test(mac) && !/\.dmg/.test(mac), [mac.match(/tauri build|upload-artifact|\.dmg/g) || []]);
-  ok('کار linux چیزی نمی‌سازد و چیزی نمی‌فرستد', !/tauri build/.test(lin) && !/upload-artifact/.test(lin) && !/AppImage|_amd64\.deb/.test(lin), [lin.match(/tauri build|upload-artifact|AppImage|_amd64\.deb/g) || []]);
-  ok('ولی هر دو هنوز آزمون‌ها را اجرا می‌کنند', /ci-test\.sh/.test(mac) && /ci-test\.sh/.test(lin) && /ui_harness\.mjs/.test(lin));
-  const winJob = part('\n  windows:', '\n  macos:');
-  ok('ویندوز همان‌جا فایل‌ها را می‌سازد و می‌فرستد', /cargo build --release --locked -p atria-app/.test(winJob) && /cargo build --release --locked -p atria-cli/.test(winJob) && /upload-artifact/.test(winJob)
-    && /Compress-Archive/.test(part('\n      - name: Stage files', '\n  macos:')));
-  ok('publish هر دو کار دیگر را لازم دارد', /needs: \[windows, macos, linux\]/.test(wf));
+  // The release shape is read as YAML, not as text: a comment is allowed to name what
+  // stopped being built, and a regex cannot tell the two apart.
+  const doc = yamlParse(wf);
+  eq('ریلیز سه کار دارد: ویندوز، لینوکس، انتشار', Object.keys(doc.jobs), ['windows', 'linux', 'publish']);
+  const code = wf.replace(/^[ \t]*#.*$/gm, '');
+  ok('هیچ کاری برای macOS نمانده', !doc.jobs.macos && !/macos|\.dmg/i.test(code), [...new Set(code.match(/macos|[\w.-]+\.dmg/gi) || [])]);
+  const steps = (job) => Object.fromEntries(doc.jobs[job].steps.map((x) => [x.name, x]));
+  const wsteps = steps('windows'), lsteps = steps('linux');
+  eq('فقط ویندوز فایل می‌سازد و می‌فرستد', [!!wsteps['Stage files'], !!wsteps['Keep files for the publish job'], !!lsteps['Stage files'], !!steps('linux')['Keep files for the publish job']], [true, true, false, false]);
+  ok('و لینوکس هیچ bandle‌ای نمی‌سازد', !/tauri build/.test(JSON.stringify(doc.jobs.linux)));
+  // a pull request asks "does it still work": debug tests, no installer, nothing published
+  const onPR = (x) => x && x.if && /github\.event_name != 'pull_request'/.test(x.if);
+  ok('ساختِ نسخهٔ منتشرشدنی فقط بیرون از پول‌ریکوئست است',
+    [wsteps['Build Atria (release)'], wsteps['Build atria-cli (release)'], wsteps['Stage files'], wsteps['Keep files for the publish job']].every(onPR),
+    [wsteps['Build Atria (release)'] && wsteps['Build Atria (release)'].if]);
+  const prof = (x) => (x.env && x.env.CI_CARGO_PROFILE) || '';
+  ok('پول‌ریکوئست در حالت debug آزمون می‌کند، ریلیز در release',
+    [/pull_request.*debug/.test(prof(wsteps['Run all tests'])) && /pull_request.*debug/.test(prof(lsteps['Run all tests']))]
+    && prof(wsteps['Run all tests']) === prof(lsteps['Run all tests']), [prof(wsteps['Run all tests'])]);
+  ok('اسکریپت آزمون هم همان متغیر را می‌فهمد و مقدار ناشناخته را رد می‌کند',
+    /CI_CARGO_PROFILE:-release/.test(read('scripts/ci-test.sh')) && /debug\) flags="--locked"/.test(read('scripts/ci-test.sh'))
+      && /unknown CI_CARGO_PROFILE/.test(read('scripts/ci-test.sh')));
+  ok('و فایل‌های تنها-مستند، ران نمی‌سازند', (doc.on.pull_request['paths-ignore'] || []).includes('docs/**')
+    && (doc.on.pull_request['paths-ignore'] || []).includes('*.md'));
+  eq('انتشار منتظر همان دو کار است', doc.jobs.publish.needs, ['windows', 'linux']);
+  ok('و همان‌جا امضا می‌کند و در آخرین حالت منتشر', /sign-release\.mjs/.test(JSON.stringify(doc.jobs.publish)) && /--draft=false --latest/.test(JSON.stringify(doc.jobs.publish)));
+  ok('آزمون رابط روی لینوکس و ویندوز اجرا می‌شود', !!lsteps['Run UI harness'] && !!wsteps['Run UI harness'] && /ui_harness\.mjs/.test(lsteps['Run UI harness'].run));
   // the file list is built from updaterFiles, so both are read together
   const quoted = (src) => [...src.matchAll(/'([^']+)'/g)].map((m) => m[1]);
   const updaterList = quoted((sign.match(/const updaterFiles = \[([^\]]*)\]/) || ['', ''])[1]);
@@ -2552,7 +2570,7 @@ await section('انتشار فقط ویندوز', async () => {
   // the version is one thing in all three places
   const cargo = read('Cargo.toml'), conf = read('crates/atria-app/tauri.conf.json'), lock = read('Cargo.lock');
   const ver = /\[workspace\.package\][^[]*?version\s*=\s*"([^"]+)"/.exec(cargo)[1];
-  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.45.0', '0.45.0']);
+  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.45.1', '0.45.1']);
   eq('و در Cargo.lock هم همان سه بسته', [...lock.matchAll(/name = "atria-[a-z]+"\nversion = "([^"]+)"/g)].map((m) => m[1]), [ver, ver, ver]);
   // the work cannot be published without the note that says what it is
   let notes = '';
