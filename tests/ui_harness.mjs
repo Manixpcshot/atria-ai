@@ -216,10 +216,19 @@ async function launch(opts = {}) {
   };
   return app;
 }
+/* Running the whole file takes ~50 seconds, which is fine on a runner and annoying at the desk:
+ * the day v0.45.3 was written, twelve full runs were ten minutes of the hour. HARNESS_ONLY=صف,باز
+ * runs only the sections whose name holds one of those pieces. On GitHub Actions the filter is
+ * refused — a suite that can be told to check less is not a gate. */
+const ONLY = process.env.GITHUB_ACTIONS ? [] : (process.env.HARNESS_ONLY || '').split(',').map((x) => x.trim()).filter(Boolean);
+let skippedSections = 0;
 async function section(name, fn) {
   area = name;
+  totalSections += 1;
+  if (ONLY.length && !ONLY.some((k) => name.includes(k))) { skippedSections += 1; return; }
   try { await fn(); } catch (e) { failures.push(`${name}: ${e.message}`); failureNotes.push(`${area}: ${name}: ${e.message}`); console.log(`✗ ${name}: ${e.stack.split('\n').slice(0, 4).join('\n')}`); }
 }
+let totalSections = 0;
 const NOW = Date.now();
 const chatsFixture = () => [
   { id: 'c1', title: 'اولی', createdAt: NOW - 1000, savedAt: NOW - 1000, messages: [user('سلام', NOW - 1000), ai('سلام! چه کنم؟', NOW - 900)] },
@@ -2536,6 +2545,9 @@ await section('هیچ نام پنهانی نیست', async () => {
 /* ---------------- Windows files only, from this release ---------------- */
 await section('انتشار فقط ویندوز', async () => {
   const wf = read('.github/workflows/windows-release.yml'), sign = read('scripts/sign-release.mjs'), upd = read('crates/atria-app/src/updates.rs');
+  // the harness may be told to run fewer sections at the desk, never on a runner
+  const self = read('tests/ui_harness.mjs');
+  ok('فیلتر HARNESS_ONLY در GitHub Actions کار نمی‌کند', /const ONLY = process\.env\.GITHUB_ACTIONS \? \[\]/.test(self), (/.{0,60}const ONLY .{0,40}/.exec(self) || [''])[0]);
   // The release shape is read as YAML, not as text: a comment is allowed to name what
   // stopped being built, and a regex cannot tell the two apart.
   const doc = yamlParse(wf);
@@ -2587,7 +2599,13 @@ await section('انتشار فقط ویندوز', async () => {
       && /unknown CI_CARGO_PROFILE/.test(read('scripts/ci-test.sh')));
   ok('و فایل‌های تنها-مستند، ران نمی‌سازند', (doc.on.pull_request['paths-ignore'] || []).includes('docs/**')
     && (doc.on.pull_request['paths-ignore'] || []).includes('*.md'));
-  eq('انتشار منتظر همان دو کار است', doc.jobs.publish.needs, ['windows', 'linux']);
+  eq('انتشار فقط منتظر کار ویندوز است', doc.jobs.publish.needs, ['windows']);
+  ok('و لینوکس هنوز در هر رویداد آزمون می‌کند، بی‌اینکه درِ انتشار باشد', !!lsteps['Run all tests'] && !lsteps['Run all tests'].if
+    && /ui_harness/.test(String(lsteps['Run UI harness'].run)), lsteps['Run all tests'] && lsteps['Run all tests'].if);
+  // the same content is not compiled three times for one change: the pull request is the gate,
+  // linux runs the suite on the push to main, and the tag runs it again before publishing.
+  ok('آزمون کارگو در ویندوز برای push به main تکرار نمی‌شود', /github\.event_name != 'push' \|\| github\.ref_type == 'tag'/.test(String(wsteps['Run all tests'].if)), wsteps['Run all tests'].if);
+  ok('ولی در رانِ تگ همان‌جا هم اجرا می‌شود', !!wsteps['Run all tests'] && !!wsteps['Run all tests'].if, wsteps['Run all tests'].if);
   ok('و همان‌جا امضا می‌کند و در آخرین حالت منتشر', /sign-release\.mjs/.test(JSON.stringify(doc.jobs.publish)) && /--draft=false --latest/.test(JSON.stringify(doc.jobs.publish)));
   ok('آزمون رابط روی لینوکس و ویندوز اجرا می‌شود', !!lsteps['Run UI harness'] && !!wsteps['Run UI harness'] && /ui_harness\.mjs/.test(lsteps['Run UI harness'].run));
   // the file list is built from updaterFiles, so both are read together
@@ -2801,6 +2819,7 @@ await section('چهار باگ کوچک', async () => {
 });
 
 
+if (ONLY.length) console.log(`HARNESS_ONLY=${process.env.HARNESS_ONLY}: ${skippedSections} section(s) skipped of ${totalSections}`);
 console.log(`\n${passed} passed, ${failures.length} failed`);
 // On GitHub Actions every failure is also an annotation, so the reason is on the run's summary
 // page and can be read without the job log.
