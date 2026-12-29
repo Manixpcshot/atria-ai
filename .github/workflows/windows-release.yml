@@ -57,6 +57,12 @@ env:
 jobs:
   windows:
     runs-on: windows-latest
+    # A job that cannot finish is worse than a slow one: it holds the whole release
+    # with no result. These are generous against what the steps actually take
+    # (windows 15m06s at the slowest so far, linux 5m30s) and exist so that a runner
+    # stuck in apt — nineteen minutes of it on the day this was written — fails red
+    # instead of blocking the merge.
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -155,6 +161,7 @@ jobs:
   linux:
     # The oldest supported image keeps the glibc requirement low.
     runs-on: ubuntu-22.04
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -203,6 +210,7 @@ jobs:
     needs: [windows, linux]
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

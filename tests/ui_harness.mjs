@@ -2576,6 +2576,12 @@ await section('انتشار فقط ویندوز', async () => {
     /pull_request.*'debug'/.test(prof(wsteps['Run all tests'])) && /steps\.reuse\.outputs\.reused/.test(prof(wsteps['Run all tests']))
       && /pull_request.*debug/.test(prof(lsteps['Run all tests'])), [prof(wsteps['Run all tests'])]);
   ok('و انتشار تنها از تگ vX.Y.Z است', /^github\.ref_type == 'tag' && startsWith\(github\.ref_name, 'v'\)$/.test(String(doc.jobs.publish.if)), doc.jobs.publish.if);
+  // a runner stuck in apt-get holds a release with no result: 19 minutes of it happened the day
+  // this was written. Every job now has a ceiling, generous against what it really takes.
+  ok('هر کار مهلت دارد تا رانرِ گیرکرده جلوی ادغام را نگیرد',
+    [doc.jobs.windows['timeout-minutes'], doc.jobs.linux['timeout-minutes'], doc.jobs.publish['timeout-minutes']]
+      .every((n) => Number(n) >= 10),
+    [doc.jobs.windows['timeout-minutes'], doc.jobs.linux['timeout-minutes'], doc.jobs.publish['timeout-minutes']]);
   ok('اسکریپت آزمون هم همان متغیر را می‌فهمد و مقدار ناشناخته را رد می‌کند',
     /CI_CARGO_PROFILE:-release/.test(read('scripts/ci-test.sh')) && /debug\) flags="--locked"/.test(read('scripts/ci-test.sh'))
       && /unknown CI_CARGO_PROFILE/.test(read('scripts/ci-test.sh')));
