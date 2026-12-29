@@ -100,7 +100,10 @@ function fmtBytes(n) {
   const v = Number(n || 0);
   if (v < 1024) return ltr(v + ' B');
   if (v < 1048576) return ltr(Math.max(1, Math.round(v / 1024)) + ' KB');
-  return ltr((v / 1048576).toFixed(1) + ' MB');
+  // A gigabyte is worth a word of its own: a 3.5 GB file read out as "3337.9 MB" is a number
+  // nobody can hold in their head.
+  if (v < 1073741824) return ltr((v / 1048576).toFixed(1) + ' MB');
+  return ltr((v / 1073741824).toFixed(1) + ' GB');
 }
 function clip(text, max) {
   const s = String(text || '');

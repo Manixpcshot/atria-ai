@@ -73,7 +73,13 @@ function flowItemEl(item) {
 function tookText(ms) {
   const sec = Math.round(Number(ms || 0) / 1000);
   if (sec < 1) return '';
-  return sec < 60 ? t('{0} s', num(sec)) : t('{0} min{1}', num(Math.floor(sec / 60)), sec % 60 ? t(' {0} s', num(sec % 60)) : '');
+  if (sec < 60) return t('{0} s', num(sec));
+  const min = Math.floor(sec / 60), rest = sec % 60;
+  // An hour of work is said as hours. "62 min 3 s" is what a run that has been going since
+  // breakfast used to read, and nobody reads that as one and a half hours.
+  if (min < 60) return t('{0} min{1}', num(min), rest ? t(' {0} s', num(rest)) : '');
+  const hr = Math.floor(min / 60);
+  return t('{0} h{1}', num(hr), min % 60 ? t(' {0} min', num(min % 60)) : '');
 }
 
 // What a group of steps did, in words: “Edited 2 files, Ran 1 command”.

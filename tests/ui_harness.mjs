@@ -2195,16 +2195,24 @@ await section('طراحی برفی و آدم‌برفی', async () => {
   a.ev('snowSeed(snow(), 40); snowPaint()');
   ok('برف می‌بارد: دانه‌ها در لایه‌اند', a.$$('#sfFlakes circle').length, 40);
   ok('هیچ دانه‌ای بیرون کادر نیست', a.$$('#sfFlakes circle').every((c) => Number(c.getAttribute('r')) >= 1), a.$('#sfFlakes circle').getAttribute('r'));
-  // Flat snow, then a broom moving it to the middle: that is the whole game.
-  a.ev('(() => { const f = snow(); for (let i = 0; i < SNOW_COLS; i++) f.cols[i] = 7; snowPaint(); })()');
-  const before = a.ev('Math.round(snowMound(snow()) * 10) / 10');
-  // A hand moving left to right, six times over: the snow that was flat ends up in the middle.
-  a.ev('(() => { const f = snow(); for (let pass = 0; pass < 6; pass++) for (let k = 0; k < 40; k++) { snowSweep(f.w * (0.10 + 0.40 * k / 39), f.h - 12, 16); snowStep(0.05); } snowPaint(); })()');
-  const moved = a.ev('Math.round(snowMound(snow()) * 10) / 10');
-  ok('روبدستی برف را جابه‌جا می‌کند', moved > before + 1, [before, moved]);
-  ok('برف از کناری که روبیدم کم و در وسط زیاد شده، نه از هیچ خلق',
-    a.ev('(() => { const f = snow(); return f.cols[5] < f.cols[Math.floor(SNOW_COLS / 2)] && f.cols[5] < 7; })()'),
-    a.ev('(() => { const f = snow(); return [f.cols[5], f.cols[Math.floor(SNOW_COLS / 2)]]; })()'));
+  // Flat snow, then a broom moving it to the middle: that is the whole game. Snow keeps falling
+  // while the hand moves, so the claim is measured against the same twelve seconds with the hand
+  // still — and the falling is seeded. The old check compared the swept side against the number
+  // the column started at, and where a random flake happened to land decided it: five of twenty-five
+  // identical runs failed. An assertion that fails one run in five is a coin toss that costs a build.
+  const snowRun = (sweep) => a.ev('(() => {'
+    + ' let s = 20260101; window.Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647;'
+    + ' const f = snow(); f.broom.x = -99; f.broom.y = -99; f.flakes.length = 0; snowSeed(f, 40);'
+    + ' for (let i = 0; i < SNOW_COLS; i++) f.cols[i] = 7;'
+    + (sweep ? ' for (let pass = 0; pass < 6; pass += 1) for (let k = 0; k < 40; k += 1) { snowSweep(f.w * (0.10 + 0.40 * k / 39), f.h - 12, 16); snowStep(0.05); }'
+             : ' for (let n = 0; n < 240; n += 1) snowStep(0.05);')
+    + ' snowPaint();'
+    + ' return [Math.round(snowMound(f) * 10) / 10, Math.round(f.cols[5] * 100) / 100, Math.round(f.cols[Math.floor(SNOW_COLS / 2)] * 100) / 100];'
+    + ' })()');
+  const idle = snowRun(false), swept = snowRun(true);
+  ok('روبدستی برف را وسط می‌برد، نه فقط بارش', swept[0] > idle[0] + 2, [idle[0], swept[0]]);
+  ok('از کناری که روبیده‌ام کمتر از همان کنار با دستِ بی‌حرکت است', swept[1] < idle[1], [idle[1], swept[1]]);
+  ok('وسطِ باند از همان کنار پرتر است', swept[2] > swept[1], [swept[1], swept[2]]);
   // The man appears stage by stage out of that mound, and nothing else.
   const stages = ['has-base', 'has-torso', 'has-head', 'has-scarf'];
   for (const [n, height] of [[1, 13], [2, 25], [3, 37], [4, 47]]) {
@@ -2570,7 +2578,7 @@ await section('انتشار فقط ویندوز', async () => {
   // the version is one thing in all three places
   const cargo = read('Cargo.toml'), conf = read('crates/atria-app/tauri.conf.json'), lock = read('Cargo.lock');
   const ver = /\[workspace\.package\][^[]*?version\s*=\s*"([^"]+)"/.exec(cargo)[1];
-  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.45.1', '0.45.1']);
+  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.45.2', '0.45.2']);
   eq('و در Cargo.lock هم همان سه بسته', [...lock.matchAll(/name = "atria-[a-z]+"\nversion = "([^"]+)"/g)].map((m) => m[1]), [ver, ver, ver]);
   // the work cannot be published without the note that says what it is
   let notes = '';
@@ -2703,6 +2711,68 @@ await section('صف پیام', async () => {
   ok('و با برگشتن سر جایش است', c.$$('#queueList .q-row').some((r) => /خطِ این چت/.test(r.textContent)));
   c.close();
 });
+
+
+await section('چهار باگ کوچک', async () => {
+  /* 1 · an hour of work is said in hours, and a gigabyte in gigabytes. */
+  const u = await launch({ lang: 'fa' });
+  eq('یک ساعت و دو دقیقه، نه ۶۲ دقیقه', u.ev('tookText(3723000)'), '۱ ساعت و ۲ دقیقه');
+  eq('دو ساعت و پنج دقیقه', u.ev('tookText(7500000)'), '۲ ساعت و ۵ دقیقه');
+  eq('مرز دقیق: شصت ثانیه هنوز یک دقیقه است', u.ev('tookText(59999)'), '۱ دقیقه');
+  eq('مرز دقیق: پنجاه‌ونُه دقیقه هنوز دقیقه است', u.ev('tookText(3599000)'), '۵۹ دقیقه و ۵۹ ثانیه');
+  eq('و زیر نیم‌ثانیه هیچ', u.ev('tookText(400)'), '');
+  eq('سی‌ونهم گیگابایت', u.ev('JSON.stringify(fmtBytes(3500000000))'), JSON.stringify('\u20663.3 GB\u2069'));
+  eq('یک گیگابایت کامل', u.ev('JSON.stringify(fmtBytes(1073741824))'), JSON.stringify('\u20661.0 GB\u2069'));
+  eq('مرز مگ و گیگ', u.ev('JSON.stringify([fmtBytes(1048575), fmtBytes(1048576)])'), JSON.stringify(['\u20661024 KB\u2069', '\u20661.0 MB\u2069']));
+  eq('و بیگانه‌های کوچک دست‌نخورده', u.ev('JSON.stringify([fmtBytes(0), fmtBytes(900), fmtBytes(20878848)])'), JSON.stringify(['\u20660 B\u2069', '\u2066900 B\u2069', '\u206619.9 MB\u2069']));
+  u.close();
+
+  /* 2 · a line that waited in the queue must not land in the chat before its own answer. */
+  const q = await launch({ lang: 'fa', chats: chatsFixture() });
+  await q.say('پرسش یک');
+  await q.type('#input', 'پرسش دو در صف'); await q.click('#btnSend');
+  q.ev("els.input.value = ''");
+  await q.done('پاسخ یک'); await sleep(40);
+  const chat = q.saved().find((c) => c.id === q.st.currentId);
+  const tail = chat.messages.slice(2);
+  eq('تاریخچهٔ ذخیره‌شده: پرسش، پاسخ، پرسشِ صفی', tail.map((m) => m.role).join(','), 'user,ai,user');
+  eq('پاسخ همان است که منتظرش بودیم', [tail[1].text, tail[2].text], ['پاسخ یک', 'پرسش دو در صف']);
+  eq('روی صفحه هم همان ترتیب', q.$$('#messages .msg:not(.live)').map((m) => (m.classList.contains('user') ? 'user' : 'ai')).join(','), 'user,ai,user,ai,user');
+  ok('و هیچ‌وقت دو پاسخ پشت هم نیفتاده', q.$$('#messages .msg').filter((m, i, all) => i && all[i - 1].classList.contains('ai') && !all[i - 1].classList.contains('live') && m.classList.contains('ai') && !m.classList.contains('live')).length === 0,
+    q.$$('#messages .msg').map((m) => m.className).filter((x) => x.includes('ai')).length);
+  // and the end of a run whose chat is gone must not send another chat's queue: that chat has
+  // no finished answer at all, and its line was waiting for its own.
+  const r = await launch({ lang: 'fa', chats: chatsFixture() });
+  await r.say('چتِ اول');
+  const firstId = r.st.currentId;
+  const otherId = r.ev("st.chats.map((x) => x.id).find((id) => id !== '" + firstId + "')");
+  await r.type('#input', 'خطِ صفیِ اول'); await r.click('#btnSend');
+  r.ev("st.queue.push({ id: 'q9', chatId: '" + otherId + "', text: 'خطِ چتِ دیگر', images: [], files: [], ts: Date.now() }); paintQueue()");
+  await r.ev("deleteChat('" + firstId + "')"); await sleep(20);
+  const sendsBefore = r.of('chat_send').length;
+  await r.done('پاسخِ دیررس'); await sleep(40);
+  eq('پایان پاسخِ چتِ پاک‌شده، صفِ چتِ دیگر را نمی‌فرستد', r.of('chat_send').length, sendsBefore);
+  // both lines are still in memory (Undo brings the chat back with them), but the chat the
+  // person was moved to shows and sends only its own.
+  ok('و هیچ‌کدام در چتِ دیگر دیده و فرستاده نمی‌شود', r.st.queue.length === 2
+    && /خطِ چتِ دیگر/.test(r.$$('#queueList .q-row').map((x) => x.textContent).join('|'))
+    && !/خطِ صفیِ اول/.test(r.$$('#queueList .q-row').map((x) => x.textContent).join('|')),
+    [r.st.queue.length, r.$$('#queueList .q-row').length]);
+  r.close();
+  q.close();
+
+  /* 3 · the file chip beside the version has to go when the release has no file here. */
+  const w = await launch({ lang: 'en' });
+  const winRelease = { available: true, latest_version: '0.9.9', current_version: '0.45.1', can_install: true, updater: 'self', platform_asset: 'atria.exe', assets: [{ name: 'atria.exe', size: 20878848, sha256: 'a'.repeat(64) }] };
+  const noFile = { available: true, latest_version: '0.9.9', current_version: '0.45.1', can_install: false, updater: 'package', platform_asset: '', assets: [] };
+  w.ev("renderUpdateDetails(" + JSON.stringify(winRelease) + ", { os: 'windows', arch: 'x64', version: '0.45.1', platform_asset: 'atria.exe' })");
+  eq('ریلیزی که فایل دارد، تراشه را نشان می‌دهد', [w.hidden('#updPlatform'), w.$('#updPlatform').textContent], [false, 'atria.exe']);
+  w.ev("renderUpdateDetails(" + JSON.stringify(noFile) + ", { os: 'macos', arch: 'arm64', version: '0.45.1', platform_asset: '' })");
+  eq('ریلیزی که فایل این ماشین را ندارد، تراشه را برمی‌دارد', [w.hidden('#updPlatform'), w.$('#updPlatform').textContent], [true, '']);
+  ok('و همان‌جا می‌گوید فایلی نیست', /no file for this system/i.test(w.$('#updMeta').textContent), w.$('#updMeta').textContent);
+  w.close();
+});
+
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 // On GitHub Actions every failure is also an annotation, so the reason is on the run's summary
