@@ -2555,6 +2555,10 @@ await section('انتشار فقط ویندوز', async () => {
   const code = wf.replace(/^[ \t]*#.*$/gm, '');
   ok('هیچ کاری برای macOS نمانده', !doc.jobs.macos && !/macos|\.dmg/i.test(code), [...new Set(code.match(/macos|[\w.-]+\.dmg/gi) || [])]);
   const steps = (job) => Object.fromEntries(doc.jobs[job].steps.map((x) => [x.name, x]));
+  // a cache key that hashes the manifests is thrown away by every version bump, which is the
+  // slowest possible way to spend a release: 12m23s of cold build instead of 4m16s
+  const cacheKeys = JSON.stringify(doc.jobs).match(/atria-rust-[^"\n]+/g) || [];
+  eq('کلید کشِ کارگو نسخهٔ مانیفست را نمی‌شکند', [...new Set(cacheKeys)], ['atria-rust-${{ runner.os }}-${{ runner.arch }}-target-v2']);
   const wsteps = steps('windows'), lsteps = steps('linux');
   eq('فقط ویندوز فایل می‌سازد و می‌فرستد', [!!wsteps['Stage files'], !!wsteps['Keep files for the publish job'], !!lsteps['Stage files'], !!steps('linux')['Keep files for the publish job']], [true, true, false, false]);
   ok('و لینوکس هیچ bandle‌ای نمی‌سازد', !/tauri build/.test(JSON.stringify(doc.jobs.linux)));
