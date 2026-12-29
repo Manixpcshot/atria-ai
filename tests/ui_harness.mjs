@@ -2546,15 +2546,42 @@ await section('انتشار فقط ویندوز', async () => {
   const wsteps = steps('windows'), lsteps = steps('linux');
   eq('فقط ویندوز فایل می‌سازد و می‌فرستد', [!!wsteps['Stage files'], !!wsteps['Keep files for the publish job'], !!lsteps['Stage files'], !!steps('linux')['Keep files for the publish job']], [true, true, false, false]);
   ok('و لینوکس هیچ bandle‌ای نمی‌سازد', !/tauri build/.test(JSON.stringify(doc.jobs.linux)));
+  // The build profile belongs to this contract too: fat LTO with one codegen unit is the slowest
+  // release there is, and that is what made a Windows build take seven minutes and forty seconds.
+  const relBlock = /\[profile\.release\]([\s\S]*?)(?:\n\[|$)/.exec(read('Cargo.toml'))[1];
+  ok('پروفایل release از fat LTO بیرون آمده است', /lto\s*=\s*"thin"/.test(relBlock) && /codegen-units\s*=\s*16/.test(relBlock)
+    && /strip\s*=\s*true/.test(relBlock) && !/^lto\s*=\s*true/m.test(relBlock) && /opt-level\s*=\s*3/.test(relBlock),
+    relBlock.replace(/\s+/g, ' ').trim().slice(0, 80));
   // a pull request asks "does it still work": debug tests, no installer, nothing published
-  const onPR = (x) => x && x.if && /github\.event_name != 'pull_request'/.test(x.if);
-  ok('ساختِ نسخهٔ منتشرشدنی فقط بیرون از پول‌ریکوئست است',
-    [wsteps['Build Atria (release)'], wsteps['Build atria-cli (release)'], wsteps['Stage files'], wsteps['Keep files for the publish job']].every(onPR),
-    [wsteps['Build Atria (release)'] && wsteps['Build Atria (release)'].if]);
+  const offPR = (x) => x && x.if && /github\.event_name != 'pull_request'/.test(x.if);
+  const buildy = ['Build Atria and atria-cli (release)', 'Stage files', 'Keep files for the publish job'];
+  ok('ساختِ نسخهٔ منتشرشدنی بیرون از پول‌ریکوئست است', buildy.map((n) => !!offPR(wsteps[n])), buildy.filter((n) => !offPR(wsteps[n])));
+  // The expensive part does not happen at release time any more: main builds the files and keeps
+  // them under the commit's own name, and a tag takes them if they are there.
+  const notReused = (x) => x && x.if && /steps\.reuse\.outputs\.reused != 'true'/.test(x.if);
+  ok('و ساخت و بسته‌بندی فقط وقتی که فایل‌ها از قبل ساخته نشده باشند',
+    ['Build Atria and atria-cli (release)', 'Stage files'].every((n) => notReused(wsteps[n])), [wsteps['Stage files'] && wsteps['Stage files'].if]);
+  ok('هر تغییر در main فایل‌ها را می‌سازد و به نامِ همان کامیت نگه می‌دارد',
+    (doc.on.push.branches || []).includes('main') && /release-\$\{\{ github\.sha \}\}/.test(JSON.stringify(doc.jobs.windows)),
+    JSON.stringify(doc.on.push));
+  const reuse = wsteps['Ask whether these files are already built'];
+  ok('تگ اول می‌پرسد این کامیت روی main ساخته شده یا نه', !!reuse && reuse.id === 'reuse'
+    && /head_sha=\$\{GITHUB_SHA\}/.test(reuse.run) && /status=success/.test(reuse.run), reuse && reuse.id);
+  const take = wsteps['Take the files that were already built'];
+  ok('و ساخته‌شده را برمی‌دارد، نه اینکه دوباره بسازد', !!take && String(take.uses).startsWith('actions/download-artifact@')
+    && String(take.with.name) === 'release-${{ github.sha }}' && /steps\.reuse\.outputs\.run_id/.test(String(take.with['run-id']))
+    && /reused == 'true'/.test(take.if || ''), take && take.if);
   const prof = (x) => (x.env && x.env.CI_CARGO_PROFILE) || '';
-  ok('پول‌ریکوئست در حالت debug آزمون می‌کند، ریلیز در release',
-    [/pull_request.*debug/.test(prof(wsteps['Run all tests'])) && /pull_request.*debug/.test(prof(lsteps['Run all tests']))]
-    && prof(wsteps['Run all tests']) === prof(lsteps['Run all tests']), [prof(wsteps['Run all tests'])]);
+  ok('پول‌ریکوئست در debug آزمون می‌کند و release تنها وقتی که همین ران باید بسازد',
+    /pull_request.*'debug'/.test(prof(wsteps['Run all tests'])) && /steps\.reuse\.outputs\.reused/.test(prof(wsteps['Run all tests']))
+      && /pull_request.*debug/.test(prof(lsteps['Run all tests'])), [prof(wsteps['Run all tests'])]);
+  ok('و انتشار تنها از تگ vX.Y.Z است', /^github\.ref_type == 'tag' && startsWith\(github\.ref_name, 'v'\)$/.test(String(doc.jobs.publish.if)), doc.jobs.publish.if);
+  // a runner stuck in apt-get holds a release with no result: 19 minutes of it happened the day
+  // this was written. Every job now has a ceiling, generous against what it really takes.
+  ok('هر کار مهلت دارد تا رانرِ گیرکرده جلوی ادغام را نگیرد',
+    [doc.jobs.windows['timeout-minutes'], doc.jobs.linux['timeout-minutes'], doc.jobs.publish['timeout-minutes']]
+      .every((n) => Number(n) >= 10),
+    [doc.jobs.windows['timeout-minutes'], doc.jobs.linux['timeout-minutes'], doc.jobs.publish['timeout-minutes']]);
   ok('اسکریپت آزمون هم همان متغیر را می‌فهمد و مقدار ناشناخته را رد می‌کند',
     /CI_CARGO_PROFILE:-release/.test(read('scripts/ci-test.sh')) && /debug\) flags="--locked"/.test(read('scripts/ci-test.sh'))
       && /unknown CI_CARGO_PROFILE/.test(read('scripts/ci-test.sh')));
@@ -2578,7 +2605,7 @@ await section('انتشار فقط ویندوز', async () => {
   // the version is one thing in all three places
   const cargo = read('Cargo.toml'), conf = read('crates/atria-app/tauri.conf.json'), lock = read('Cargo.lock');
   const ver = /\[workspace\.package\][^[]*?version\s*=\s*"([^"]+)"/.exec(cargo)[1];
-  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.45.2', '0.45.2']);
+  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.45.3', '0.45.3']);
   eq('و در Cargo.lock هم همان سه بسته', [...lock.matchAll(/name = "atria-[a-z]+"\nversion = "([^"]+)"/g)].map((m) => m[1]), [ver, ver, ver]);
   // the work cannot be published without the note that says what it is
   let notes = '';

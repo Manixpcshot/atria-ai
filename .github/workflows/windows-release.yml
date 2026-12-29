@@ -2,9 +2,18 @@ name: Release (Windows only)
 
 # A pull request: tests in debug, plus the interface suite. Publishes nothing and builds no
 #   installer — its only job is to answer "does it still work" in a few minutes.
-# A pushed vX.Y.Z tag (or a manual run): tests and builds in release, signs, publishes. The
-#   release stays a draft until every file is up, so nobody can update to a half-built
-#   version, and a failing release build publishes nothing at all.
+# A push to main: the same tests, and the ONE release build. This is where the files of the
+#   next version are made — while nobody is waiting for a release.
+# A pushed vX.Y.Z tag: it looks for the files that main already built for that exact commit.
+#   If they are there, it takes them and publishes; if they are not, it builds and tests in
+#   release first. Either way the release stays a draft until every file is up, so nobody can
+#   update to a half-built version.
+#
+# WHY THE TAG RUN IS NOW SHORT. Until v0.45.2 a tag started a cold Windows machine and spent
+#   15m06s of compiling before anything was published (7m41s for the app, 2m09s for the CLI,
+#   2m49s for the test suite in release, 55s for the interface suite, plus setup) — the wait
+#   was not the release, it was the build happening at the moment of the release. The build now
+#   runs on the push to main, which happens anyway, and the tag only packages its result.
 #
 # WINDOWS ONLY — AND SINCE v0.45.1, ONLY WINDOWS IS TESTED HERE.
 # v0.44.2 stopped publishing the macOS image and the Linux packages: they were the slowest
@@ -16,6 +25,12 @@ name: Release (Windows only)
 # What that leaves for macOS and Linux: the source and `cargo tauri build`. Said plainly — a
 # release that breaks only on Apple or only in the Linux bundle will not be noticed by CI any
 # more. Speed was the ask; this is the cost of it, written here instead of discovered later.
+#
+# Two more costs of the reuse, both deliberate:
+#   - the published file is the one built on the day main changed, with the Rust stable of that
+#     day, not of the day the tag was pushed;
+#   - a tag on a commit that never ran on main gets the slow path (build + release tests), so
+#     nothing is ever published that CI has not compiled.
 on:
   pull_request:
     branches: [main]
@@ -25,9 +40,8 @@ on:
       - '*.md'
       - 'LICENSE'
   push:
+    branches: [main]
     tags: ['v*.*.*']
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -38,11 +52,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
+  RELEASE_TAG: ${{ github.ref_name }}
 
 jobs:
   windows:
     runs-on: windows-latest
+    # A job that cannot finish is worse than a slow one: it holds the whole release
+    # with no result. These are generous against what the steps actually take
+    # (windows 15m06s at the slowest so far, linux 5m30s) and exist so that a runner
+    # stuck in apt — nineteen minutes of it on the day this was written — fails red
+    # instead of blocking the merge.
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -73,23 +93,51 @@ jobs:
           node tests/ui_harness.mjs
           node scripts/theme-contrast.mjs
 
-      - name: Build Atria (release)
+      # The files of a release are made once, on main. A tag asks for them by commit and, when
+      # they are there, publishes them instead of compiling the same bytes a second time.
+      - name: Ask whether these files are already built
         if: github.event_name != 'pull_request'
-        run: cargo build --release --locked -p atria-app
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          rid=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=push&branch=main&head_sha=${GITHUB_SHA}&status=success&per_page=1" \
+            --jq '.workflow_runs[0].id // ""')
+          if [ -n "$rid" ] && gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${rid}/artifacts" --jq '.artifacts[].name' \
+               | grep -qx "release-${GITHUB_SHA}"; then
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+            echo "run_id=${rid}" >> "$GITHUB_OUTPUT"
+            echo "these files were built by run ${rid}"
+          else
+            echo "reused=false" >> "$GITHUB_OUTPUT"
+            echo "no build for ${GITHUB_SHA} on main; this run makes it"
+          fi
 
-      - name: Build atria-cli (release)
-        if: github.event_name != 'pull_request'
-        run: cargo build --release --locked -p atria-cli
+      - name: Take the files that were already built
+        if: github.event_name != 'pull_request' && steps.reuse.outputs.reused == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: release-${{ github.sha }}
+          path: release-assets
+          run-id: ${{ steps.reuse.outputs.run_id }}
+          github-token: ${{ github.token }}
 
       # Failures are also shown as an annotation, readable without the log.
+      # Release mode is only worth compiling when this run has to build: a run that takes main's
+      # files tests in debug, which is the same suite on the same commit the pull request proved.
       - name: Run all tests
         shell: bash
         env:
-          CI_CARGO_PROFILE: ${{ github.event_name == 'pull_request' && 'debug' || 'release' }}
+          CI_CARGO_PROFILE: ${{ github.event_name != 'pull_request' && github.ref_type == 'tag' && steps.reuse.outputs.reused != 'true' && 'release' || 'debug' }}
         run: bash scripts/ci-test.sh
 
+      - name: Build Atria and atria-cli (release)
+        if: github.event_name != 'pull_request' && steps.reuse.outputs.reused != 'true'
+        run: cargo build --release --locked -p atria-app -p atria-cli
+
       - name: Stage files
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path dist-stage, release-assets | Out-Null
@@ -104,14 +152,16 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: release-windows
+          # Keyed by commit: that is what a tag looks for, and what it must find.
+          name: release-${{ github.sha }}
           path: release-assets/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
   linux:
     # The oldest supported image keeps the glibc requirement low.
     runs-on: ubuntu-22.04
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -149,7 +199,7 @@ jobs:
       # Failures are also shown as an annotation, readable without the log.
       - name: Run all tests
         env:
-          CI_CARGO_PROFILE: ${{ github.event_name == 'pull_request' && 'debug' || 'release' }}
+          CI_CARGO_PROFILE: ${{ github.event_name != 'pull_request' && github.ref_type == 'tag' && 'release' || 'debug' }}
         run: bash scripts/ci-test.sh
 
       # v0.44.2 on: this job builds and tests, and publishes nothing. The .deb and
@@ -158,8 +208,9 @@ jobs:
 
   publish:
     needs: [windows, linux]
-    if: github.event_name == 'release' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
