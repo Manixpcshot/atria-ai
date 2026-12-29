@@ -74,9 +74,12 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
-          # Cargo fingerprints handle stale target dirs; the key only needs to
-          # change together with the manifests.
-          key: atria-rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'crates/**/Cargo.toml') }}
+          # The key deliberately does NOT hash the manifests. Bumping the version edits
+          # Cargo.toml and Cargo.lock, and a hashed key then threw the whole target dir away:
+          # the v0.45.4 pull request cost 5m10s on windows where the same tests took 2m14s an
+          # hour earlier, and a cold release build is 12m23s instead of 4m16s. Cargo's own
+          # fingerprints decide what is stale, which is what they are for.
+          key: atria-rust-${{ runner.os }}-${{ runner.arch }}-target-v2
 
       - name: Install Node (UI tests only)
         uses: actions/setup-node@v4
@@ -186,7 +189,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
-          key: atria-rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'crates/**/Cargo.toml') }}
+          key: atria-rust-${{ runner.os }}-${{ runner.arch }}-target-v2
 
       - name: Install Node (UI tests only)
         uses: actions/setup-node@v4

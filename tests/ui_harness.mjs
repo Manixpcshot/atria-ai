@@ -2555,6 +2555,10 @@ await section('انتشار فقط ویندوز', async () => {
   const code = wf.replace(/^[ \t]*#.*$/gm, '');
   ok('هیچ کاری برای macOS نمانده', !doc.jobs.macos && !/macos|\.dmg/i.test(code), [...new Set(code.match(/macos|[\w.-]+\.dmg/gi) || [])]);
   const steps = (job) => Object.fromEntries(doc.jobs[job].steps.map((x) => [x.name, x]));
+  // a cache key that hashes the manifests is thrown away by every version bump, which is the
+  // slowest possible way to spend a release: 12m23s of cold build instead of 4m16s
+  const cacheKeys = JSON.stringify(doc.jobs).match(/atria-rust-[^"\n]+/g) || [];
+  eq('کلید کشِ کارگو نسخهٔ مانیفست را نمی‌شکند', [...new Set(cacheKeys)], ['atria-rust-${{ runner.os }}-${{ runner.arch }}-target-v2']);
   const wsteps = steps('windows'), lsteps = steps('linux');
   eq('فقط ویندوز فایل می‌سازد و می‌فرستد', [!!wsteps['Stage files'], !!wsteps['Keep files for the publish job'], !!lsteps['Stage files'], !!steps('linux')['Keep files for the publish job']], [true, true, false, false]);
   ok('و لینوکس هیچ bandle‌ای نمی‌سازد', !/tauri build/.test(JSON.stringify(doc.jobs.linux)));
@@ -2623,7 +2627,7 @@ await section('انتشار فقط ویندوز', async () => {
   // the version is one thing in all three places
   const cargo = read('Cargo.toml'), conf = read('crates/atria-app/tauri.conf.json'), lock = read('Cargo.lock');
   const ver = /\[workspace\.package\][^[]*?version\s*=\s*"([^"]+)"/.exec(cargo)[1];
-  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.45.3', '0.45.3']);
+  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.45.4', '0.45.4']);
   eq('و در Cargo.lock هم همان سه بسته', [...lock.matchAll(/name = "atria-[a-z]+"\nversion = "([^"]+)"/g)].map((m) => m[1]), [ver, ver, ver]);
   // the work cannot be published without the note that says what it is
   let notes = '';
