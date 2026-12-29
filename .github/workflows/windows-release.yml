@@ -134,8 +134,11 @@ jobs:
       # before anything is published. Here it only delayed the files by 3m11s. A direct push to main
       # that skipped a pull request is therefore the one case where linux is the only engine gate —
       # which is why this workflow assumes changes arrive as pull requests.
+      # And it is not run at all when the release files were taken from main: those files were made
+      # from this commit by a run whose tests were green, and measuring v0.45.4 showed this step
+      # (219s) was the whole of what a tag still waits for. A tag that has to build still tests.
       - name: Run all tests
-        if: github.event_name != 'push' || github.ref_type == 'tag'
+        if: (github.event_name != 'push' || github.ref_type == 'tag') && steps.reuse.outputs.reused != 'true'
         shell: bash
         env:
           CI_CARGO_PROFILE: ${{ github.event_name != 'pull_request' && github.ref_type == 'tag' && steps.reuse.outputs.reused != 'true' && 'release' || 'debug' }}
