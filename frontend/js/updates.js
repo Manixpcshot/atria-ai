@@ -47,8 +47,12 @@ function renderUpdateDetails(u, meta) {
   els.updSig.textContent = signed ? t('Signature verified') : t('Signature missing');
   els.updSig.classList.toggle('bad', !signed);
 
-  const mine = releaseAsset(u, meta) || (meta && meta.platform_asset) || '';
-  if (mine) { els.updPlatform.textContent = mine; setHidden(els.updPlatform, false); }
+  // The chip names the file THIS release holds for this machine. releaseAsset() already falls
+  // back to the machine's own name, so a release with no file here comes out empty — and then
+  // the chip has to go, or the version line keeps promising a file that was never published.
+  const mine = releaseAsset(u, meta);
+  els.updPlatform.textContent = mine;
+  setHidden(els.updPlatform, !mine);
   const pub = u.published_at ? new Date(u.published_at).getTime() : 0;
   const rows = [
     updRow(t('You have'), 'v' + (u.current_version || (meta && meta.version) || '?')),

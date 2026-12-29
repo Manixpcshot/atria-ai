@@ -394,8 +394,8 @@ function setSending(on) {
   setHidden(els.btnSend, on);
   setHidden(els.btnStop, !on);
   els.btnStop.disabled = false;
-  // A turn that ended is the only moment a queued line can go out.
-  if (!on && typeof flushQueue === 'function') flushQueue();
+  // The queue is not sent from here. endRun sends it once the answer is written down, so a
+  // waiting line can never land in the chat before the answer it was waiting for.
   if (typeof paintQueue === 'function') paintQueue();
 }
 function connBase(conn) {
@@ -647,6 +647,9 @@ function endRun(result) {
   }
   if (typeof syncSkills === 'function') syncSkills(true); // the studio reads a finished answer at once
   codeChanged();
+  // Only now — the answer saved, the chat list redrawn, the line on the screen — does the next
+  // waiting line of this chat go out. A turn that ended is the only moment that can.
+  if (typeof flushQueue === 'function') flushQueue();
   return { chat, message };
 }
 function finishRun(newMessages, finalText, info) {
