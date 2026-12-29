@@ -2608,7 +2608,11 @@ await section('انتشار فقط ویندوز', async () => {
     && /ui_harness/.test(String(lsteps['Run UI harness'].run)), lsteps['Run all tests'] && lsteps['Run all tests'].if);
   // the same content is not compiled three times for one change: the pull request is the gate,
   // linux runs the suite on the push to main, and the tag runs it again before publishing.
-  ok('آزمون کارگو در ویندوز برای push به main تکرار نمی‌شود', /github\.event_name != 'push' \|\| github\.ref_type == 'tag'/.test(String(wsteps['Run all tests'].if)), wsteps['Run all tests'].if);
+  // measured on the v0.45.4 tag run: this step (219s) was everything a tag still waited for, on a
+  // commit whose pull request had already run it green minutes earlier
+  ok('آزمون کارگو در ویندوز برای push به main تکرار نمی‌شود', /github\.event_name != 'push'/.test(String(wsteps['Run all tests'].if))
+    && /github\.ref_type == 'tag'/.test(String(wsteps['Run all tests'].if)), wsteps['Run all tests'].if);
+  ok('و وقتی فایل‌ها از main آمده‌اند، تگ هم دوباره آزمون نمی‌کند', /steps\.reuse\.outputs\.reused/.test(String(wsteps['Run all tests'].if)), wsteps['Run all tests'].if);
   ok('ولی در رانِ تگ همان‌جا هم اجرا می‌شود', !!wsteps['Run all tests'] && !!wsteps['Run all tests'].if, wsteps['Run all tests'].if);
   ok('و همان‌جا امضا می‌کند و در آخرین حالت منتشر', /sign-release\.mjs/.test(JSON.stringify(doc.jobs.publish)) && /--draft=false --latest/.test(JSON.stringify(doc.jobs.publish)));
   ok('آزمون رابط روی لینوکس و ویندوز اجرا می‌شود', !!lsteps['Run UI harness'] && !!wsteps['Run UI harness'] && /ui_harness\.mjs/.test(lsteps['Run UI harness'].run));
