@@ -126,7 +126,13 @@ jobs:
       # Failures are also shown as an annotation, readable without the log.
       # Release mode is only worth compiling when this run has to build: a run that takes main's
       # files tests in debug, which is the same suite on the same commit the pull request proved.
+      # On a push to main the Windows suite is not run at all: the identical content passed it as a
+      # pull request minutes earlier, linux runs it in this very event, and the tag runs it again
+      # before anything is published. Here it only delayed the files by 3m11s. A direct push to main
+      # that skipped a pull request is therefore the one case where linux is the only engine gate —
+      # which is why this workflow assumes changes arrive as pull requests.
       - name: Run all tests
+        if: github.event_name != 'push' || github.ref_type == 'tag'
         shell: bash
         env:
           CI_CARGO_PROFILE: ${{ github.event_name != 'pull_request' && github.ref_type == 'tag' && steps.reuse.outputs.reused != 'true' && 'release' || 'debug' }}
@@ -207,7 +213,12 @@ jobs:
       # stays a local command for anyone who wants them.
 
   publish:
-    needs: [windows, linux]
+    # Only Windows files are published, so only the Windows job has to be done before they go out.
+    # Linux still runs on every event and a red linux still shows on the run — it no longer holds
+    # the release: it cost 5m44s of the 6m26s of the v0.45.3 tag run, waiting on a suite that
+    # publishes nothing. Said plainly: a release can now go out while the linux job is still
+    # running, and that is the price of a four-minute release.
+    needs: [windows]
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     runs-on: ubuntu-latest
     timeout-minutes: 15
