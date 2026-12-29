@@ -3,15 +3,22 @@ resolver = "2"
 members = ["crates/atria-core", "crates/atria-app", "crates/atria-cli"]
 
 [workspace.package]
-version = "0.45.2"
+version = "0.45.3"
 edition = "2021"
 license = "MIT"
 authors = ["Atria Desktop contributors"]
 repository = "https://github.com/Manixpcshot/atria-ai"
 
 [profile.release]
-codegen-units = 1
-lto = true
+# Thin LTO and a normal number of codegen units, not fat LTO with codegen-units = 1. Fat LTO
+# is the slowest release profile there is: the Windows build of v0.45.2 took 7m41s for the app,
+# and that build was the whole wait of a release. Thin LTO keeps almost all of the size and
+# speed it gave (the difference is a few percent, and this program spends its time in the model
+# and on the network, not in its own loops) for roughly a third less compile time. The size of
+# the published file is checked after every release, so if this ever costs more than a couple
+# of megabytes on a 20 MB download it gets undone.
+codegen-units = 16
+lto = "thin"
 opt-level = 3
 strip = true
 # Panics unwind on purpose: a bug in one answer or tool is then reported in the
