@@ -32,6 +32,58 @@ impl ApiKind {
     }
 }
 
+/// How much of the allowance a model may spend on thinking before it answers.
+/// The levels are a token budget, because that is what a provider charges for and
+/// what it refuses: a gateway that does not know the word gets the request without
+/// it (see [`drop_refused_setting`]) rather than an error the user cannot act on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Reasoning {
+    #[default]
+    Off,
+    Low,
+    Medium,
+    High,
+}
+
+impl Reasoning {
+    pub fn parse(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "low" | "some" => Self::Low,
+            "medium" | "med" | "mid" => Self::Medium,
+            "high" | "max" | "think" => Self::High,
+            _ => Self::Off,
+        }
+    }
+
+    pub fn on(self) -> bool {
+        !matches!(self, Self::Off)
+    }
+
+    /// The word the Chat Completions dialect takes.
+    pub fn effort(self) -> Option<&'static str> {
+        match self {
+            Self::Low => Some("low"),
+            Self::Medium => Some("medium"),
+            Self::High => Some("high"),
+            Self::Off => None,
+        }
+    }
+
+    /// What to ask for, cut to fit the answer allowance: a provider refuses a
+    /// `budget_tokens` that is not below `max_tokens`, and an answer that ends
+    /// mid-sentence is worse than a shorter thought. None means there is no room.
+    pub fn budget(self, max_tokens: u32) -> Option<u32> {
+        let want = match self {
+            Self::Low => 2_048,
+            Self::Medium => 8_192,
+            Self::High => 16_384,
+            Self::Off => return None,
+        };
+        let fit = want.min(max_tokens.saturating_sub(1_024));
+        (fit >= 1_024).then_some(fit)
+    }
+}
+
 /// Connection + generation settings.
 #[derive(Clone)]
 pub struct ClientConfig {
@@ -97,6 +149,8 @@ pub struct ClientConfig {
     /// Download root for the Full Access web-download tools; empty means the
     /// user's Desktop. The model may only address relative subfolders inside it.
     pub downloads_root: String,
+    /// How much thinking the model is asked for, in the words of its dialect.
+    pub reasoning: Reasoning,
     /// DeepSeek-web: the site's DeepThink toggle.
     pub web_thinking: bool,
     /// DeepSeek-web: the site's web-search toggle.
@@ -175,6 +229,7 @@ impl Default for ClientConfig {
             codex_mode: false,
             code_access: Default::default(),
             downloads_root: String::new(),
+            reasoning: Default::default(),
             web_thinking: true,
             web_search: false,
             web_session: String::new(),
@@ -306,6 +361,7 @@ impl AtriaClient {
         if cfg.stream {
             body["stream"] = Value::Bool(true);
         }
+        ask_for_thinking(ApiKind::Anthropic, cfg, &mut body);
 
         let url = messages_url(&cfg.base_url);
         let resp = post_adapting(&url, &mut body, |body| {
@@ -656,14 +712,48 @@ pub(crate) async fn post_adapting(
     }
 }
 
+/// Adds the thinking request, in the words of the dialect that receives it.
+/// Returns what was asked for, or `None` when the body is left untouched —
+/// either the user asked for no thinking, or the answer allowance is too small
+/// for a thought to fit inside it.
+pub(crate) fn ask_for_thinking(kind: ApiKind, cfg: &ClientConfig, body: &mut Value) -> Option<u32> {
+    if !cfg.reasoning.on() {
+        return None;
+    }
+    match kind {
+        ApiKind::OpenAi => {
+            let word = cfg.reasoning.effort()?;
+            body["reasoning_effort"] = Value::String(word.to_string());
+            Some(0)
+        }
+        _ => {
+            let budget = cfg.reasoning.budget(cfg.max_tokens)?;
+            body["thinking"] = json!({ "type": "enabled", "budget_tokens": budget });
+            // While it thinks, Anthropic accepts only the default temperature; a saved
+            // 0.2 would turn the whole request into a 400.
+            body["temperature"] = json!(1.0);
+            Some(budget)
+        }
+    }
+}
+
 /// Changes the one setting an error message complains about. False when there
 /// is nothing left to change, so the caller always stops.
 fn drop_refused_setting(body: &mut Value, message: &str) -> bool {
     let m = message.to_lowercase();
-    let refused = ["unsupported", "not supported", "not support", "unknown", "unrecognized", "deprecated", "not permitted", "not allowed", "only the default"]
+    let refused = ["unsupported", "not supported", "not support", "unknown", "unrecognized", "deprecated", "not permitted", "not allowed", "only the default", "invalid parameter", "extra inputs"]
         .iter()
         .any(|w| m.contains(w));
     let Some(map) = body.as_object_mut() else { return false };
+    // Thinking is the newest of these words, and the parameter a mixed gateway is
+    // most likely not to know. Losing the thought is better than losing the answer.
+    if refused && (m.contains("thinking") || m.contains("reasoning")) {
+        for key in ["thinking", "reasoning_effort", "reasoning"] {
+            if map.remove(key).is_some() {
+                return true;
+            }
+        }
+    }
     if m.contains("max_completion_tokens") && !map.contains_key("max_completion_tokens") {
         if let Some(limit) = map.remove("max_tokens") {
             map.insert("max_completion_tokens".into(), limit);
@@ -831,6 +921,58 @@ pub fn strip_thinking(messages: &mut [Message]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thinking_is_asked_in_the_words_of_the_dialect() {
+        let mut cfg = ClientConfig { max_tokens: 8_192, reasoning: Reasoning::High, ..ClientConfig::default() };
+        let mut body = json!({ "model": "m", "max_tokens": 8_192, "temperature": 0.2 });
+        // off means the body is left exactly as it was
+        let mut quiet = body.clone();
+        assert_eq!(ask_for_thinking(ApiKind::Anthropic, &ClientConfig { reasoning: Reasoning::Off, ..cfg.clone() }, &mut quiet), None);
+        assert_eq!(quiet, body);
+        assert_eq!(ask_for_thinking(ApiKind::Anthropic, &cfg, &mut body), Some(7_168));
+        assert_eq!(body["thinking"]["budget_tokens"], json!(7_168));
+        assert_eq!(body["temperature"], json!(1.0), "thinking accepts no other temperature");
+        let mut openai = json!({ "model": "m" });
+        cfg.reasoning = Reasoning::Medium;
+        ask_for_thinking(ApiKind::OpenAi, &cfg, &mut openai);
+        assert_eq!(openai["reasoning_effort"], json!("medium"));
+        assert!(openai.get("thinking").is_none(), "the word, not the budget");
+        // an allowance too small for a thought asks for nothing rather than a broken request
+        cfg.max_tokens = 1_536;
+        let mut small = json!({});
+        assert_eq!(ask_for_thinking(ApiKind::Anthropic, &cfg, &mut small), None);
+        assert!(small.get("thinking").is_none());
+    }
+
+    #[test]
+    fn a_gateway_that_does_not_know_thinking_still_gets_the_answer() {
+        let mut body = json!({ "thinking": { "type": "enabled", "budget_tokens": 4_096 }, "temperature": 1.0 });
+        assert!(drop_refused_setting(&mut body, "Invalid parameter: thinking is not supported for this model"));
+        assert!(body.get("thinking").is_none(), "{body}");
+        let mut effort = json!({ "reasoning_effort": "high", "temperature": 0.7 });
+        assert!(drop_refused_setting(&mut effort, "Extra inputs are not permitted: reasoning_effort"));
+        assert!(effort.get("reasoning_effort").is_none(), "{effort}");
+        // a message that complains about something else changes nothing
+        let mut other = json!({ "thinking": { "type": "enabled" } });
+        assert!(!drop_refused_setting(&mut other, "Rate limit exceeded"));
+        assert!(other.get("thinking").is_some());
+    }
+
+    #[test]
+    fn levels_parse_and_scale() {
+        assert_eq!(Reasoning::parse(""), Reasoning::Off);
+        assert_eq!(Reasoning::parse("off"), Reasoning::Off);
+        assert_eq!(Reasoning::parse(" High "), Reasoning::High);
+        assert_eq!(Reasoning::parse("banana"), Reasoning::Off);
+        assert_eq!(Reasoning::Low.budget(65_536), Some(2_048));
+        assert_eq!(Reasoning::Medium.budget(65_536), Some(8_192));
+        assert_eq!(Reasoning::High.budget(65_536), Some(16_384));
+        assert_eq!(Reasoning::High.budget(3_000), Some(1_976));
+        assert_eq!(Reasoning::Off.effort(), None);
+        assert_eq!(Reasoning::Medium.effort(), Some("medium"));
+        assert!(!Reasoning::Off.on() && Reasoning::Low.on());
+    }
 
     #[test]
     fn a_refused_setting_is_dropped_once() {

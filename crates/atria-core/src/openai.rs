@@ -10,7 +10,7 @@
 //! agent mode on Atria keeps using the Messages API (`/v1/messages`) where
 //! tool use is fully supported. Other providers emit `tool_calls` normally.
 
-use crate::client::{body_error, is_output_limit_stop_reason, new_call_id, post_adapting, ClientConfig, CoreError, StreamEvent, Turn};
+use crate::client::{ask_for_thinking, body_error, is_output_limit_stop_reason, new_call_id, post_adapting, ApiKind, ClientConfig, CoreError, StreamEvent, Turn};
 use crate::sse::SseDecoder;
 use crate::types::{Block, Message, Role, Usage};
 use serde_json::{json, Value};
@@ -78,6 +78,9 @@ impl OpenAiClient {
             body["tools"] = Value::Array(tools.iter().map(to_openai_tool).collect());
             body["tool_choice"] = json!("auto");
         }
+        // Chat Completions takes a word, not a budget: o-series and gpt-5 read
+        // `reasoning_effort`, and one that does not know it is answered without it.
+        ask_for_thinking(ApiKind::OpenAi, cfg, &mut body);
         if cfg.stream {
             body["stream"] = Value::Bool(true);
             body["stream_options"] = serde_json::json!({ "include_usage": true });

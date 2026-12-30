@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="theme-terminal.css">
   <link rel="stylesheet" href="motion.css">
   <!-- before the first paint, or the other design or language would flash -->
-  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = (function () { const P = ['day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'terminal', 'iris', 'ember', 'sakura', 'neon', 'graphite', 'norouz', 'yalda']; if (s.theme !== 'auto') return P.includes(s.theme) ? s.theme : 'dawn'; const n = new Date(), mo = n.getMonth() + 1, da = n.getDate(); const D = [['norouz', 3, 20, 3, 24], ['yalda', 12, 20, 12, 22], ['christmas', 12, 24, 12, 26]]; for (const k of D) { const a = mo > k[1] || (mo === k[1] && da >= k[2]), b = mo < k[3] || (mo === k[3] && da <= k[4]); if (k[1] <= k[3] ? a && b : a || b) return k[0]; } const mi = n.getHours() * 60 + n.getMinutes(), SP = [[270, 480, 'dawn'], [480, 960, 'day'], [960, 1170, 'ember'], [1170, 1380, 'midnight'], [1380, 1440, 'graphite'], [0, 270, 'graphite']]; for (const k of SP) if (mi >= k[0] && mi < k[1]) return k[2]; return 'dawn'; })(); if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
+  <script>try { const s = JSON.parse(localStorage.getItem('atria.settings.v2') || '{}'), root = document.documentElement, d = root.dataset; if (s.language === 'fa') { root.lang = 'fa'; root.dir = 'rtl'; d.wait = ''; } d.theme = (function () { const P = ['day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'cowork', 'linen', 'moss', 'terminal', 'iris', 'ember', 'sakura', 'neon', 'graphite', 'norouz', 'yalda']; if (s.theme !== 'auto') return P.includes(s.theme) ? s.theme : 'dawn'; const n = new Date(), mo = n.getMonth() + 1, da = n.getDate(); const D = [['norouz', 3, 20, 3, 24], ['yalda', 12, 20, 12, 22], ['christmas', 12, 24, 12, 26]]; for (const k of D) { const a = mo > k[1] || (mo === k[1] && da >= k[2]), b = mo < k[3] || (mo === k[3] && da <= k[4]); if (k[1] <= k[3] ? a && b : a || b) return k[0]; } const mi = n.getHours() * 60 + n.getMinutes(), SP = [[270, 480, 'dawn'], [480, 960, 'day'], [960, 1170, 'ember'], [1170, 1380, 'midnight'], [1380, 1440, 'graphite'], [0, 270, 'graphite']]; for (const k of SP) if (mi >= k[0] && mi < k[1]) return k[2]; return 'dawn'; })(); if (s.more_contrast === true) d.contrast = 'more'; if (s.less_motion === true) d.motion = 'less'; } catch { /* dawn */ }</script>
 </head>
 <body>
   <!-- Icons: Lucide (ISC License, parts MIT from Feather); the notice is in icons/LICENSE.txt -->
@@ -422,6 +422,19 @@
               <span class="set-row-text"><span class="set-label">Show the model's thinking</span><span class="set-desc">Show how the model thinks, separate from the answer itself.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="thinkVal"><span class="switch"></span></span>
             </label>
+            <div class="set-row" id="thinkLevelRow" data-find="thinking depth thought تفکر فکر اندیشه عمق بودجه reasoning effort tokens">
+              <div class="set-row-text">
+                <div class="set-label" id="thinkLevelLabel">Thinking depth</div>
+                <div class="set-desc" data-t="think-level-desc">How much of the answer allowance the model may spend on thinking before it speaks. Deeper costs more tokens.</div>
+                <div class="set-desc" id="thinkLevelNote"></div>
+              </div>
+              <div class="seg" role="radiogroup" aria-labelledby="thinkLevelLabel">
+                <label><input type="radio" name="thinkLevel" value=""><span>None</span></label>
+                <label><input type="radio" name="thinkLevel" value="low"><span>Some</span></label>
+                <label><input type="radio" name="thinkLevel" value="medium"><span>More</span></label>
+                <label><input type="radio" name="thinkLevel" value="high"><span>Most</span></label>
+              </div>
+            </div>
             <label class="set-row">
               <span class="set-row-text"><span class="set-label">Live answers</span><span class="set-desc">See the answer while it is being written.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="streamVal"><span class="switch"></span></span>
@@ -576,8 +589,18 @@
           <section class="set-group">
             <h3>MCP servers <em class="need-full">Full Access only</em></h3>
             <p class="group-lead">Each server is a program that one command starts on this computer. It gives Atria new tools.</p>
+            <div class="mcp-need hidden" id="mcpIdle">
+              <span data-t="Servers are configured, but Full Access is off, so Atria never asks them for tools. Nothing here runs until you turn it on.">Servers are configured, but Full Access is off, so Atria never asks them for tools. Nothing here runs until you turn it on.</span>
+              <button class="btn tiny" id="mcpFullBtn" type="button" data-t="Turn on Full Access">Turn on Full Access</button>
+            </div>
             <div id="mcpList"></div>
             <div class="mcp-form">
+              <div class="field wide mcp-paste" data-find="json paste import واردکردن پیکربندی کلید محیط stdio cursor claude">
+                <label class="flabel" for="mcpJson">Or paste a configuration</label>
+                <textarea id="mcpJson" rows="4" dir="ltr" spellcheck="false" placeholder='{"mcpServers":{"filesystem":{"command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","C:/files"]}}}'></textarea>
+                <span class="fhint" data-t="The shape Claude Desktop, Cursor and Codex save. Atria starts each server with its own command; a server that needs a link instead of a program is not supported.">The shape Claude Desktop, Cursor and Codex save. Atria starts each server with its own command; a server that needs a link instead of a program is not supported.</span>
+                <button class="btn" id="mcpJsonBtn" type="button" data-t="Import and test">Import and test</button>
+              </div>
               <div class="mcp-hub">
                 <span class="flabel">Add a server</span>
                 <div class="mcp-hub-row" id="mcpHub"></div>
@@ -616,6 +639,11 @@
                 <input type="radio" name="theme" value="auto">
                 <span class="look-shot shot-auto" aria-hidden="true"><i class="s-sun"></i><i class="s-moon"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
                 <span class="look-copy"><b>Auto</b><span>Follows the hour: dawn, day, ember, midnight, and no colour at all late at night. Norouz, Yalda and Christmas take over on their own days.</span></span>
+              </label>
+              <label class="look" data-find="تم کلاد cowork کلاد کاورک برنامه کلاد کاغذ کرم serif آتریا claude app">
+                <input type="radio" name="theme" value="cowork">
+                <span class="look-shot shot-cowork" aria-hidden="true"><i class="s-sun"></i><i class="s-side"></i><i class="s-hi"></i><i class="s-box"></i></span>
+                <span class="look-copy"><b>Cowork</b><span>The Claude app itself: paper #f8f8f6, a parchment rail, warm-sand bubbles, one persimmon mark and headings in a book serif.</span></span>
               </label>
               <label class="look" data-find="تم تاریک تیره dark theme dawn">
                 <input type="radio" name="theme" value="dawn">

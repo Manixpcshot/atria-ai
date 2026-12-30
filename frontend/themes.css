@@ -211,6 +211,48 @@
 [data-theme="claude"] .send-btn:not(.stop) { box-shadow: 0 2px 0 #8a3f22; }
 [data-theme="claude"] mark.chat-hit.cur { background: #f2c07a; color: #2a1606; }
 
+/* ================= cowork ================= */
+/* The Claude app as it actually ships — Cowork and chat are one window now. Where «claude» above is
+ * a warm memory of that page, this one is copied from the design tokens: the app canvas #f8f8f6, the
+ * parchment rail #f0eee6, ivory-white paper for the composer, warm sand #e8e6dc for the user's own
+ * bubble, ink #141413 with olive-grey secondaries, and one persimmon mark. Claude builds depth from
+ * hairlines instead of shadows (its own system calls the alternative a “whisper shadow”), so the
+ * elevation here is a ring plus a soft drop, corners are rounder, and headings are set in a book
+ * serif — the parts of the look that colour tokens alone cannot carry. */
+[data-theme="cowork"] {
+  --indigo: #4a6fa5; --rose: #b5636a; --amber: #b07a2a;
+  --grad: linear-gradient(135deg, #d97757 0%, #c96442 58%, #a8492a 100%);
+  --bg: #f8f8f6; --side: #f0eee6; --field: #fff; --raise: #e8e6dc; --float: #fdfdfc;
+  --line: rgba(31, 30, 29, .11); --line-strong: rgba(31, 30, 29, .22); --line-hover: rgba(31, 30, 29, .38);
+  --hover: rgba(31, 30, 29, .05); --press: rgba(31, 30, 29, .09);
+  --bright: #141413; --text: #1f1e1d; --soft: #5e5d59; --dim: #6b6a66;
+  --accent: #c96442; --accent-text: #a8492a; --accent-soft: rgba(201, 100, 66, .12); --solid: #b8552f; --solid-hover: #a8492a;
+  --ok: #24694a; --warn: #7f5310; --bad: #a42e46;
+  --shadow: 0 0 0 1px rgba(31, 30, 29, .07), 0 6px 24px rgba(20, 20, 19, .06);
+  --tint: 31, 30, 29; --accent-rgb: 201, 100, 66; --ok-rgb: 36, 105, 74; --warn-rgb: 143, 94, 20; --bad-rgb: 164, 46, 70; --amber-rgb: 176, 122, 42;
+  --white: #141413; --ink: #1f1e1d; --mid: #4d4c48; --faint: #87867f; --edge: #96958e; --on-solid: #fff;
+  --cyan: #146a7c; --violet: #6b4a86; --ok-text: #1c5740; --warn-text: #6b430a; --bad-text: #8c2238; --link: #2a55a4; --code-ink: #8a4a1a;
+  --danger: #a42e46; --danger-hover: #8c2238; --accent-deep: #f4ddd1;
+  --sheet: #fff; --me: #e8e6dc; --pop: #fff; --ask: #f7f1e2; --chip: rgba(255, 255, 255, .86); --well: rgba(31, 30, 29, .05); --veil: rgba(24, 23, 22, .16); --code-bg: #f0eee6;
+  --drop: 0 0 0 1px rgba(31, 30, 29, .06), 0 10px 26px rgba(20, 20, 19, .07); --brand: linear-gradient(90deg, #c96442, #d97757 55%, #a8492a); --knob: #fff;
+  --c-kw: #6b4a86; --c-str: #24694a; --c-num: #1a5fa8; --c-typ: #146a7c; --c-add: #24694a; --c-del: #a42e46; --link-hover: #1c3f80;
+  --card: rgba(31, 30, 29, .03); --shade: rgba(31, 30, 29, .07);
+  --sky-glow: radial-gradient(66% 40% at 50% 88%, rgba(201, 100, 66, .12), transparent 72%);
+  --sky: linear-gradient(180deg, #fbfbf9 0%, #f8f8f6 52%, #f2f0e9 100%);
+  --rim: linear-gradient(90deg, transparent 22%, rgba(255, 255, 255, .95) 38%, #fff 50%, rgba(255, 255, 255, .95) 62%, transparent 78%);
+  --rim-glow: linear-gradient(90deg, transparent 24%, rgba(217, 119, 87, .34) 40%, rgba(255, 250, 246, .92) 50%, rgba(217, 119, 87, .34) 60%, transparent 76%);
+  --land: radial-gradient(40% 10% at 50% 0, #fff, transparent), #f4f2ec;
+  --round: 1.15; --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", Vazirmatn, serif;
+  color-scheme: light;
+}
+:root[data-theme="cowork"][data-contrast="more"] { --soft: #4a4945; --dim: #55544f; --faint: #5f5e58; --mid: #3c3b37; --edge: #5f5e58; --text: #161514; --ink: #131211; --line: rgba(24, 23, 22, .26); --line-strong: rgba(24, 23, 22, .42); }
+[data-theme="cowork"] .send-btn:not(.stop) { box-shadow: none; }
+/* The book face is what makes Claude's page read as a publication rather than a dashboard. Persian
+ * falls through to Vazirmatn, which is the only face that shapes it properly. */
+[data-theme="cowork"] :is(.md h1, .md h2, .md h3, .md h4, .wl-hello h1, .set-group > h3) { font-family: var(--serif); font-weight: 500; letter-spacing: -.012em; }
+[data-theme="cowork"] ::selection { background: rgba(201, 100, 66, .26); }
+[data-theme="cowork"] mark.chat-hit.cur { background: #f2c07a; color: #2a1606; }
+
 /* ================= linen ================= */
 /* A page with no colour cast at all: grey paper, black ink, one slate-blue accent.
  * For a bright room, and for anyone who finds Dawn and Day too purple. */

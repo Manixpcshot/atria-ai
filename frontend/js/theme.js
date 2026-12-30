@@ -4,14 +4,14 @@
  * result under it, and the keys that go with that (theme-terminal.css). */
 'use strict';
 
-const THEME_NAMES = { auto: t('Auto'), dawn: t('Dawn'), day: t('Day'), midnight: t('Midnight'), aurora: t('Aurora'), christmas: t('Christmas'), snow: t('Snow'), claude: t('Claude'), linen: t('Linen'), moss: t('Moss'), iris: t('Iris'), ember: t('Ember'), sakura: t('Sakura'), terminal: t('Terminal'), neon: t('Neon'), graphite: t('Graphite'), norouz: t('Norouz'), yalda: t('Yalda') };
+const THEME_NAMES = { auto: t('Auto'), dawn: t('Dawn'), day: t('Day'), midnight: t('Midnight'), aurora: t('Aurora'), christmas: t('Christmas'), cowork: t('Cowork'), snow: t('Snow'), claude: t('Claude'), linen: t('Linen'), moss: t('Moss'), iris: t('Iris'), ember: t('Ember'), sakura: t('Sakura'), terminal: t('Terminal'), neon: t('Neon'), graphite: t('Graphite'), norouz: t('Norouz'), yalda: t('Yalda') };
 /* ---------------- the design that follows the clock ----------------
- * Seventeen palettes already exist. scripts/theme-audit.mjs measures how far each one stands from
- * its nearest neighbour: the closest pair is 1.3 apart, the median is 2.8 and the widest is 4.4, on
- * a scale the script defines for itself (it compares colour tokens, not texture or type). Adding an
- * eighteenth therefore buys a colour nobody can tell from the ones on the wall. What was missing was
- * not a colour but a reason to leave one: a window that is light when the room is light and
- * colourless at two in the morning, without anybody remembering to click.
+ * Eighteen palettes exist. scripts/theme-audit.mjs measures how far each one stands from its nearest
+ * neighbour: the closest pair is 1.3 apart, the median is 2.7 and the widest is 4.4, on a scale the
+ * script defines for itself (it compares colour tokens, not texture, type or rounding). That is why
+ * new designs since then have been grown from behaviour and from a copied product face, not from
+ * another hue. What was missing was not a colour but a reason to leave one: a window that is light
+ * when the room is light and colourless at two in the morning, without anybody remembering to click.
  *
  * The spans are minutes from local midnight. Norouz, Yalda and Christmas win over the clock: those
  * three designs exist for their days and nothing else.

@@ -991,6 +991,103 @@ await section('GitHub، MCP و شبکه', async () => {
   a.close();
 });
 
+await section('MCP: واردکردن، خواباندن، آزمون', async () => {
+  /* The protocol side lives in the engine (crates/atria-core/src/mcp.rs) and is tested there against
+   * a real stdio server. What is tested here is the part a person touches: pasting a configuration
+   * that came from another app, parking a server without deleting it, and never being shown a status
+   * that is older than the app's own lifetime. */
+  const CLAUDE = JSON.stringify({
+    mcpServers: {
+      fs: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', 'C:/files'], env: { FOO: 'bar', KEY: 'sekret' } },
+      mem: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory'] },
+      remote: { type: 'sse', url: 'https://example.com/mcp' },
+    },
+  });
+  const a = await launch({ chats: chatsFixture(), settings: { workspace: 'C:/work/proj' } });
+  await a.click('#btnSettings');
+  a.engine.mcp_test_server = ({ server }) => ({
+    server: 'fake-fs', version: '0.0.1', instructions: 'Use absolute paths.', ms: 421,
+    tools: [{ name: 'echo', description: 'echo it', input_schema: { required: ['msg'] } }],
+  });
+
+  a.type('#mcpJson', CLAUDE); await a.click('#mcpJsonBtn'); await sleep(15);
+  eq('قالب کلاد دسکتاپ: دو سرویسِ استاندارد درآمد', a.settings().mcp_servers.map((x) => [x.name, x.command, x.args]),
+    [['fs', 'npx', ['-y', '@modelcontextprotocol/server-filesystem', 'C:/files']], ['mem', 'npx', ['-y', '@modelcontextprotocol/server-memory']]]);
+  eq('متغیرهای محیطی از شکل شیء به K=V تبدیل شدند', a.ev('mcpServers()[0].env'), ['FOO=bar', 'KEY=sekret']);
+  eq('به هر سرویس جدا درخواست ابزار داده شد', a.of('mcp_test_server').map((x) => x.server.name), ['fs', 'mem']);
+  ok('سرویسی که به جای برنامه پیوند می‌دهد با دلیل رد می‌شود', /sse|example\.com/.test(a.toasts().join(' ')) === false && JSON.stringify(a.settings().mcp_servers).includes('remote') === false
+    && /stdio/.test(a.ev('mcpFromJson(' + JSON.stringify(CLAUDE) + ')').skipped[0].why), a.toasts());
+  ok('و تعدادِ اضافه‌شده و رد‌شده گفته می‌شود', /۲|2/.test(a.toasts().at(-1)) && /رد/.test(a.toasts().at(-1)), a.toasts().at(-1));
+  eq('پس از آزمون، ابزار و زمانش روی کارت است', [...a.$('.mcp-card .mcp-tools').querySelectorAll('.mcp-tool')].map((x) => x.textContent), ['echo']);
+  ok('زمان آزمون هم نوشته شده', /میلی‌ثانیه|ms/.test(a.$('.mcp-status').textContent), a.$('.mcp-status').textContent);
+  ok('اسم ابزار در عنوانش توضیح و ضروری‌ها را دارد', /echo it/.test(a.$('.mcp-tool').title) && /msg/.test(a.$('.mcp-tool').title), a.$('.mcp-tool').title);
+  // What the engine measured is what is shown: the handshake, not the time the page waited for it.
+  ok('زمان و نامِ خودِ سرویس از پاسخ موتور است', /۴۲۱|421/.test(a.$('.mcp-status').textContent) && /fake-fs 0\.0\.1/.test(a.$('.mcp-status').textContent), a.$('.mcp-status').textContent);
+  ok('و دستوری که سرویس به مدل می‌دهد روی کارت خوانده می‌شود', /Use absolute paths\./.test(a.$('.mcp-words').textContent) && /به مدل چنین می‌گوید/.test(a.$('.mcp-words').textContent), a.$('.mcp-words').textContent);
+
+  // A pasted result is not stored with its test result: a green line that survives a restart claims a
+  // server has answered when nothing has asked it since.
+  const stored = a.settings().mcp_servers[0];
+  eq('در حافظه فقط شکل سرویس می‌ماند', Object.keys(stored).sort(), ['_envId', 'args', 'command', 'env', 'name', 'off']);
+  eq('و مقادیر محیطی نه، فقط نامشان', stored.env, ['FOO=', 'KEY=']);
+  ok('مقدار واقعی در حافظهٔ مرورگر نیست', !JSON.stringify({ ...a.w.localStorage }).includes('sekret'));
+  ok('و در مخزن امن هست', Object.values(a.secrets).some((v) => /sekret/.test(v)));
+
+  // The same paste again: identical servers are not doubled, a different command under the same name
+  // is kept under a second name rather than lost.
+  a.type('#mcpJson', JSON.stringify({ mcpServers: { fs: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', 'C:/files'] } } }));
+  await a.click('#mcpJsonBtn'); await sleep(10);
+  eq('همان سرویس دوباره اضافه نمی‌شود', a.settings().mcp_servers.length, 2);
+  a.type('#mcpJson', JSON.stringify({ mcpServers: { fs: { command: 'node', args: ['other.js'] } } }));
+  await a.click('#mcpJsonBtn'); await sleep(10);
+  eq('دستور دیگر زیر همان نام، سرویس دوم می‌شود', a.settings().mcp_servers.map((x) => x.name), ['fs', 'mem', 'fs-2']);
+
+  // Atria's own list, a bare map, and a command written as one string all come in the same door.
+  const one = (text) => a.ev(`mcpFromJson(${JSON.stringify(text)}).servers`);
+  eq('قالب خود آتریا (فهرست)', one(JSON.stringify([{ name: 'x', command: 'node', args: ['-e', '1'], env: ['A=1'] }])), [{ name: 'x', command: 'node', args: ['-e', '1'], env: ['A=1'] }]);
+  eq('نقشهٔ بی‌پوسته', one(JSON.stringify({ y: { cmd: 'uvx', arguments: 'mcp-server-fetch' } })), [{ name: 'y', command: 'uvx', args: ['mcp-server-fetch'], env: [] }]);
+  eq('args به‌صورت رشته، با نقل‌قول جدا می‌شود', one(JSON.stringify({ z: { command: 'sh', args: '-c "echo hi"' } }))[0].args, ['-c', 'echo hi']);
+  ok('متن بی‌ربط دلیلش را می‌گوید', /not valid JSON|JSON/.test(a.ev("(() => { try { mcpFromJson('{oops'); return 'no error'; } catch (e) { return String(e.message); } })()")), a.ev("(() => { try { mcpFromJson('{oops'); return 'x'; } catch (e) { return String(e.message); } })()"));
+  ok('و متن خالی هم', /No MCP server found|سرویس MCP پیدا نشد/.test(a.ev("(() => { try { mcpFromJson('{}'); return 'no error'; } catch (e) { return String(e.message); } })()")));
+
+  // Parking a server: it stays configured, its tools leave the next message, and the Test button stops.
+  const before = a.settings().mcp_servers.length;
+  a.$$('.mcp-card .switch-field input')[1].click(); await sleep(10);
+  eq('خواباندن سرویس، پاکش نمی‌کند', a.settings().mcp_servers.length, before);
+  eq('و-flag ذخیره می‌شود', a.settings().mcp_servers[1].off, true);
+  ok('دکمهٔ آزمونِ سرویس خوابیده کار نمی‌کند', a.$$('.mcp-card')[1].classList.contains('off') && a.$$('.mcp-card')[1].querySelector('.mcp-head button').disabled);
+  a.say('سلام'); await sleep(10);
+  eq('سرویس خوابیده به موتور فرستاده نمی‌شود', a.last('chat_send').payload.mcp_servers.map((x) => x.name), ['fs', 'fs-2']);
+  a.$$('.mcp-card .switch-field input')[1].click(); await sleep(10);
+  eq('بیدار شدن برمی‌گرداند', a.last('chat_send') && a.settings().mcp_servers[1].off, false);
+
+  // Full Access is what makes the engine ask these servers at all; the cards have to say so.
+  ok('با دسترسی کامل خاموش، کارت‌ها خبر می‌دهند', !a.hidden('#mcpIdle') && /دسترسی کامل/.test(a.$('#mcpIdle').textContent));
+  await a.click('#mcpFullBtn'); await a.answer(false); await sleep(10);
+  ok('با «نه» هیچ چیزی روشن نمی‌شود', st_of(a).full_access_mode === false && !a.hidden('#mcpIdle'));
+  await a.click('#mcpFullBtn'); await a.answer(true); await sleep(10);
+  eq('روشن کردن از همین‌جا کار می‌کند و خبر پنهان می‌شود', [st_of(a).full_access_mode, a.hidden('#mcpIdle')], [true, true]);
+  // The preset fills a folder that exists on this machine's shape, not a made-up Windows path.
+  a.$$('.mcp-hub .preset-chip')[0].click(); await sleep(5);
+  eq('پیش‌تنظیم، پوشهٔ کاری را می‌گذارد', a.$('#mcpArgs').value, '-y @modelcontextprotocol/server-filesystem C:/work/proj');
+  // The pasted configuration has to be reachable from the settings search, in Persian as well.
+  const hits = (q) => a.ev(`findSettings(${JSON.stringify(q)}).map((x) => x.title)`);
+  const paste = a.ev('LANG_FA["Or paste a configuration"]');
+  ok('جستجوی انگلیسی آن را پیدا می‌کند', hits('json').includes(paste), hits('json'));
+  ok('جستجوی فارسی هم', hits('واردکردن').includes(paste), hits('واردکردن'));
+  ok('نام بخش سرویس‌ها با mcp پیدا می‌شود', hits('mcp').some((x) => /MCP/.test(x)), hits('mcp'));
+  a.close();
+
+  // After a restart nothing claims to have been tested.
+  const again = await launch({ settings: { mcp_servers: [{ name: 'fs', command: 'npx', args: [], env: ['A='], off: true }] } });
+  await again.click('#btnSettings'); await sleep(10);
+  eq('بعد از بالا آمدن، وضعیت آزمون ندارد', again.$('.mcp-card.off .mcp-status').textContent, 'خوابیده — آتریا از این سرویس ابزار نمی‌خواهد');
+  eq('و خوابیده همان‌جا می‌ماند', [again.settings().mcp_servers[0].off, again.st.settings.mcp_servers[0].name], [true, 'fs']);
+  again.close();
+});
+
+function st_of(app) { return app.st.settings; }
+
 await section('مخزن امن و توکن خراب', async () => {
   const server = { name: 'fs', command: 'npx', args: [], env: ['TOKEN='], _envId: 'mcp-env-1' };
   const a = await launch({ settings: { mcp_servers: [server] }, engine: {
@@ -1062,6 +1159,134 @@ await section('مارک‌داون', async () => {
 
   eq('جهت', [md.direction('سلام'), md.direction('hello')], ['rtl', 'ltr']);
   a.close();
+});
+
+/* ---------------- the node fakes inside the Rust tests ----------------
+ * cargo cannot run in this sandbox, but the fake MCP servers those tests spawn are plain
+ * JavaScript, and JavaScript can be parsed here. One commit died in CI because a Rust
+ * "..." literal turned the '\n' the fake writes into a real newline: node exited with a
+ * SyntaxError, the fixture never answered, and the failure looked like a client bug.
+ */
+await section('MCP: فیک‌های نودیِ تست‌های راست', async () => {
+  const src = read('crates/atria-core/src/mcp.rs');
+  const consts = [...src.matchAll(/const (\w*SERVER_JS): &str = (r#"[\s\S]*?"#|r"[\s\S]*?");/g)];
+  eq('دو سرویسِ جعلی به‌صورت ثابتِ رشته‌ایِ خام نوشته شده‌اند', consts.map((m) => m[1]).sort(), ['FAKE_SERVER_JS', 'QUIET_SERVER_JS']);
+  for (const [, name, lit] of consts) {
+    const body = lit.replace(/^r#?"/, '').replace(/"#?$/, '');
+    let failure = null;
+    try { new Function(body); } catch (e) { failure = e.message.slice(0, 60); }
+    eq(`${name} برای node قابل تجزیه است`, failure, null);
+    // The escape has to survive to node: a real newline inside a JS string literal is a SyntaxError.
+    eq(`${name} خطِ خروجی را با escapingِ درست می‌بندد`, body.includes('process.stdout.write(') && /\\+n/.test(body), true);
+    eq(`${name} هیچ خطِ واقعیِ.break‌کننده درون رشته ندارد`, (body.match(/'(?:[^'\n]|\\.)*'/g) || []).some((x) => x.includes('\\n')), true);
+  }
+  // The inline ones that remain are one-liners; they go through Rust unescaping, so the
+  // same trap applies to them and they are checked the same way.
+  const inline = [...src.matchAll(/args: vec!\["-e"\.into\(\), "((?:[^"\\]|\\.)*)"\.into\(\)\]/g)].map((m) => m[1]
+    .replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\"/g, '"').replace(/\\\\/g, '\\'));
+  eq('یک اسکریپت درون literalِ معمولی مانده (و آن خطای یک‌خطی است)', inline.length, 1);
+  eq('با escapingِ راست هم نمی‌شکند', inline.map((js) => { try { new Function(js); return null; } catch (e) { return e.message.slice(0, 40); } }), [null]);
+  eq('همراه دو ثابتِ خام، سه اسکریپت به node سپرده می‌شود', consts.length + inline.length, 3);
+  eq('هر دو ثابت در آزمون‌ها به کار می‌روند', ['FAKE_SERVER_JS.to_string()', 'QUIET_SERVER_JS.to_string()'].every((x) => src.includes(x)), true);
+  ok('سروریسِ بی‌دستورالعمل باید رشتهٔ تهی بدهد، نه هیچ', /assert_eq!\(instructions_for\(&quiet\), Some\(String::new\(\)\)\);/.test(src));
+  ok('و دستورالعملِ واقعی به مدل می‌رسد', /out\.words\.push\(\(server\.name\.clone\(\), instructions_for\(server\)\.unwrap_or_default\(\)\)\);/.test(src));
+});
+
+/* ---------------- the thinking level ----------------
+ * A control only counts if the number reaches the wire. The engine half is Rust
+ * (client.rs: ask_for_thinking, run by cargo test in CI); the web half is what is checked
+ * here — that the four words on the Behavior page arrive in the payload, and that the
+ * budget shown on screen is the budget the engine would compute.
+ */
+await section('عمق تفکر از تنظیمات تا درخواست', async () => {
+  const a = await launch({ lang: 'fa', settings: { max_tokens: 8192, thinking: true } });
+  a.ev("openSettings(); stabGo('behavior')");
+  const radios = a.$$('input[name="thinkLevel"]');
+  eq('چهار سطح', radios.map((x) => x.value), ['', 'low', 'medium', 'high']);
+  eq('هیچ‌کس پیش‌فرضِ یک نسخهٔ تازه نیست', radios.map((x) => x.checked), [true, false, false, false]);
+  ok('برچسب فارسی دارد', /عمق/.test(a.$('#thinkLevelRow .set-label').textContent), a.$('#thinkLevelRow .set-label').textContent);
+
+  await a.click('input[name="thinkLevel"][value="medium"]');
+  eq('رویش ذخیره می‌شود', a.settings().think_level, 'medium');
+  eq('یادداشت همان عددِ بودجه را می‌گوید، نه یک صفت', [a.$('#thinkLevelNote').textContent.includes(a.ev('fmtN(7168)')), a.$('#thinkLevelNote').textContent.includes(a.ev('fmtN(8192)'))], [true, true]);
+  await a.say('کار');
+  eq('سطح به موتور می‌رسد', a.last('chat_send').payload.think_level, 'medium');
+  eq('سوئیچ نمایشِ فکر دست‌نخورده می‌ماند', a.last('chat_send').payload.thinking, true);
+  await a.done('ok');
+
+  await a.click('input[name="thinkLevel"][value="high"]');
+  await a.say('again');
+  eq('هر بار همان که روی صفحه است', [a.last('chat_send').payload.think_level, a.settings().think_level], ['high', 'high']);
+  await a.done('ok');
+  await a.click('input[name="thinkLevel"][value=""]');
+  await a.say('once more');
+  eq('«هیچ» هم درست فرستاد می‌شود', a.last('chat_send').payload.think_level, '');
+  await a.done('ok');
+  ok('کانفیگ آماده به «دستی» می‌رود', a.ev('tierOf()') !== 'medium', a.ev('tierOf()'));
+
+  // The number on screen must be the engine's own arithmetic, not a rounded guess.
+  const mirror = (level, max) => { const want = { low: 2048, medium: 8192, high: 16384 }[level] || 0; const fit = Math.min(want, Math.max(0, max - 1024)); return fit >= 1024 ? fit : 0; };
+  const seen = [];
+  for (const [level, max] of [['low', 8192], ['medium', 8192], ['high', 8192], ['high', 65536], ['medium', 1536], ['high', 1024], ['low', 1024], ['high', 4096], ['medium', 65536]]) {
+    a.ev(`st.settings.think_level = ${JSON.stringify(level)}; st.settings.max_tokens = ${max}; paintThinkLevel();`);
+    seen.push([level, max, a.ev('thinkBudget(st.settings.think_level)')]);
+    eq(`سقف ${max} با سطح ${level}: همان عددِ موتور`, a.ev('thinkBudget(st.settings.think_level)'), mirror(level, max));
+  }
+  eq('هیچ‌وقت بودجه از سقفِ خودش بزرگ‌تر نیست', seen.every(([lvl, max, got]) => got === 0 || (got <= max - 1024 && got <= 16384)), true);
+  a.ev('st.settings.think_level = "high"; st.settings.max_tokens = 1536; paintThinkLevel();');
+  ok('جایی که جا نیست، عددِ دروغین نشان نمی‌دهد', /کوچک/.test(a.$('#thinkLevelNote').textContent), a.$('#thinkLevelNote').textContent);
+  a.ev('st.settings.thinking = false; st.settings.think_level = "low"; st.settings.max_tokens = 65536; paintThinkLevel();');
+  ok('خاموش‌بودنِ نمایش را پنهان نمی‌کند', /خرج می‌شود/.test(a.$('#thinkLevelNote').textContent), a.$('#thinkLevelNote').textContent);
+  a.ev('st.settings.thinking = true; st.settings.think_level = "low"; st.settings.max_tokens = 65536; paintThinkLevel();');
+  ok('مدلِ بی‌فکر هم هشدار می‌دهد', a.$('#thinkLevelNote').textContent.length > 20, a.$('#thinkLevelNote').textContent.slice(0, 40));
+
+  // یادداشت باید نوعِ اتصال را بداند، چون رفتِ درخواست با آن فرق می‌کند.
+  const kind0 = a.ev('activeConn().kind');
+  a.ev("activeConn().kind = 'deepseek_web'; paintThinkLevel();");
+  ok('برای حسابِ وبی می‌گوید کلیدِ خودِ سایت است', /DeepThink/.test(a.$('#thinkLevelNote').textContent), a.$('#thinkLevelNote').textContent.slice(0, 50));
+  a.ev("activeConn().kind = 'openai'; st.settings.model = 'deepseek-reasoner'; paintThinkLevel();");
+  ok('برای چت‌کاملیشنِ بافکر هشدارِ بی‌جا نمی‌دهد', !/نوبتِ بعد|بی‌فکر|خرج می‌شود/.test(a.$('#thinkLevelNote').textContent), a.$('#thinkLevelNote').textContent.slice(0, 60));
+  a.ev("activeConn().kind = 'openai'; st.settings.model = 'gpt-4o-mini'; paintThinkLevel();");
+  ok('برای چت‌کاملیشنِ بی‌فکر می‌گوید سرویس نمی‌شناسد', /نشناسد/.test(a.$('#thinkLevelNote').textContent), a.$('#thinkLevelNote').textContent.slice(0, 60));
+  a.ev(`activeConn().kind = '${kind0}'; paintThinkLevel();`);
+  a.close();
+
+  const junk = await launch({ settings: { think_level: 'banana' } });
+  eq('مقدار ناشناخته به «هیچ» برمی‌گردد', junk.st.settings.think_level, '');
+  const unset = await launch({});
+  eq('و نسخهٔ قبلی هیچ سطحي نمی‌فرستاد', unset.st.settings.think_level, '');
+  junk.close(); unset.close();
+
+  // Read the Rust side, so the two halves are not allowed to drift apart silently.
+  const client = read('crates/atria-core/src/client.rs');
+  ok('انتروپیک بودجه می‌گیرد و چت‌کاملیشن‌ها کلمه', /"thinking": \{ "type": "enabled", "budget_tokens"/.test(client) && /body\["reasoning_effort"\]/.test(client));
+  ok('بودجه از سقفِ جواب کم می‌شود', /let fit = want\.min\(max_tokens\.saturating_sub\(1_024\)\)/.test(client));
+  ok('جایی که جا نیست، درخواست نمی‌کند', /\(fit >= 1_024\)\.then_some\(fit\)/.test(client));
+  ok('سرویسی که نمی‌شناسد، درخواست بی‌آن می‌گیرد', /if refused && \(m\.contains\("thinking"\) \|\| m\.contains\("reasoning"\)\)/.test(client));
+  // The answer only survives if the block is kept on the way out and parsed on the way back.
+  const types = read('crates/atria-core/src/types.rs');
+  ok('بلوکِ فکر با امضای خود ذخیره می‌شود', /signature: Option<String>/.test(types) && /skip_serializing_if = "Option::is_none"/.test(types));
+  ok('و از پاسخ دوباره خوانده می‌شود', /Some\("thinking"\) => Some\(Block::Thinking/.test(types) && /signature: v\.get\("signature"\)/.test(types));
+  ok('جریانِ انتروپیک امضا را از delta می‌گیرد', /"signature_delta" =>/.test(client));
+  // What the note promises must be what the engine does, per dialect.
+  const openai = read('crates/atria-core/src/openai.rs');
+  ok('سبکِ چت‌کاملیشن فکر را می‌شناسد و نشان می‌دهد', /"reasoning_content", "reasoning"/.test(openai) && /blocks\.push\(Block::Thinking \{ thinking, signature: None \}\)/.test(openai));
+  ok('حسابِ وبی فکر را به نوبتِ بعد نمی‌برد — یادداشت همین را می‌گوید', /let _ = thinking; \/\/ surfaced live; not echoed back/.test(read('crates/atria-core/src/dsweb.rs')) && /stays out of the next turn/.test(read('frontend/js/lang.fa.js')));
+  ok('و هر سه سطح برای وب یکی است', /"thinking_enabled": cfg\.web_thinking/.test(read('crates/atria-core/src/dsweb.rs')) && /web_thinking: payload\.thinking \|\| atria_core::Reasoning::parse\(&payload\.think_level\)\.on\(\)/.test(read('crates/atria-app/src/commands.rs')));
+  const run = read('frontend/js/run.js');
+  eq('تنها همین یک مسیر به موتور می‌فرستد', (run.match(/think_level: s\.think_level \|\| ''/g) || []).length, 1);
+  // Every Rust literal that builds a ClientConfig must name the new field: the compiler
+  // catches this too, and CI caught it once here — a struct field added without its default
+  // is a build that fails for everybody, so the check belongs next to the feature.
+  const builders = ['crates/atria-core/src/client.rs', 'crates/atria-app/src/commands.rs', 'crates/atria-app/src/scheduler.rs', 'crates/atria-cli/src/main.rs'];
+  for (const file of builders) {
+    const src = read(file);
+    const blocks = [...src.matchAll(/(?:ClientConfig|Self) \{[\s\S]*?\n {4}\}/g)]
+      .map((m) => m[0]).filter((b) => b.includes('web_thinking:') && !b.includes('pub '));
+    ok(`${file}: هر ${blocks.length} سازنده‌ای سطح تفکر دارد`, blocks.every((b) => b.includes('reasoning:')), true);
+    ok(`${file}: تعدادِ سطح‌ها با سازنده‌ها می‌خواند`, (src.match(/reasoning:/g) || []).length >= blocks.length, true);
+  }
+  eq('شش سازنده پیدا شد، نه کمتر', builders.reduce((n, f) => n + [...read(f).matchAll(/(?:ClientConfig|Self) \{[\s\S]*?\n {4}\}/g)].filter((m) => m[0].includes('web_thinking:') && !m[0].includes('pub ')).length, 0), 6);
 });
 
 /* ---------------- Codex ---------------- */
@@ -1480,7 +1705,7 @@ await section('ظاهر: سپیده‌دم و ترمینال', async () => {
   broken.close();
 });
 
-await section('هفده طراحی', async () => {
+await section('هجده طراحی', async () => {
   const styles = read('frontend/styles.css'), themes = read('frontend/themes.css'), terminal = read('frontend/theme-terminal.css');
   const a = await launch();
   const root = a.w.document.documentElement;
@@ -1498,7 +1723,7 @@ await section('هفده طراحی', async () => {
   eq('جدول ساعت یکی است در theme.js و در اسکریپت شروع', table(shell, 'SP'), table(th, 'AUTO_SPANS'));
   eq('جدول مناسبت‌ها یکی است در theme.js و در اسکریپت شروع', table(shell, 'D'), table(th, 'AUTO_DAYS'));
   ok('اسکریپت شروع «auto» را خودش به یک طراحی می‌رساند', /if \(s\.theme !== 'auto'\)/.test(shell));
-  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow|claude|linen|moss|iris|ember|sakura|neon|graphite|norouz|yalda)"\]/.test(x)));
+  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow|claude|cowork|linen|moss|iris|ember|sakura|neon|graphite|norouz|yalda)"\]/.test(x)));
   // The header of a code block has to stay with its buttons.
   ok('سربرگ کد به بالا چسبان است', /\.md \.code-head \{ position: sticky; z-index: \d+; top: 0; \}/.test(styles));
   ok('کد بلند همان‌جا ورق می‌خورد', /\.md \.code-lines \{ overflow: auto; max-height: [^;]+; \}/.test(styles));
@@ -1534,7 +1759,7 @@ await section('هفده طراحی', async () => {
   // Text has to be readable in every one of them (WCAG, 4.5 to 1).
   const block = (css, head) => { const at = css.indexOf(head); return Object.fromEntries([...css.slice(at, css.indexOf('\n}', at)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])); };
   const base = block(styles, ':root {');
-  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], claude: [themes, '[data-theme="claude"] {'], linen: [themes, '[data-theme="linen"] {'], moss: [themes, '[data-theme="moss"] {'], iris: [themes, '[data-theme="iris"] {'], ember: [themes, '[data-theme="ember"] {'], sakura: [themes, '[data-theme="sakura"] {'], neon: [themes, '[data-theme="neon"] {'], graphite: [themes, '[data-theme="graphite"] {'], norouz: [themes, '[data-theme="norouz"] {'], yalda: [themes, '[data-theme="yalda"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
+  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], claude: [themes, '[data-theme="claude"] {'], cowork: [themes, '[data-theme="cowork"] {'], linen: [themes, '[data-theme="linen"] {'], moss: [themes, '[data-theme="moss"] {'], iris: [themes, '[data-theme="iris"] {'], ember: [themes, '[data-theme="ember"] {'], sakura: [themes, '[data-theme="sakura"] {'], neon: [themes, '[data-theme="neon"] {'], graphite: [themes, '[data-theme="graphite"] {'], norouz: [themes, '[data-theme="norouz"] {'], yalda: [themes, '[data-theme="yalda"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
   const light = (hex) => { const h = hex.length === 4 ? [...hex.slice(1)].map((x) => x + x) : hex.slice(1).match(/../g); const [r, g, b] = h.map((x) => parseInt(x, 16) / 255).map((x) => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
   const ratio = (x, y) => { const [p, q] = [light(x), light(y)].sort((m, n) => n - m); return (p + .05) / (q + .05); };
   const weak = [];
@@ -1547,7 +1772,64 @@ await section('هفده طراحی', async () => {
     for (const ink of ['--c-kw', '--c-str', '--c-num', '--c-typ', '--c-add', '--c-del']) check(ink, '--code-bg', 4.5);
     check('--text', '--me', 4.5); check('--on-solid', '--solid', 4.5); check('--on-solid', '--solid-hover', 4.5); check('--white', '--accent-deep', 4.5);
   }
-  eq('نوشته‌ها در هر هفده طراحی خوانا هستند', weak, []);
+  eq('نوشته‌ها در هر هجده طراحی خوانا هستند', weak, []);
+});
+
+await section('کاورد، همان صفحهٔ کلاد', async () => {
+  /* Someone asked for the Claude app itself — not a memory of it. That is only worth having if the
+   * numbers come from the product, so they are written here as facts to be checked: the canvas, the
+   * rail, the sand of the user's own bubble, the ink, and the two things colour tokens cannot carry
+   * (a book serif for headings, hairline depth instead of shadow). The metric in theme-audit is
+   * repeated below by hand: this design must not be the existing «claude» typed twice. */
+  const themes = read('frontend/themes.css'), styles = read('frontend/styles.css'), fa = read('frontend/js/lang.fa.js'), mk = read('frontend/js/marks.js');
+  const block = (css, head) => { const at = css.indexOf(head); return Object.fromEntries([...css.slice(at, css.indexOf('\n}', at)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])); };
+  const cw = block(themes, '[data-theme="cowork"] {'), cl = block(themes, '[data-theme="claude"] {');
+
+  eq('بومِ صفحه، کاغذِ خودِ اپ است', [cw['--bg'], cw['--side'], cw['--field'], cw['--me']], ['#f8f8f6', '#f0eee6', '#fff', '#e8e6dc']);
+  eq('جوهر، خاکستریِ زیتونیِ دوم و نشانِ پرتقالی', [cw['--bright'], cw['--soft'], cw['--accent']], ['#141413', '#5e5d59', '#c96442']);
+  eq('عمق، حلقه است نه سایه (رسم خودِ کلاد)', cw['--shadow'].startsWith('0 0 0 1px'), true);
+  ok('گوشه‌ها گردتر از بقیه است', Number(cw['--round']) > 1, cw['--round']);
+  ok('تیترها با سریفِ کتابی نوشته می‌شوند', /\[data-theme="cowork"\] :is\(\.md h1[^)]*\)[^{]*\{ font-family: var\(--serif\)/.test(themes) && cw['--serif'].includes('Georgia') && cw['--serif'].includes('Vazirmatn'));
+  ok('دکمهٔ ارسال لبهٔ برجسته ندارد', /\[data-theme="cowork"\] \.send-btn:not\(\.stop\) \{ box-shadow: none; \}/.test(themes));
+  ok('انتخاب متن، همان پرتقال است', /background: rgba\(201, 100, 66, \.26\)/.test(themes));
+  // The button colour is the one place the real value had to give: white on #c96442 is 3.90, and a
+  // design that fails 4.5:1 for the words on its own primary button is not finished.
+  const lum = (hex) => { const h = hex.length === 4 ? [...hex.slice(1)].map((x) => x + x) : hex.slice(1).match(/../g); const [r, g, b] = h.map((x) => parseInt(x, 16) / 255).map((x) => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
+  const ratio = (a, b) => { const [p, q] = [lum(a), lum(b)].sort((m, n) => n - m); return (p + .05) / (q + .05); };
+  ok('سپید روی دکمهٔ اصلی ۴٫۵:۱ است', ratio('#fff', cw['--solid']) >= 4.5, ratio('#fff', cw['--solid']).toFixed(2));
+  ok('و رنگِ پیوند روی کاغذ هم', ratio(cw['--accent-text'], cw['--bg']) >= 4.5, ratio(cw['--accent-text'], cw['--bg']).toFixed(2));
+
+  /* Same family, different design. The colour distance is measured the way the audit script does:
+   * the mean shift of relative luminance over the seven surfaces, times a hundred. Below about 1.5
+   * the two would be one design typed twice — which is exactly what «snow» and «linen» are guilty of
+   * at 1.3, and what this one must not be. */
+  const delta = (a, b) => { const keys = ['--bg', '--side', '--sheet', '--float', '--field', '--me', '--code-bg']; const d = keys.map((k) => Math.abs(lum(a[k]) - lum(b[k])) * 100); return +(d.reduce((x, y) => x + y, 0) / d.length).toFixed(2); };
+  eq('کاورد از کلودِ موجود فاصله دارد، نه کپی آن', delta(cw, cl) >= 1.5, true);
+  eq('همان مجموعهٔ توکن‌ها، و دو تای خودش', Object.keys(cw).filter((k) => !Object.hasOwn(cl, k)), ['--round', '--serif']);
+  eq('هیچ توکنی را جا نمی‌اندازد', Object.keys(cl).filter((k) => !Object.hasOwn(cw, k)), []);
+
+  // The picker tile, its Persian, and its place in every list a design must be in.
+  const shell = read('frontend/index.html'), a = await launch();
+  const names = a.ev('THEMES');
+  ok('کاورد در فهرست طراحی‌هاست', names.includes('cowork') && Object.keys(a.ev('THEME_NAMES')).includes('cowork'));
+  eq('یک قیف دارد، با تصویر خودش', [...shell.matchAll(/value="cowork"/g)].length, 1);
+  ok('قیفش در stylesheet رنگ‌های خودش را دارد', /\.shot-cowork \{[^}]*--s-side: #f0eee6/.test(styles) && /\.shot-cowork \{[^}]*--s-box: #fff/.test(styles));
+  const shown = Object.fromEntries([...read('frontend/js/theme.js').matchAll(/([a-z]+): t\('([A-Z][^']*)'\)/g)].map((m) => [m[1], m[2]]));
+  ok('نام و توضیحش فارسی شده', /^ {2}'Cowork': 'کاورد',$/m.test(fa) && /^ {2}'The Claude app itself[^']*': '[\u0600-\u06FF][^']*',$/m.test(fa));
+  ok('با جستجوی فارسی هم پیدا می‌شود', /data-find="[^"]*کلاد[^"]*"[^]*?value="cowork"/s.test(shell));
+  const sets = [...mk.matchAll(/([a-z]+): \[([^\]]*)\]/g)].filter((m) => names.includes(m[1]));
+  /* «کلاد ترمینال کاریش نداشته باشه» — نه به‌صورت نیت، به‌صورت ساختار. استایل‌شیتِ ترمینال
+   * فقط یک [data-theme] می‌شناسد، پس هیچ طراحیِ تازه‌ای از راهِ آن دست‌کاری نمی‌شود. */
+  const term = read('frontend/theme-terminal.css');
+  eq('ترمینال فقط خودش را صدا می‌زند', [...new Set([...term.matchAll(/\[data-theme="([\w-]+)"\]/g)].map((m) => m[1]))], ['terminal']);
+  eq('کاورد هیچ‌جای آن فایل نیست', term.includes('cowork'), false);
+  eq('و صدها قاعده‌اش سرِ جایش است', (term.match(/\[data-theme="terminal"\]/g) || []).length >= 250, true);
+  // رنگ‌های امضای کاورد نباید به بلوکِ دیگری رفته باشند؛ اگر بروند، یک طراحیِ قبلی عوض شده است.
+  const others = [...themes.matchAll(/\[data-theme="([\w-]+)"\] \{([\s\S]*?)\n\}/g)].filter((b) => b[1] !== 'cowork');
+  eq('پالت‌های قبلی دست‌نخورده‌اند', ['--serif', '#f8f8f6', '#b8552f', '#e8e6dc', '#141413'].filter((v) => others.some((b) => b[2].includes(v))), []);
+  eq('سه نشان خودش را دارد', (sets.find((m) => m[1] === 'cowork') || ['', ''])[2].replace(/[\s']/g, ''), 'spark,wave,bloom');
+  eq('هیچ دو طراحی‌ای همان سه نشان را ندارند', new Set(sets.map((m) => m[2].replace(/\s/g, ''))).size, sets.length);
+  a.close();
 });
 
 await section('طراحی با ساعت', async () => {
@@ -1566,7 +1848,7 @@ await section('طراحی با ساعت', async () => {
   const written = new Set([...(themes + styles + read('frontend/theme-terminal.css')).matchAll(/data-theme="(\w+)"/g)].map((m) => m[1]));
   // Dawn is the base stylesheet, so it is the one design without a block of its own; the other
   // sixteen live in the three files above. Nothing may be added for 'auto'.
-  eq('۱۶ پالت بنویس دارند و سپیده‌دم همان ریشه است', [written.size, written.has('dawn')], [16, false]);
+  eq('۱۷ پالت بنویس دارند و سپیده‌دم همان ریشه است', [written.size, written.has('dawn')], [17, false]);
   eq('هیچ پالتی بیرون از همان فهرست نیست', [...written].filter((x) => !names.includes(x)), []);
   ok('هر چه ساعت می‌چیند یکی از همان طراحی‌هاست', a.ev("[...AUTO_SPANS.map((x) => x[2]), ...AUTO_DAYS.map((x) => x[0])].every((x) => THEMES.includes(x))"));
   eq('هشت طراحی در گردشند، بقیه دست‌نخورده', a.ev("new Set([...AUTO_SPANS.map((x) => x[2]), ...AUTO_DAYS.map((x) => x[0])]).size"), 8);
@@ -2186,7 +2468,7 @@ await section('کانفیگ مدل', async () => {
   const doors = () => JSON.stringify(ACCESS.map((k) => [k, a.settings()[k]]));
   const before = doors();
   await a.click(cards[0]);
-  eq('کارت رایگان هر چهار کلید را جابه‌جا می‌کند', [a.settings().thinking, a.settings().max_tokens, a.settings().context_tokens, a.settings().stream], [false, 1024, 8192, true]);
+  eq('کارت رایگان هر پنج کلید را جابه‌جا می‌کند', [a.settings().thinking, a.settings().think_level, a.settings().max_tokens, a.settings().context_tokens, a.settings().stream], [false, '', 1024, 8192, true]);
   eq('کلیدهای صفحهٔ رفتار همان لحظه کشیده می‌شوند', [a.$('#thinkVal').checked, a.$('#maxTokVal').value, a.$('#ctxLimitVal').value], [false, '1024', '8192']);
   ok('کانفیگ ذخیره می‌شود', a.settings().tier === 'free');
   eq('چیپس نام کانفیگ را می‌گوید', [a.$('#tierPick').textContent.trim(), a.$('#tierPick').dataset.state], ['Free', 'exact']);
@@ -2417,11 +2699,11 @@ area = 'نشان مدل';
   eq('هر طراحی سه نشان خودش را دارد', sets.map((m) => m[1]).sort(), [...list].sort());
   // A design is only finished when its tile, its name and its mark all exist.
   const tiles = [...shell.matchAll(/<input type="radio" name="theme" value="([a-z]+)">/g)].map((m) => m[1]);
-  ok('هر هفده طراحی و خودکار، قیف خودشان را در تنظیمات دارند', list.every((x) => tiles.includes(x)) && tiles.includes('auto') && tiles.length === list.length + 1, { tiles, list });
+  ok('هر هجده طراحی و خودکار، قیف خودشان را در تنظیمات دارند', list.every((x) => tiles.includes(x)) && tiles.includes('auto') && tiles.length === list.length + 1, { tiles, list });
   ok('هر قیف، رنگ‌های خودش را در stylesheet دارد', list.every((x) => sheet.includes('.shot-' + (x === 'terminal' ? 'term' : x) + ' {')),
     list.filter((x) => !sheet.includes('.shot-' + (x === 'terminal' ? 'term' : x) + ' {')));
   const shown = Object.fromEntries([...read('frontend/js/theme.js').matchAll(/([a-z]+): t\('([A-Z][^']*)'\)/g)].map((m) => [m[1], m[2]]));
-  ok('نام هر هفده طراحی فارسی دارد', list.every((x) => shown[x] && faNames[shown[x]] && /[\u0600-\u06FF]/.test(faNames[shown[x]])),
+  ok('نام هر هجده طراحی فارسی دارد', list.every((x) => shown[x] && faNames[shown[x]] && /[\u0600-\u06FF]/.test(faNames[shown[x]])),
     list.filter((x) => !faNames[shown[x] || '']));
   ok('هیچ دو طراحی‌ای همان سه شکل را ندارند', new Set(sets.map((m) => m[2].replace(/\s/g, ''))).size === sets.length);
   const shapes = (mk.match(/MARK_SHAPES = \[([^\]]*)\]/) || ['', ''])[1].split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean);
@@ -2700,7 +2982,7 @@ await section('انتشار فقط ویندوز', async () => {
   // the version is one thing in all three places
   const cargo = read('Cargo.toml'), conf = read('crates/atria-app/tauri.conf.json'), lock = read('Cargo.lock');
   const ver = /\[workspace\.package\][^[]*?version\s*=\s*"([^"]+)"/.exec(cargo)[1];
-  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.45.4', '0.45.4']);
+  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.46.0', '0.46.0']);
   eq('و در Cargo.lock هم همان سه بسته', [...lock.matchAll(/name = "atria-[a-z]+"\nversion = "([^"]+)"/g)].map((m) => m[1]), [ver, ver, ver]);
   // the work cannot be published without the note that says what it is
   let notes = '';

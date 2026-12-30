@@ -21,6 +21,7 @@ const THEME_MARKS = {
   christmas: ['leaf', 'spark', 'bloom'],
   snow: ['prism', 'spark', 'orb'],
   claude: ['bloom', 'quill', 'orb'],
+  cowork: ['spark', 'wave', 'bloom'],
   linen: ['quill', 'bloom', 'cube'],
   moss: ['leaf', 'bloom', 'prism'],
   terminal: ['cube', 'wave', 'prism'],

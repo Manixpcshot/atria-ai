@@ -1211,6 +1211,7 @@ label.set-row { cursor: pointer; }
    * side of it and two in the morning on the other. */
 .shot-auto { --s-line: rgba(120, 132, 180, .24); --s-side: #dfe5f6; --s-rim: #ffcf87; --s-land: #10152f; --s-glow: rgba(255, 195, 110, .3); --s-hi: linear-gradient(90deg, #6a50e6, #d9822b 42%, #1b1747); --s-box: #f3f5fd; background: linear-gradient(104deg, #cfe0ff, #eef2fd 30%, #2b2657 62%, #06080f); }
 .shot-auto .s-moon { display: block; left: auto; right: 14px; top: 18px; width: 17px; height: 17px; border-radius: 50%; box-shadow: inset -4px -2px 0 1px #e9edf8; }
+.shot-cowork { --s-line: rgba(31, 30, 29, .14); --s-side: #f0eee6; --s-rim: #d97757; --s-land: #fbfbf9; --s-glow: rgba(201, 100, 66, .22); --s-hi: linear-gradient(90deg, #c96442, #d97757 55%, #a8492a); --s-box: #fff; background: linear-gradient(180deg, #fbfbf9, #f8f8f6 52%, #f2f0e9); }
 .shot-dawn { --s-line: rgba(178, 190, 255, .24); --s-side: #090c1a; --s-rim: #f18abd; --s-land: #080b19; --s-glow: rgba(255, 195, 110, .34); --s-hi: linear-gradient(90deg, #a992ff, #f18abd 62%, #ffc36e); --s-box: #10152b; background: linear-gradient(180deg, #070a18, #0c102c 50%, #1b1747); }
 .shot-day { --s-line: rgba(52, 56, 110, .16); --s-side: #eceef8; --s-rim: #fff; --s-land: #fbfaff; --s-glow: rgba(255, 176, 92, .5); --s-hi: linear-gradient(90deg, #6a50e6, #c9529b 62%, #d9822b); --s-box: #fff; background: linear-gradient(180deg, #cfe0ff, #e9effe 50%, #fdeee0); }
 .shot-midnight { --s-line: rgba(214, 220, 235, .2); --s-side: #060607; --s-rim: #cdd6ea; --s-land: #000; --s-glow: rgba(150, 172, 220, .22); --s-hi: #e9edf8; --s-box: #0d0d0f; background: #000; }
@@ -1377,6 +1378,19 @@ label.set-row { cursor: pointer; }
 .mcp-name { flex: 1; color: var(--ink); font-weight: 600; }
 .mcp-cmd { direction: ltr; margin-top: 2px; color: var(--soft); font: 11.5px/1.7 var(--mono); text-align: var(--from); overflow-wrap: anywhere; }
 .mcp-tools, .mcp-status, .mcp-empty { margin-top: 3px; color: var(--soft); font-size: 13px; overflow-wrap: anywhere; }
+/* A parked server is greyed and does not pretend to be awake; its tools are the first thing to go. */
+.mcp-card.off { opacity: .62; }
+.mcp-card.off .mcp-cmd { text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.mcp-tools { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.mcp-tools b { font-weight: 600; margin-inline-end: 2px; }
+.mcp-tool { padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: calc(7px * var(--round)); background: var(--card); font: 11.5px/1.8 var(--mono); direction: ltr; }
+.mcp-need { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 8px 0; padding: 10px 12px; border: 1px solid rgba(var(--warn-rgb), .34); border-radius: calc(10px * var(--round)); background: rgba(var(--warn-rgb), .08); color: var(--warn); font-size: 13px; }
+.mcp-need.hidden { display: none; }
+.mcp-paste { grid-column: 1 / -1; }
+.mcp-paste textarea { width: 100%; resize: vertical; min-height: 62px; font: 11.5px/1.8 var(--mono); }
+.mcp-paste .btn { justify-self: start; margin-top: 8px; }
+.mcp-card .switch-field.sm { flex: none; }
+.mcp-words { margin-top: 3px; color: var(--soft); font-size: 12.5px; font-style: italic; overflow-wrap: anywhere; }
 .mcp-status.ok { color: var(--ok); }
 .mcp-status.err { color: var(--bad); }
 .mcp-form { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; margin: 16px 0 4px; padding-top: 16px; border-top: 1px solid var(--line); }

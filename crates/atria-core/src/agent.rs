@@ -291,9 +291,7 @@ pub async fn run_agent(
         CodeAccess::Read
     };
     let mut system = cfg.system.clone();
-    for (server, why) in &mcp_tools.missing {
-        system.push_str(&format!("\n\nThe user's MCP server \"{server}\" gave no tools this time: {why}\nSay so if its tools are needed."));
-    }
+    system.push_str(&mcp_notes(&mcp_tools));
     if cfg.codex_mode && cfg.file_tools {
         let (root, _, _) = effective_roots(cfg);
         let (has_project, access, terminal) = (!cfg.project_root.trim().is_empty(), access, cfg.terminal_tools);
@@ -607,6 +605,27 @@ fn drop_pictures(messages: &mut [Message], keep: usize) -> bool {
 /// folder replaces the configured workspace for relative file paths, becomes
 /// the web-download root (the user's "all work happens there" choice) and the
 /// default terminal working directory.
+/// What the model is told about the MCP servers before the first word: the words each
+/// server sent with its tools, and the ones that stayed silent this time. Both are capped —
+/// a server may answer with a page of text, and this goes into every request of the run.
+pub(crate) fn mcp_notes(found: &crate::mcp::Catalog) -> String {
+    let mut out = String::new();
+    for (name, words) in &found.words {
+        let words = words.trim();
+        if words.is_empty() {
+            continue;
+        }
+        let cut: String = words.chars().take(1200).collect();
+        out.push_str(&format!("\n\nThe MCP server \"{name}\" says:\n{cut}"));
+    }
+    for (server, why) in &found.missing {
+        out.push_str(&format!(
+            "\n\nThe user's MCP server \"{server}\" gave no tools this time: {why}\nSay so if its tools are needed."
+        ));
+    }
+    out
+}
+
 pub(crate) fn effective_roots(cfg: &ClientConfig) -> (std::path::PathBuf, String, String) {
     let project = cfg.project_root.trim().to_string();
     let base: std::path::PathBuf = if project.is_empty() {
@@ -662,6 +681,20 @@ fn normalize_new_messages(messages: Vec<Message>) -> Vec<Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mcp_notes_pass_on_what_the_server_said_and_who_was_silent() {
+        let mut found = crate::mcp::Catalog::default();
+        found.words.push(("fs".into(), "  use absolute paths  ".into()));
+        found.words.push(("quiet".into(), "   ".into()));
+        found.words.push(("long".into(), "x".repeat(4000)));
+        found.missing.push(("broken".into(), "The program was not found".into()));
+        let notes = mcp_notes(&found);
+        assert!(notes.contains("The MCP server \"fs\" says:\nuse absolute paths"), "{notes}");
+        assert!(!notes.contains("quiet"), "{notes}");
+        assert_eq!(notes.chars().filter(|c| *c == 'x').count(), 1200, "the words were not capped");
+        assert!(notes.contains("broken") && notes.contains("was not found"), "{notes}");
+    }
 
     #[test]
     fn screenshots_go_to_the_model_but_not_into_the_chat() {
