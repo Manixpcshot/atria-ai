@@ -1818,6 +1818,15 @@ await section('کاورد، همان صفحهٔ کلاد', async () => {
   ok('نام و توضیحش فارسی شده', /^ {2}'Cowork': 'کاورد',$/m.test(fa) && /^ {2}'The Claude app itself[^']*': '[\u0600-\u06FF][^']*',$/m.test(fa));
   ok('با جستجوی فارسی هم پیدا می‌شود', /data-find="[^"]*کلاد[^"]*"[^]*?value="cowork"/s.test(shell));
   const sets = [...mk.matchAll(/([a-z]+): \[([^\]]*)\]/g)].filter((m) => names.includes(m[1]));
+  /* «کلاد ترمینال کاریش نداشته باشه» — نه به‌صورت نیت، به‌صورت ساختار. استایل‌شیتِ ترمینال
+   * فقط یک [data-theme] می‌شناسد، پس هیچ طراحیِ تازه‌ای از راهِ آن دست‌کاری نمی‌شود. */
+  const term = read('frontend/theme-terminal.css');
+  eq('ترمینال فقط خودش را صدا می‌زند', [...new Set([...term.matchAll(/\[data-theme="([\w-]+)"\]/g)].map((m) => m[1]))], ['terminal']);
+  eq('کاورد هیچ‌جای آن فایل نیست', term.includes('cowork'), false);
+  eq('و صدها قاعده‌اش سرِ جایش است', (term.match(/\[data-theme="terminal"\]/g) || []).length >= 250, true);
+  // رنگ‌های امضای کاورد نباید به بلوکِ دیگری رفته باشند؛ اگر بروند، یک طراحیِ قبلی عوض شده است.
+  const others = [...themes.matchAll(/\[data-theme="([\w-]+)"\] \{([\s\S]*?)\n\}/g)].filter((b) => b[1] !== 'cowork');
+  eq('پالت‌های قبلی دست‌نخورده‌اند', ['--serif', '#f8f8f6', '#b8552f', '#e8e6dc', '#141413'].filter((v) => others.some((b) => b[2].includes(v))), []);
   eq('سه نشان خودش را دارد', (sets.find((m) => m[1] === 'cowork') || ['', ''])[2].replace(/[\s']/g, ''), 'spark,wave,bloom');
   eq('هیچ دو طراحی‌ای همان سه نشان را ندارند', new Set(sets.map((m) => m[2].replace(/\s/g, ''))).size, sets.length);
   a.close();
