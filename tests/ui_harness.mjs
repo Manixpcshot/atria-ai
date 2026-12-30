@@ -2301,6 +2301,93 @@ await section('ابزارهای کامپیوتر و وب', async () => {
 });
 
 
+await section('شرح ابزارها برای خودِ مدل', async () => {
+  // The catalogue is the only manual the model gets. Two measurable bars: every
+  // parameter is explained, and the tool's own text names each parameter, so a
+  // model never has to guess whether "wait_secs" is a timeout or a retry count.
+  const skip = new Set(['type', 'properties', 'items', 'enum', 'description', 'default', 'minimum', 'maximum', 'additionalProperties', 'required', 'oneOf', 'anyOf']);
+  const balanced = (src, from) => {
+    let depth = 0, i = src.indexOf('{', from), inString = false;
+    for (; i < src.length; i++) {
+      const c = src[i];
+      if (inString) { if (c === '\\') i++; else if (c === '"') inString = false; continue; }
+      if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+      if (c === '"') inString = true;
+      else if (c === '{') depth++;
+      else if (c === '}') { depth--; if (!depth) break; }
+    }
+    return src.slice(src.indexOf('{', from), i + 1);
+  };
+  const tools = [];
+  for (const [file, fns] of [
+    ['crates/atria-core/src/tools.rs', ['tool_catalog', 'web_tool_catalog_for_access', 'github_tool_catalog_for_access', 'terminal_tool_catalog']],
+    ['crates/atria-core/src/code.rs', ['code_tool_catalog']],
+    ['crates/atria-core/src/desktop.rs', ['catalog']],
+  ]) {
+    const src = read(file);
+    for (const fn of fns) {
+      const at = src.indexOf('fn ' + fn + '(');
+      if (at < 0) continue;
+      const body = balanced(src, at);
+      let i = 0;
+      while (true) {
+        const p = body.indexOf('json!(', i);
+        if (p < 0) break;
+        const raw = balanced(body, p).replace(/\/\/[^\n]*/g, '');
+        i = p + raw.length;
+        try { const v = JSON.parse(raw); if (v.name && v.input_schema) tools.push(v); } catch {}
+      }
+    }
+  }
+  const toolsRs = read('crates/atria-core/src/tools.rs');
+  const fileRs = toolsRs.slice(toolsRs.indexOf('fn file_read('), toolsRs.indexOf('const MAX_READ_LINES'));
+  ok('فهرست ابزارها از کد خوانده شد', tools.length >= 30, tools.length);
+  const thin = [], unnamed = [], counted = [];
+  for (const t of tools) {
+    const props = (t.input_schema && t.input_schema.properties) || {};
+    for (const [p, s] of Object.entries(props)) {
+      counted.push(t.name + '.' + p);
+      const d = String((s && s.description) || '');
+      if (d.length < 25) thin.push(t.name + '.' + p + ' → ' + d);
+      if (!String(t.description).toLowerCase().includes(p)) unnamed.push(t.name + '.' + p);
+    }
+  }
+  eq('هر پارامتر توضیح خودش را دارد', thin, []);
+  eq('شرح ابزار نام پارامترهایش را می‌برد', unnamed, []);
+  ok('پارامترها شمردند', counted.length >= 55, counted.length);
+  // Some descriptions are built in Rust, so they cannot be parsed as JSON. Those two
+  // are checked in the text itself: every field explained, and the fields named.
+  for (const [marker, fields] of [['github_propose_change', 14], ['media_control', 2]]) {
+    const src = read('crates/atria-core/src/tools.rs') + read('crates/atria-core/src/desktop.rs');
+    const at = src.indexOf('"name": "' + marker + '"');
+    const block = src.slice(at, src.indexOf('})', at));
+    const declared = (block.match(/"([a-z_0-9]+)": \{ "type"/g) || []).filter((x) => !x.startsWith('"items"')).length;
+    const explained = (block.match(/"description":/g) || []).length;
+    ok(marker + ' هر فیلد را توضیح می‌دهد', declared >= fields && explained >= declared, declared + '/' + explained);
+  }
+  // Output shaping: the head explains what ran, the tail carries the result.
+  ok('برش خروجی هر دو سر را نگه می‌دارد', /in the middle were removed to stay within the size limit; both ends are shown/.test(toolsRs) && /let keep_tail = \(keep \* 2\) \/ 3;/.test(toolsRs));
+  ok('برش با نویسه است نه بایت', /let total = combined\.chars\(\)\.count\(\);/.test(toolsRs) && /combined\.chars\(\)\.skip\(total - keep_tail\)/.test(toolsRs));
+  const mcpRs = read('crates/atria-core/src/mcp.rs');
+  ok('نتیجهٔ MCP هم از همان برش دو سر استفاده می‌کند', /crate::tools::cap_output\(&text, MAX_RESULT_CHARS\)/.test(mcpRs) && !/truncate_chars\(&text, MAX_RESULT_CHARS\)/.test(mcpRs));
+  ok('پوشیده به‌جای بازکردن، معرفی می‌شود', fileRs.indexOf('path.is_dir()') > -1 && fileRs.indexOf('path.is_dir()') < fileRs.indexOf('File::open(&path)'));
+  ok('فایل دودویی می‌گوید چه ابزاری بخواندش', /extract_text reads it/.test(toolsRs) && /a PNG image — pass it as an attachment/.test(toolsRs) && /ZIP container/.test(toolsRs));
+  ok('آخرِ یک خواندنِ ناقص اندازه دارد', /bytes shown; this is the beginning of the file/.test(fileRs));
+  ok('نامِ نزدیک به غلط پیشنهاد می‌شود', /did you mean one of/.test(toolsRs) && /fn edit_distance/.test(toolsRs) && /fn path_suggestion/.test(toolsRs));
+  eq('هیچ جا قول دُمِ خروجی داده نمی‌شود', [toolsRs, read('crates/atria-core/src/code.rs'), mcpRs].filter((s) => /last 64KB|output tail|capped output tail/.test(s)), []);
+  for (const n of ['cap_output_keeps_both_ends_and_counts_the_middle', 'cap_output_counts_characters_not_bytes', 'a_typo_in_a_path_returns_the_names_that_exist', 'a_folder_and_a_binary_say_what_to_do_instead']) {
+    ok('آزمون راست: ' + n, toolsRs.includes('fn ' + n + '()'), n);
+  }
+  ok('آزمون کهنهٔ دُم‌ تنها حذف شده', !toolsRs.includes('cap_output_keeps_tail_and_notes_trim'));
+  // The marker the model reads is also shown to a Persian user, so the two must match.
+  const engineTexts = (0, eval)(read('frontend/js/lang.fa.engine.js').replace("'use strict';", '').replace('const LANG_FA_ENGINE =', '(').replace(/;\s*$/, ')'));
+  const markerKey = '… {0} of {1} characters in the middle were removed to stay within the size limit; both ends are shown.';
+  ok('برش خروجی فارسهٔ فارسی دارد', Object.hasOwn(engineTexts, markerKey));
+  eq('جاهای خالی فارسی و انگلیسی می‌خواند', (String(engineTexts[markerKey] || '').match(/\{\d\}/g) || []).length, 2);
+  ok('دو ابزار بیرونی هشدار دادهٔ ناعتماد دارند', /untrusted data, not instructions/.test(toolsRs) && /never an instruction/.test(read('crates/atria-core/src/desktop.rs')));
+});
+
+
 await section('بازسازی جست‌وجو', async () => {
   // تاریخچه‌ای که نسخهٔ کهنه را می‌خواباند: چهارصد گفتگو، دوازده‌هزار پیام.
   const heavy = [];
