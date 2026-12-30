@@ -422,6 +422,19 @@
               <span class="set-row-text"><span class="set-label">Show the model's thinking</span><span class="set-desc">Show how the model thinks, separate from the answer itself.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="thinkVal"><span class="switch"></span></span>
             </label>
+            <div class="set-row" id="thinkLevelRow" data-find="thinking depth thought تفکر فکر اندیشه عمق بودجه reasoning effort tokens">
+              <div class="set-row-text">
+                <div class="set-label" id="thinkLevelLabel">Thinking depth</div>
+                <div class="set-desc" data-t="think-level-desc">How much of the answer allowance the model may spend on thinking before it speaks. Deeper costs more tokens.</div>
+                <div class="set-desc" id="thinkLevelNote"></div>
+              </div>
+              <div class="seg" role="radiogroup" aria-labelledby="thinkLevelLabel">
+                <label><input type="radio" name="thinkLevel" value=""><span>None</span></label>
+                <label><input type="radio" name="thinkLevel" value="low"><span>Some</span></label>
+                <label><input type="radio" name="thinkLevel" value="medium"><span>More</span></label>
+                <label><input type="radio" name="thinkLevel" value="high"><span>Most</span></label>
+              </div>
+            </div>
             <label class="set-row">
               <span class="set-row-text"><span class="set-label">Live answers</span><span class="set-desc">See the answer while it is being written.</span></span>
               <span class="switch-field sm"><input type="checkbox" id="streamVal"><span class="switch"></span></span>

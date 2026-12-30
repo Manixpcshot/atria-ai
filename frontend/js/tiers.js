@@ -16,7 +16,7 @@ const TIERS = [
     key: 'free', icon: 'bolt',
     label: () => t('Free'),
     about: () => t('For a free API key. No thinking block, short answers, a small history — the fewest tokens a useful answer can cost.'),
-    values: { thinking: false, max_tokens: 1024, context_tokens: 8192, temp: 0.5, stream: true },
+    values: { thinking: false, think_level: '', max_tokens: 1024, context_tokens: 8192, temp: 0.5, stream: true },
     // Said to the model, in the language of instructions: what "free" means in practice.
     note: '[BUDGET MODE] The user is on a free API key: every token counts and a long answer can be cut off mid-sentence. Answer in short sentences, do not think out loud, do not restate the question, and make at most one tool call when a tool is really needed. Two or three correct lines beat a page.',
   },
@@ -24,14 +24,14 @@ const TIERS = [
     key: 'medium', icon: 'tune',
     label: () => t('Medium'),
     about: () => t('The balanced one: thinking where the model has it, a normal answer, enough history to keep a thread.'),
-    values: { thinking: true, max_tokens: 8192, context_tokens: 32768, temp: 0.7, stream: true },
+    values: { thinking: true, think_level: 'low', max_tokens: 8192, context_tokens: 32768, temp: 0.7, stream: true },
     note: '[BALANCED MODE] Answer at the length the question needs — a few lines for a fact, a structured answer for real work. Use a tool when it beats guessing, and stop as soon as the task is done.',
   },
   {
     key: 'pro', icon: 'star',
     label: () => t('Pro'),
     about: () => t('For paid keys and heavy work: thinking on, a long output allowance, and a wide history so a whole project stays in view.'),
-    values: { thinking: true, max_tokens: 16384, context_tokens: 65536, temp: 0.8, stream: true },
+    values: { thinking: true, think_level: 'high', max_tokens: 16384, context_tokens: 65536, temp: 0.8, stream: true },
     note: '[FULL MODE] Nothing is held back: reason as long as the work needs, write complete answers with the code and the tables that belong to them, and keep going through the tools until the task is actually finished.',
   },
 ];
@@ -68,6 +68,7 @@ function paintTierSwitches() {
   const numbers = { maxTokVal: 'max_tokens', ctxLimitVal: 'context_tokens', tierMaxTok: 'max_tokens', tierCtx: 'context_tokens' };
   for (const id in numbers) { const box = els[id]; if (box) box.value = st.settings[numbers[id]]; }
   if (typeof paintTemp === 'function') paintTemp();
+  if (typeof paintThinkLevel === 'function') paintThinkLevel();
   paintTierCards();
 }
 // Every place that shows these numbers is redrawn from one call, so no page can be left
@@ -116,7 +117,7 @@ function openTierMenu() {
 // A row says what it changes in numbers, not in adjectives.
 function tierNumbersText(one) {
   return t('thinking {0} · answer up to {1} tokens · history {2}',
-    one.values.thinking ? t('on') : t('off'), fmtN(one.values.max_tokens), fmtN(one.values.context_tokens));
+    one.values.think_level ? t(THINK_LEVEL_WORDS[one.values.think_level]) : t('off'), fmtN(one.values.max_tokens), fmtN(one.values.context_tokens));
 }
 function cycleTier() {
   const at = TIER_KEYS.indexOf(tierOf());

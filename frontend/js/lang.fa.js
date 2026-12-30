@@ -472,6 +472,20 @@ const LANG_FA = {
   'Atria — Messages API': 'آتریا — Messages API',
   'Atria — Chat Completions': 'آتریا — Chat Completions',
   'DeepSeek — web account': 'DeepSeek — حساب وب',
+  'Thinking depth': 'عمق تفکر',
+  '{0} The switch above is off, so you will not see it — the tokens are still spent.': '{0} کلیدِ بالا خاموش است، پس آن را نمی‌بینید — ولی توکن‌هایش خرج می‌شود.',
+  'Thinking depth: {0}': 'عمق تفکر: {0}',
+  'Thinking depth: none': 'عمق تفکر: هیچ',
+  'None': 'هیچ',
+  'Some': 'کم',
+  'More': 'وسط',
+  'Most': 'زیاد',
+  'The model answers straight away, with no thinking block asked for.': 'مدل بی‌واسطه جواب می‌دهد؛ هیچ بلوکِ تفکری درخواست نمی‌شود.',
+  'The answer allowance ({0} tokens) is too small for a thought, so none is asked.': 'سقفِ جواب ({0} توکن) برای یک فکر کوچک است، پس چیزی درخواست نمی‌شود.',
+  'Up to {0} of the {1} answer tokens may go to thinking.': 'تا {0} توکن از {1} توکنِ جواب ممکن است صرف فکر کردن شود.',
+  '{0} The model “{1}” does not look like one that thinks — a provider that does not know this gets the request without it.': '{0} به نظر نمی‌رسد «{1}» مدلِ فکرکردن باشد — سرویسی که این را نشناسد، درخواست بدون آن می‌گیرد.',
+  'no model chosen': 'مدلی انتخاب نشده',
+  '{0} On the DeepSeek web account this is the DeepThink switch of the site itself: any level above none turns it on, and the thought stays out of the next turn.': '{0} در حسابِ وبِ دیپ‌سیک این همان کلیدِ DeepThink خودِ سایت است: هر سطحی بالاتر از هیچ روشنش می‌کند، و فکر به نوبتِ بعد نمی‌آید.',
   'Custom': 'سفارشی',
   'on': 'روشن',
   'off': 'خاموش',
@@ -1341,6 +1355,7 @@ const LANG_FA = {
 
 // Sentences with marked-up parts, by their data-t in index.html.
 const LANG_FA_HTML = {
+  'think-level-desc': 'چقدر از سقفِ جواب را مدل پیش از حرف زدن صرف فکر کردن کند. هر چه بیشتر، توکنِ بیشتری می‌سوزاند.',
   'Servers are configured, but Full Access is off, so Atria never asks them for tools. Nothing here runs until you turn it on.': 'سرویس‌ها آماده‌اند، ولی «دسترسی کامل» خاموش است؛ پس آتریا هرگز از آن‌ها ابزاری نمی‌خواهد. تا روشنش نکنید، هیچ‌کدام اجرا نمی‌شود.',
   'Turn on Full Access': 'دسترسی کامل را روشن کن',
   'Import and test': 'وارد کردن و آزمون',

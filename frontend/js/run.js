@@ -460,6 +460,7 @@ function startTurn(older) {
       workspace: s.workspace || '',
       downloads_root: (s.downloads_root || '').trim(),
       thinking: !!s.thinking,
+      think_level: s.think_level || '',
       codex_mode: codex,
       code_access: codeAccess(),
       web_search: !!s.ds_search,

@@ -195,6 +195,7 @@ function bindSettings() {
     saveSettingsSoon();
   };
   bindSwitch(els.thinkVal, 'thinking', syncChips);
+  bindThinkLevel();
   bindSwitch(els.streamVal, 'stream');
   bindSwitch(els.speechOutVal, 'speech_out', () => renderHistory('keep'));
   bindSwitch(els.autoMemVal, 'auto_mem');
@@ -382,6 +383,59 @@ async function disconnectGithub() {
     paintGithubStatus(null);
     toast(t('GitHub disconnected.'), 'ok');
   } catch (e) { paintGithubStatus(null, errText(e)); }
+}
+
+/* ---------------- how much the model may think ----------------
+ * The switch above it only shows or hides a thinking block. This asks for one:
+ * the same number ends up in the request body, in the words of whichever dialect is
+ * connected (client.rs: ask_for_thinking), and a provider that does not know the
+ * parameter gets the request without it instead of an error nobody can act on.
+ */
+const THINK_LEVELS = ['', 'low', 'medium', 'high'];
+const THINK_TOKENS = { low: 2048, medium: 8192, high: 16384 };
+const THINK_LEVEL_WORDS = { low: 'Some', medium: 'More', high: 'Most' };
+// Mirrors Reasoning::budget in the engine, so the number shown is the number asked for.
+function thinkBudget(level) {
+  const want = THINK_TOKENS[level] || 0;
+  const fit = Math.min(want, Math.max(0, (Number(st.settings.max_tokens) || 0) - 1024));
+  return fit >= 1024 ? fit : 0;
+}
+function thinkLevelNote(level) {
+  if (!level) return t('The model answers straight away, with no thinking block asked for.');
+  const fit = thinkBudget(level);
+  const model = String(effModel() || '');
+  if (!fit) return t('The answer allowance ({0} tokens) is too small for a thought, so none is asked.', fmtN(Number(st.settings.max_tokens) || 0));
+  const conn = typeof activeConn === 'function' ? activeConn() : null;
+  let cost = t('Up to {0} of the {1} answer tokens may go to thinking.', fmtN(fit), fmtN(Number(st.settings.max_tokens) || 0));
+  // The switch above only decides whether the block is visible. Saying so is the honest
+  // half of the contract: without it, hiding the thought would silently stop the model from thinking.
+  if (!st.settings.thinking) cost = t('{0} The switch above is off, so you will not see it — the tokens are still spent.', cost);
+  // The web account has one switch for this, not a budget (dsweb.rs sends thinking_enabled).
+  if (conn && conn.kind === 'deepseek_web') return t('{0} On the DeepSeek web account this is the DeepThink switch of the site itself: any level above none turns it on, and the thought stays out of the next turn.', cost);
+  // Every current Messages model can think, name aside; the heuristic over model names only
+  // has to carry third-party chat completions, where the parameter is optional.
+  const can = !conn || conn.kind !== 'openai' || (typeof modelCapabilities === 'function' && modelCapabilities(conn, model).reasoning);
+  if (can) return cost;
+  return t('{0} The model “{1}” does not look like one that thinks — a provider that does not know this gets the request without it.', cost, ltr(model || t('no model chosen')));
+}
+function paintThinkLevel() {
+  const want = THINK_LEVELS.includes(st.settings.think_level) ? st.settings.think_level : '';
+  document.querySelectorAll('input[name="thinkLevel"]').forEach((x) => { x.checked = x.value === want; });
+  if (els.thinkLevelNote) els.thinkLevelNote.textContent = thinkLevelNote(want);
+}
+function bindThinkLevel() {
+  if (!els.thinkLevelNote) return;
+  document.querySelectorAll('input[name="thinkLevel"]').forEach((x) => {
+    x.onchange = () => {
+      if (!x.checked) return;
+      st.settings.think_level = x.value;
+      saveSettings();
+      syncTierUI();
+      paintThinkLevel();
+      toast(x.value ? t('Thinking depth: {0}', t(THINK_LEVEL_WORDS[x.value])) : t('Thinking depth: none'), 'ok');
+    };
+  });
+  paintThinkLevel();
 }
 
 /* ---------------- MCP servers (Full Access only) ----------------

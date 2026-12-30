@@ -71,6 +71,11 @@ pub struct ChatPayload {
     /// DeepSeek-web: DeepThink toggle (default on).
     #[serde(default = "default_true")]
     pub thinking: bool,
+    /// How much thinking the model is asked for: "", "low", "medium" or "high".
+    /// Empty is what every version before this one meant, and what a free API key should
+    /// get: thinking tokens are billed like any other output token.
+    #[serde(default)]
+    pub think_level: String,
     /// Codex mode (programming section): the coding trust tier. Terminal and
     /// script commands run immediately (working folder = active project or
     /// workspace, always logged) and file writes apply automatically with
@@ -149,6 +154,7 @@ pub async fn test_connection(base: String, key: String, model: String, kind: Str
         codex_mode: false,
         code_access: Default::default(),
         downloads_root: String::new(),
+        reasoning: Default::default(),
         web_thinking: false,
         web_search: false,
         web_session: String::new(),
@@ -789,7 +795,9 @@ pub async fn chat_send(
             codex_mode: payload.codex_mode,
             code_access: atria_core::code::CodeAccess::parse(&payload.code_access),
             downloads_root: payload.downloads_root.trim().to_string(),
-            web_thinking: payload.thinking,
+            reasoning: atria_core::Reasoning::parse(&payload.think_level),
+            // The web site has one switch for this, so any level above none turns it on.
+            web_thinking: payload.thinking || atria_core::Reasoning::parse(&payload.think_level).on(),
             web_search: payload.web_search,
             web_session: payload.session_id,
             web_session_out: Some(sess_out.clone()),
@@ -1005,6 +1013,7 @@ pub async fn memory_extract(payload: serde_json::Value, state: State<'_, AppStat
         codex_mode: false,
         code_access: Default::default(),
         downloads_root: String::new(),
+        reasoning: Default::default(),
         web_thinking: false,
         web_search: false,
         web_session: String::new(),

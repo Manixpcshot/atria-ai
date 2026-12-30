@@ -12,6 +12,7 @@ const DEFAULTS = {
   api_kind: 'anthropic',
   model: 'Atria-Dawn-Preview',
   thinking: true,
+  think_level: '', // how much thinking the model is asked for: '', 'low', 'medium', 'high'
   codex: false,
   language: LANG, // 'en' or 'fa'
   theme: 'dawn', // one of THEMES, or 'auto' to follow the clock
@@ -88,6 +89,7 @@ function loadSettings() {
   for (const key of ['web_tools', 'github_tools', 'full_access_profile', 'computer_tools', 'terminal_tools', 'speech_out']) s[key] = s[key] !== false;
   for (const key of ['autonomous_mode', 'full_access_mode', 'full_access_system', 'auto_mem', 'more_contrast', 'less_motion']) s[key] = s[key] === true;
   if (!['read', 'ask', 'auto'].includes(s.code_access)) s.code_access = DEFAULTS.code_access;
+  if (!['', 'low', 'medium', 'high'].includes(s.think_level)) s.think_level = DEFAULTS.think_level;
   // 'auto' is a choice but not a palette, so the list to validate against is the wider one
   if (!THEME_CHOICES.includes(s.theme)) s.theme = DEFAULTS.theme;
   if (!ZOOMS.includes(s.zoom)) s.zoom = 1;

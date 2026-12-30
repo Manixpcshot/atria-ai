@@ -1161,6 +1161,91 @@ await section('مارک‌داون', async () => {
   a.close();
 });
 
+/* ---------------- the thinking level ----------------
+ * A control only counts if the number reaches the wire. The engine half is Rust
+ * (client.rs: ask_for_thinking, run by cargo test in CI); the web half is what is checked
+ * here — that the four words on the Behavior page arrive in the payload, and that the
+ * budget shown on screen is the budget the engine would compute.
+ */
+await section('عمق تفکر از تنظیمات تا درخواست', async () => {
+  const a = await launch({ lang: 'fa', settings: { max_tokens: 8192, thinking: true } });
+  a.ev("openSettings(); stabGo('behavior')");
+  const radios = a.$$('input[name="thinkLevel"]');
+  eq('چهار سطح', radios.map((x) => x.value), ['', 'low', 'medium', 'high']);
+  eq('هیچ‌کس پیش‌فرضِ یک نسخهٔ تازه نیست', radios.map((x) => x.checked), [true, false, false, false]);
+  ok('برچسب فارسی دارد', /عمق/.test(a.$('#thinkLevelRow .set-label').textContent), a.$('#thinkLevelRow .set-label').textContent);
+
+  await a.click('input[name="thinkLevel"][value="medium"]');
+  eq('رویش ذخیره می‌شود', a.settings().think_level, 'medium');
+  eq('یادداشت همان عددِ بودجه را می‌گوید، نه یک صفت', [a.$('#thinkLevelNote').textContent.includes(a.ev('fmtN(7168)')), a.$('#thinkLevelNote').textContent.includes(a.ev('fmtN(8192)'))], [true, true]);
+  await a.say('کار');
+  eq('سطح به موتور می‌رسد', a.last('chat_send').payload.think_level, 'medium');
+  eq('سوئیچ نمایشِ فکر دست‌نخورده می‌ماند', a.last('chat_send').payload.thinking, true);
+  await a.done('ok');
+
+  await a.click('input[name="thinkLevel"][value="high"]');
+  await a.say('again');
+  eq('هر بار همان که روی صفحه است', [a.last('chat_send').payload.think_level, a.settings().think_level], ['high', 'high']);
+  await a.done('ok');
+  await a.click('input[name="thinkLevel"][value=""]');
+  await a.say('once more');
+  eq('«هیچ» هم درست فرستاد می‌شود', a.last('chat_send').payload.think_level, '');
+  await a.done('ok');
+  ok('کانفیگ آماده به «دستی» می‌رود', a.ev('tierOf()') !== 'medium', a.ev('tierOf()'));
+
+  // The number on screen must be the engine's own arithmetic, not a rounded guess.
+  const mirror = (level, max) => { const want = { low: 2048, medium: 8192, high: 16384 }[level] || 0; const fit = Math.min(want, Math.max(0, max - 1024)); return fit >= 1024 ? fit : 0; };
+  const seen = [];
+  for (const [level, max] of [['low', 8192], ['medium', 8192], ['high', 8192], ['high', 65536], ['medium', 1536], ['high', 1024], ['low', 1024], ['high', 4096], ['medium', 65536]]) {
+    a.ev(`st.settings.think_level = ${JSON.stringify(level)}; st.settings.max_tokens = ${max}; paintThinkLevel();`);
+    seen.push([level, max, a.ev('thinkBudget(st.settings.think_level)')]);
+    eq(`سقف ${max} با سطح ${level}: همان عددِ موتور`, a.ev('thinkBudget(st.settings.think_level)'), mirror(level, max));
+  }
+  eq('هیچ‌وقت بودجه از سقفِ خودش بزرگ‌تر نیست', seen.every(([lvl, max, got]) => got === 0 || (got <= max - 1024 && got <= 16384)), true);
+  a.ev('st.settings.think_level = "high"; st.settings.max_tokens = 1536; paintThinkLevel();');
+  ok('جایی که جا نیست، عددِ دروغین نشان نمی‌دهد', /کوچک/.test(a.$('#thinkLevelNote').textContent), a.$('#thinkLevelNote').textContent);
+  a.ev('st.settings.thinking = false; st.settings.think_level = "low"; st.settings.max_tokens = 65536; paintThinkLevel();');
+  ok('خاموش‌بودنِ نمایش را پنهان نمی‌کند', /خرج می‌شود/.test(a.$('#thinkLevelNote').textContent), a.$('#thinkLevelNote').textContent);
+  a.ev('st.settings.thinking = true; st.settings.think_level = "low"; st.settings.max_tokens = 65536; paintThinkLevel();');
+  ok('مدلِ بی‌فکر هم هشدار می‌دهد', a.$('#thinkLevelNote').textContent.length > 20, a.$('#thinkLevelNote').textContent.slice(0, 40));
+
+  // یادداشت باید نوعِ اتصال را بداند، چون رفتِ درخواست با آن فرق می‌کند.
+  const kind0 = a.ev('activeConn().kind');
+  a.ev("activeConn().kind = 'deepseek_web'; paintThinkLevel();");
+  ok('برای حسابِ وبی می‌گوید کلیدِ خودِ سایت است', /DeepThink/.test(a.$('#thinkLevelNote').textContent), a.$('#thinkLevelNote').textContent.slice(0, 50));
+  a.ev("activeConn().kind = 'openai'; st.settings.model = 'deepseek-reasoner'; paintThinkLevel();");
+  ok('برای چت‌کاملیشنِ بافکر هشدارِ بی‌جا نمی‌دهد', !/نوبتِ بعد|بی‌فکر|خرج می‌شود/.test(a.$('#thinkLevelNote').textContent), a.$('#thinkLevelNote').textContent.slice(0, 60));
+  a.ev("activeConn().kind = 'openai'; st.settings.model = 'gpt-4o-mini'; paintThinkLevel();");
+  ok('برای چت‌کاملیشنِ بی‌فکر می‌گوید سرویس نمی‌شناسد', /نشناسد/.test(a.$('#thinkLevelNote').textContent), a.$('#thinkLevelNote').textContent.slice(0, 60));
+  a.ev(`activeConn().kind = '${kind0}'; paintThinkLevel();`);
+  a.close();
+
+  const junk = await launch({ settings: { think_level: 'banana' } });
+  eq('مقدار ناشناخته به «هیچ» برمی‌گردد', junk.st.settings.think_level, '');
+  const unset = await launch({});
+  eq('و نسخهٔ قبلی هیچ سطحي نمی‌فرستاد', unset.st.settings.think_level, '');
+  junk.close(); unset.close();
+
+  // Read the Rust side, so the two halves are not allowed to drift apart silently.
+  const client = read('crates/atria-core/src/client.rs');
+  ok('انتروپیک بودجه می‌گیرد و چت‌کاملیشن‌ها کلمه', /"thinking": \{ "type": "enabled", "budget_tokens"/.test(client) && /body\["reasoning_effort"\]/.test(client));
+  ok('بودجه از سقفِ جواب کم می‌شود', /let fit = want\.min\(max_tokens\.saturating_sub\(1_024\)\)/.test(client));
+  ok('جایی که جا نیست، درخواست نمی‌کند', /\(fit >= 1_024\)\.then_some\(fit\)/.test(client));
+  ok('سرویسی که نمی‌شناسد، درخواست بی‌آن می‌گیرد', /if refused && \(m\.contains\("thinking"\) \|\| m\.contains\("reasoning"\)\)/.test(client));
+  // The answer only survives if the block is kept on the way out and parsed on the way back.
+  const types = read('crates/atria-core/src/types.rs');
+  ok('بلوکِ فکر با امضای خود ذخیره می‌شود', /signature: Option<String>/.test(types) && /skip_serializing_if = "Option::is_none"/.test(types));
+  ok('و از پاسخ دوباره خوانده می‌شود', /Some\("thinking"\) => Some\(Block::Thinking/.test(types) && /signature: v\.get\("signature"\)/.test(types));
+  ok('جریانِ انتروپیک امضا را از delta می‌گیرد', /"signature_delta" =>/.test(client));
+  // What the note promises must be what the engine does, per dialect.
+  const openai = read('crates/atria-core/src/openai.rs');
+  ok('سبکِ چت‌کاملیشن فکر را می‌شناسد و نشان می‌دهد', /"reasoning_content", "reasoning"/.test(openai) && /blocks\.push\(Block::Thinking \{ thinking, signature: None \}\)/.test(openai));
+  ok('حسابِ وبی فکر را به نوبتِ بعد نمی‌برد — یادداشت همین را می‌گوید', /let _ = thinking; \/\/ surfaced live; not echoed back/.test(read('crates/atria-core/src/dsweb.rs')) && /stays out of the next turn/.test(read('frontend/js/lang.fa.js')));
+  ok('و هر سه سطح برای وب یکی است', /"thinking_enabled": cfg\.web_thinking/.test(read('crates/atria-core/src/dsweb.rs')) && /web_thinking: payload\.thinking \|\| atria_core::Reasoning::parse\(&payload\.think_level\)\.on\(\)/.test(read('crates/atria-app/src/commands.rs')));
+  const run = read('frontend/js/run.js');
+  eq('تنها همین یک مسیر به موتور می‌فرستد', (run.match(/think_level: s\.think_level \|\| ''/g) || []).length, 1);
+});
+
 /* ---------------- Codex ---------------- */
 
 const SHOP = { id: 'p1', name: 'shop', notes: '', tasks: [], checkpoint: null, folder: '/code/shop', repo: '', updatedAt: NOW };
@@ -2331,7 +2416,7 @@ await section('کانفیگ مدل', async () => {
   const doors = () => JSON.stringify(ACCESS.map((k) => [k, a.settings()[k]]));
   const before = doors();
   await a.click(cards[0]);
-  eq('کارت رایگان هر چهار کلید را جابه‌جا می‌کند', [a.settings().thinking, a.settings().max_tokens, a.settings().context_tokens, a.settings().stream], [false, 1024, 8192, true]);
+  eq('کارت رایگان هر پنج کلید را جابه‌جا می‌کند', [a.settings().thinking, a.settings().think_level, a.settings().max_tokens, a.settings().context_tokens, a.settings().stream], [false, '', 1024, 8192, true]);
   eq('کلیدهای صفحهٔ رفتار همان لحظه کشیده می‌شوند', [a.$('#thinkVal').checked, a.$('#maxTokVal').value, a.$('#ctxLimitVal').value], [false, '1024', '8192']);
   ok('کانفیگ ذخیره می‌شود', a.settings().tier === 'free');
   eq('چیپس نام کانفیگ را می‌گوید', [a.$('#tierPick').textContent.trim(), a.$('#tierPick').dataset.state], ['Free', 'exact']);

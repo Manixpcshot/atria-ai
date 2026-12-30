@@ -481,6 +481,7 @@ impl Session {
             code_access: Default::default(),
             codex_mode: false, // CLI exposes its own `--full` trust tier; Codex mode is the desktop UI section
             downloads_root: String::new(),
+            reasoning: Default::default(),
             web_thinking: false,
             web_search: false,
             web_session: String::new(),
