@@ -4,24 +4,67 @@
  * result under it, and the keys that go with that (theme-terminal.css). */
 'use strict';
 
-const THEME_NAMES = { dawn: t('Dawn'), day: t('Day'), midnight: t('Midnight'), aurora: t('Aurora'), christmas: t('Christmas'), snow: t('Snow'), claude: t('Claude'), linen: t('Linen'), moss: t('Moss'), iris: t('Iris'), ember: t('Ember'), sakura: t('Sakura'), terminal: t('Terminal'), neon: t('Neon'), graphite: t('Graphite'), norouz: t('Norouz'), yalda: t('Yalda') };
-function theme() { return THEMES.includes(st.settings.theme) ? st.settings.theme : 'dawn'; }
+const THEME_NAMES = { auto: t('Auto'), dawn: t('Dawn'), day: t('Day'), midnight: t('Midnight'), aurora: t('Aurora'), christmas: t('Christmas'), snow: t('Snow'), claude: t('Claude'), linen: t('Linen'), moss: t('Moss'), iris: t('Iris'), ember: t('Ember'), sakura: t('Sakura'), terminal: t('Terminal'), neon: t('Neon'), graphite: t('Graphite'), norouz: t('Norouz'), yalda: t('Yalda') };
+/* ---------------- the design that follows the clock ----------------
+ * Seventeen palettes already exist. scripts/theme-audit.mjs measures how far each one stands from
+ * its nearest neighbour: the closest pair is 1.3 apart, the median is 2.8 and the widest is 4.4, on
+ * a scale the script defines for itself (it compares colour tokens, not texture or type). Adding an
+ * eighteenth therefore buys a colour nobody can tell from the ones on the wall. What was missing was
+ * not a colour but a reason to leave one: a window that is light when the room is light and
+ * colourless at two in the morning, without anybody remembering to click.
+ *
+ * The spans are minutes from local midnight. Norouz, Yalda and Christmas win over the clock: those
+ * three designs exist for their days and nothing else.
+ */
+const AUTO_SPANS = [[270, 480, 'dawn'], [480, 960, 'day'], [960, 1170, 'ember'], [1170, 1380, 'midnight'], [1380, 1440, 'graphite'], [0, 270, 'graphite']];
+const AUTO_DAYS = [['norouz', 3, 20, 3, 24], ['yalda', 12, 20, 12, 22], ['christmas', 12, 24, 12, 26]];
+function autoDesign(at) {
+  const m = at.getMonth() + 1, d = at.getDate();
+  for (const [name, m1, d1, m2, d2] of AUTO_DAYS) {
+    const after = m > m1 || (m === m1 && d >= d1);
+    const before = m < m2 || (m === m2 && d <= d2);
+    if (m1 <= m2 ? after && before : after || before) return name;
+  }
+  const mins = at.getHours() * 60 + at.getMinutes();
+  for (const [from, to, name] of AUTO_SPANS) if (mins >= from && mins < to) return name;
+  return 'dawn';
+}
+function themeChoice() { return THEME_CHOICES.includes(st.settings.theme) ? st.settings.theme : 'dawn'; }
+function theme(at) { const c = themeChoice(); return c === 'auto' ? autoDesign(at instanceof Date ? at : new Date()) : c; }
+let autoTimer = 0;
+let autoPainted = '';
+// Called once a minute: nothing else notices the hour by itself. `now` is there so the test can
+// advance the clock instead of waiting for it.
+function autoTick(now) {
+  if (themeChoice() !== 'auto') { autoPainted = ''; return ''; }
+  const at = now instanceof Date ? now : new Date();
+  const want = autoDesign(at);
+  if (want === autoPainted) return want;
+  const known = !!autoPainted;
+  autoPainted = want;
+  paintTheme(at);   // the same instant that caused the change paints it, so a test can move the clock
+  if (known) toast(t('The clock changed the design: {0}', THEME_NAMES[want]));
+  return want;
+}
+function watchAuto() { if (!autoTimer) autoTimer = setInterval(() => autoTick(), 60000); }
 function terminalOn() { return theme() === 'terminal'; }
 function setTheme(name, from) {
-  if (!THEMES.includes(name) || name === theme()) return;
+  if (!THEME_CHOICES.includes(name) || name === themeChoice()) return;
   st.settings.theme = name;
   saveSettings();
+  autoPainted = name === 'auto' ? autoDesign(new Date()) : '';
+  if (name === 'auto') watchAuto();
   changeLook(paintTheme, from);
 }
 function nextTheme() {
-  setTheme(THEMES[(THEMES.indexOf(theme()) + 1) % THEMES.length]);
-  toast(t('Design: {0}', THEME_NAMES[theme()]));
+  setTheme(THEME_CHOICES[(THEME_CHOICES.indexOf(themeChoice()) + 1) % THEME_CHOICES.length]);
+  toast(t('Design: {0}', THEME_NAMES[themeChoice() === 'auto' ? 'auto' : theme()]));
 }
 // All designs share the same elements, so changing the design needs no redraw,
 // not even in the middle of an answer.
-function paintTheme() {
-  document.documentElement.dataset.theme = theme();
-  document.querySelectorAll('input[name="theme"]').forEach((x) => { x.checked = x.value === theme(); });
+function paintTheme(at) {
+  document.documentElement.dataset.theme = theme(at);
+  document.querySelectorAll('input[name="theme"]').forEach((x) => { x.checked = x.value === themeChoice(); });
   paintWelcome();
   paintHints();
   paintSnow();      // the snow only lies over the chat in the snowy designs
@@ -59,6 +102,8 @@ function bindTheme() {
   bindSwitch(els.contrastVal, 'more_contrast', paintReading);
   bindSwitch(els.motionVal, 'less_motion', paintReading);
   paintReading();
+  autoTick();          // in the auto choice, the window takes the design of this hour
+  watchAuto();
 }
 
 /* ---------------- easier to read ---------------- */

@@ -2,6 +2,9 @@
 'use strict';
 
 const THEMES = ['dawn', 'day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'iris', 'ember', 'sakura', 'terminal', 'neon', 'graphite', 'norouz', 'yalda']; // the same list stands at the top of index.html
+// What a person can pick. 'auto' is not a palette — it is a pointer into THEMES, chosen by the
+// clock in theme.js — so every place that paints a design still sees one of THEMES.
+const THEME_CHOICES = [...THEMES, 'auto'];
 const DEFAULTS = {
   provider: 'atria',
   api_key: '',
@@ -11,7 +14,7 @@ const DEFAULTS = {
   thinking: true,
   codex: false,
   language: LANG, // 'en' or 'fa'
-  theme: 'dawn', // one of THEMES
+  theme: 'dawn', // one of THEMES, or 'auto' to follow the clock
   zoom: 1,
   more_contrast: false,
   less_motion: false,
@@ -85,7 +88,8 @@ function loadSettings() {
   for (const key of ['web_tools', 'github_tools', 'full_access_profile', 'computer_tools', 'terminal_tools', 'speech_out']) s[key] = s[key] !== false;
   for (const key of ['autonomous_mode', 'full_access_mode', 'full_access_system', 'auto_mem', 'more_contrast', 'less_motion']) s[key] = s[key] === true;
   if (!['read', 'ask', 'auto'].includes(s.code_access)) s.code_access = DEFAULTS.code_access;
-  if (!THEMES.includes(s.theme)) s.theme = DEFAULTS.theme;
+  // 'auto' is a choice but not a palette, so the list to validate against is the wider one
+  if (!THEME_CHOICES.includes(s.theme)) s.theme = DEFAULTS.theme;
   if (!ZOOMS.includes(s.zoom)) s.zoom = 1;
   s.language = LANG;
   s.downloads_root = typeof s.downloads_root === 'string' ? s.downloads_root : '';

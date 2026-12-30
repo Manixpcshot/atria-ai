@@ -1485,10 +1485,19 @@ await section('هفده طراحی', async () => {
   const a = await launch();
   const root = a.w.document.documentElement;
   const names = a.ev('THEMES');
+  const shell = read('frontend/index.html');
   eq('همان فهرست در بالای صفحه و در تنظیمات هم هست', [
-    /d\.theme = \[(.*?)\]\.includes/.exec(read('frontend/index.html'))[1].split(', ').map((x) => x.slice(1, -1)).sort(),
-    a.$$('input[name="theme"]').map((x) => x.value), Object.keys(a.ev('THEME_NAMES')),
-  ], [names.filter((x) => x !== 'dawn').sort(), names, names]);
+    /const P = \[([^\]]*)\]/.exec(shell)[1].split(', ').map((x) => x.slice(1, -1)).sort(),
+    a.$$('input[name="theme"]').map((x) => x.value).filter((x) => x !== 'auto').sort(),
+    Object.keys(a.ev('THEME_NAMES')).filter((x) => x !== 'auto').sort(),
+  ], [names.filter((x) => x !== 'dawn').sort(), [...names].sort(), [...names].sort()]);
+  /* «auto» is worked out in the script at the top of the page too, otherwise the window opens in the
+   * wrong design and corrects itself a frame later. Two copies of a table means a test on the copy. */
+  const table = (text, name) => (new RegExp(name + ' = (\\[\\[.*?\\]\\])').exec(text) || ['', ''])[1].replace(/\s+/g, '');
+  const th = read('frontend/js/theme.js');
+  eq('جدول ساعت یکی است در theme.js و در اسکریپت شروع', table(shell, 'SP'), table(th, 'AUTO_SPANS'));
+  eq('جدول مناسبت‌ها یکی است در theme.js و در اسکریپت شروع', table(shell, 'D'), table(th, 'AUTO_DAYS'));
+  ok('اسکریپت شروع «auto» را خودش به یک طراحی می‌رساند', /if \(s\.theme !== 'auto'\)/.test(shell));
   ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow|claude|linen|moss|iris|ember|sakura|neon|graphite|norouz|yalda)"\]/.test(x)));
   // The header of a code block has to stay with its buttons.
   ok('سربرگ کد به بالا چسبان است', /\.md \.code-head \{ position: sticky; z-index: \d+; top: 0; \}/.test(styles));
@@ -1504,9 +1513,16 @@ await section('هفده طراحی', async () => {
   ok('برف با دور شدن تصویر متوقف می‌شود', /\.away [^{\n]*\.dawn-snow::after[^{]*\{ animation-play-state: paused; \}/.test(motionCss));
   const seen = [];
   const said = [];
-  for (let i = 0; i < names.length; i++) { a.type('#input', '/theme'); a.key('#input', 'Enter'); await sleep(5); seen.push(root.dataset.theme); said.push(a.toasts().at(-1) || ''); }
-  eq('/theme همه را یکی‌یکی می‌آورد و به اولی برمی‌گردد', seen, [...names.slice(1), names[0]]);
-  ok('نام هر طراحی گفته می‌شود', names.slice(1).every((n, i) => said[i].includes(a.ev('THEME_NAMES')[n])));
+  const choices = a.ev('THEME_CHOICES');
+  for (let i = 0; i < choices.length; i++) { a.type('#input', '/theme'); a.key('#input', 'Enter'); await sleep(5); seen.push(root.dataset.theme); said.push(a.toasts().at(-1) || ''); }
+  /* «auto» is one of the choices but never a data-theme — it paints the design of the hour. The
+   * expected list is therefore built from the choices with auto resolved, so this test cannot start
+   * failing at eight o'clock in the morning depending on when the runner woke up. */
+  const wanted = choices.slice(choices.indexOf('dawn') + 1).concat(choices.slice(0, choices.indexOf('dawn') + 1));
+  eq('/theme همه را یکی‌یکی می‌آورد و به اولی برمی‌گردد', seen, wanted.map((c) => (c === 'auto' ? a.ev('autoDesign(new Date())') : c)));
+  ok('نام هر طراحی گفته می‌شود', wanted.every((c, i) => c === 'auto' || said[i].includes(a.ev('THEME_NAMES')[c])),
+    wanted.map((c, i) => (c === 'auto' || said[i].includes(a.ev('THEME_NAMES')[c]) ? '' : c + '|' + said[i])).filter(Boolean));
+  ok('در انتخاب خودکار، نام خودکار گفته می‌شود', said[wanted.indexOf('auto')].includes(a.ev('THEME_NAMES').auto));
   a.ev("openSettings('look')");
   await a.click('input[name="theme"][value="day"]');
   eq('انتخاب ذخیره می‌شود', [root.dataset.theme, a.settings().theme], ['day', 'day']);
@@ -1533,6 +1549,59 @@ await section('هفده طراحی', async () => {
   }
   eq('نوشته‌ها در هر هفده طراحی خوانا هستند', weak, []);
 });
+
+await section('طراحی با ساعت', async () => {
+  /* «Auto» is the answer to having seventeen designs and no reason to leave one. It is a choice
+   * over the clock, not an eighteenth palette — so every check below is about which of the
+   * seventeen shows up when, and about the window never seeing the word «auto». */
+  const th = read('frontend/js/theme.js'), shell = read('frontend/index.html'), themes = read('frontend/themes.css'), styles = read('frontend/styles.css');
+  const fa = read('frontend/js/lang.fa.js');
+  const a = await launch({ settings: { theme: 'auto' } });
+  const root = a.w.document.documentElement;
+  const names = a.ev('THEMES');
+  const at_ = (mo, d, h, mi) => a.ev(`autoDesign(new Date(2026, ${mo}, ${d}, ${h}, ${mi}))`);
+
+  eq('خودکار طراحی هجدهم نیست', [names.includes('auto'), a.ev('THEME_CHOICES').length], [false, names.length + 1]);
+  ok('هیچ پالتی برای خودکار نوشته نشده', !/\[data-theme="auto"\]/.test(themes + shell + styles));
+  const written = new Set([...(themes + styles + read('frontend/theme-terminal.css')).matchAll(/data-theme="(\w+)"/g)].map((m) => m[1]));
+  // Dawn is the base stylesheet, so it is the one design without a block of its own; the other
+  // sixteen live in the three files above. Nothing may be added for 'auto'.
+  eq('۱۶ پالت بنویس دارند و سپیده‌دم همان ریشه است', [written.size, written.has('dawn')], [16, false]);
+  eq('هیچ پالتی بیرون از همان فهرست نیست', [...written].filter((x) => !names.includes(x)), []);
+  ok('هر چه ساعت می‌چیند یکی از همان طراحی‌هاست', a.ev("[...AUTO_SPANS.map((x) => x[2]), ...AUTO_DAYS.map((x) => x[0])].every((x) => THEMES.includes(x))"));
+  eq('هشت طراحی در گردشند، بقیه دست‌نخورده', a.ev("new Set([...AUTO_SPANS.map((x) => x[2]), ...AUTO_DAYS.map((x) => x[0])]).size"), 8);
+
+  eq('صبح، روز، عصر، شب و دیروقت', [1, 5, 11, 17, 20, 23].map((h) => at_(6, 15, h, 30)),
+    ['graphite', 'dawn', 'day', 'ember', 'midnight', 'graphite']);
+  eq('هر بازه از دقیقهٔ خودش شروع می‌شود، نه یک دقیقه دیر یا زود', [269, 270, 479, 480, 959, 960, 1169, 1170, 1379, 1380, 1439].map((mi) => at_(6, 15, Math.floor(mi / 60), mi % 60)),
+    ['graphite', 'dawn', 'dawn', 'day', 'day', 'ember', 'ember', 'midnight', 'midnight', 'graphite', 'graphite']);
+  eq('مناسبت‌ها بر ساعت مقدم‌اند', [[2, 21, 3], [2, 24, 20], [11, 21, 13], [11, 25, 13], [11, 23, 13], [2, 19, 9]].map(([mo, d, h]) => at_(mo, d, h, 0)),
+    ['norouz', 'norouz', 'yalda', 'christmas', 'day', 'day']);
+
+  eq('پنجره در طراحی همین ساعت باز می‌شود', [root.dataset.theme, a.ev('themeChoice()')], [a.ev('autoDesign(new Date())'), 'auto']);
+  ok('data-theme هیچ‌وقت auto نمی‌شود', names.includes(root.dataset.theme), root.dataset.theme);
+  ok('انتخاب خام در اسکریپت شروع نوشته نمی‌شود', /d\.theme = \(function \(\)/.test(shell));
+  ok('تایمر یک بار می‌نشیند، نه به ازای هر باز کردن تنظیمات', (() => { const t = a.ev('autoTimer'); a.ev('watchAuto(); watchAuto();'); return typeof t === 'number' && a.ev('autoTimer') === t; })());
+
+  const moved = a.ev('autoTick(new Date(2026, 6, 15, 20, 30))');
+  eq('با رسیدن ساعت، طراحی عوض می‌شود', [moved, root.dataset.theme, a.settings().theme], ['midnight', 'midnight', 'auto']);
+  ok('و به آدم گفته می‌شود', a.toasts().some((x) => x.includes(a.ev('THEME_NAMES').midnight)), a.toasts().at(-1));
+  const said = a.toasts().length;
+  eq('دقیقهٔ بعد که چیزی عوض نشده، چیزی عوض نمی‌شود', [a.ev('autoTick(new Date(2026, 6, 15, 20, 31))'), a.toasts().length, root.dataset.theme], ['midnight', said, 'midnight']);
+
+  a.ev("setTheme('day')");
+  eq('انتخاب دستی بر ساعت مقدم است و ساعت دیگر دخالت نمی‌کند', [a.ev('autoTick(new Date(2026, 6, 15, 22, 0))'), root.dataset.theme, a.settings().theme], ['', 'day', 'day']);
+  a.ev("setTheme('auto')");
+  eq('با یک بار کلیک دوباره به ساعت برمی‌گردد', [a.settings().theme, root.dataset.theme], ['auto', a.ev('autoDesign(new Date())')]);
+
+  eq('یک قیف خودکار در تنظیمات هست', [...shell.matchAll(/value="auto"/g)].length, 1);
+  ok('قیف با جستجوی فارسی هم پیدا می‌شود', /data-find="[^"]*خودکار[^"]*"[^]*?value="auto"/s.test(shell));
+  ok('نام و توضیح قیف فارسی شده', /(^|\n) {2}'Auto': '[\u0600-\u06FF]+',/.test(fa) && /'Follows the hour[^\n]*': '[\u0600-\u06FF]/.test(fa));
+  ok('تصویر قیف، صبح و شب را با هم نشان می‌دهد', styles.includes('.shot-auto .s-moon') && /\.shot-auto \{[^}]*linear-gradient/.test(styles));
+  ok('ساعت در هر دو زبان یکسان خوانده می‌شود', /getHours\(\) \* 60 \+ getMinutes|getHours\(\)\s*\*\s*60/.test(th) && !/toISOString|UTC/.test(th.match(/function autoDesign[\s\S]*?\n}/)[0]));
+  a.close();
+});
+
 
 await section('حرکت‌ها', async () => {
   const css = read('frontend/motion.css');
@@ -2348,7 +2417,7 @@ area = 'نشان مدل';
   eq('هر طراحی سه نشان خودش را دارد', sets.map((m) => m[1]).sort(), [...list].sort());
   // A design is only finished when its tile, its name and its mark all exist.
   const tiles = [...shell.matchAll(/<input type="radio" name="theme" value="([a-z]+)">/g)].map((m) => m[1]);
-  eq('هر هفده طراحی، قیف خودش را در تنظیمات دارد', tiles, list);
+  ok('هر هفده طراحی و خودکار، قیف خودشان را در تنظیمات دارند', list.every((x) => tiles.includes(x)) && tiles.includes('auto') && tiles.length === list.length + 1, { tiles, list });
   ok('هر قیف، رنگ‌های خودش را در stylesheet دارد', list.every((x) => sheet.includes('.shot-' + (x === 'terminal' ? 'term' : x) + ' {')),
     list.filter((x) => !sheet.includes('.shot-' + (x === 'terminal' ? 'term' : x) + ' {')));
   const shown = Object.fromEntries([...read('frontend/js/theme.js').matchAll(/([a-z]+): t\('([A-Z][^']*)'\)/g)].map((m) => [m[1], m[2]]));
