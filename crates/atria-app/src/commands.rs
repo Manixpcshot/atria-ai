@@ -296,13 +296,19 @@ pub fn secret_delete(id: String, state: State<'_, AppState>) -> Result<(), Strin
 /// the server would expose (they only become active while Full Access is on).
 #[tauri::command]
 pub async fn mcp_test_server(server: McpServer) -> Result<serde_json::Value, String> {
-    let tools = atria_core::mcp::list_tools(&server).await?;
+    // `probe` rather than `list_tools`: the card says who answered, not only how many.
+    let p = atria_core::mcp::probe(&server).await?;
     Ok(serde_json::json!({
         "ok": true,
         "name": server.name,
-        "tools": tools.iter().map(|t| serde_json::json!({
+        "server": p.server,
+        "version": p.version,
+        "instructions": p.instructions,
+        "ms": p.ms,
+        "tools": p.tools.iter().map(|t| serde_json::json!({
             "name": t.name,
             "description": t.description,
+            "input_schema": t.input_schema,
         })).collect::<Vec<_>>(),
     }))
 }

@@ -455,7 +455,7 @@ function startTurn(older) {
       full_access_system: s.full_access_system === true,
       computer_tools: s.computer_tools !== false,
       terminal_tools: s.terminal_tools !== false,
-      mcp_servers: mcpServers(),
+      mcp_servers: mcpActive(),
       project_root: (projectForChat(chat) || {}).folder || '',
       workspace: s.workspace || '',
       downloads_root: (s.downloads_root || '').trim(),

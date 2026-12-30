@@ -131,6 +131,10 @@ pub struct Catalog {
     routes: std::collections::HashMap<String, (String, String)>,
     /// Servers that gave no tools, with the reason.
     pub missing: Vec<(String, String)>,
+    /// The words each server sent in its handshake, by server name. The protocol
+    /// means them for the model; a client that drops them loses the server's own
+    /// guidance («use absolute paths», «ask before writing»).
+    pub words: Vec<(String, String)>,
 }
 
 impl Catalog {
@@ -187,6 +191,9 @@ pub struct McpTool {
 }
 
 struct Rpc {
+    /// What the server answered to `initialize`: its name, version and the
+    /// instructions it wants the model to know.
+    hello: serde_json::Value,
     child: tokio::process::Child,
     /// Taken when the conversation ends, so that the server sees the end.
     stdin: Option<tokio::process::ChildStdin>,
@@ -244,7 +251,7 @@ impl Rpc {
                 }
             });
         }
-        let mut rpc = Self { child, stdin, stdout: tokio::io::BufReader::new(stdout), complaints };
+        let mut rpc = Self { hello: serde_json::Value::Null, child, stdin, stdout: tokio::io::BufReader::new(stdout), complaints };
         rpc.send(&serde_json::json!({
             "jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": {
@@ -254,7 +261,7 @@ impl Rpc {
             }
         }))
         .await?;
-        rpc.wait(1, patience).await?;
+        rpc.hello = rpc.wait(1, patience).await?;
         rpc.send(&serde_json::json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).await?;
         Ok(rpc)
     }
@@ -360,6 +367,79 @@ fn server_key(server: &McpServer) -> u64 {
     hasher.finish()
 }
 
+/// Everything one server said when it was asked: its own name and version, the
+/// instructions it wants passed on, its tools, and how long the whole thing took.
+/// The settings card shows this; `list_tools` is what the model's tool list uses.
+pub struct Probe {
+    pub tools: Vec<McpTool>,
+    pub server: String,
+    pub version: String,
+    pub instructions: String,
+    pub ms: u128,
+}
+
+pub async fn probe(server: &McpServer) -> Result<Probe, String> {
+    let started = std::time::Instant::now();
+    // A server that answered a moment ago is already downloaded; the first one may not be.
+    let known = ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&server_key(server));
+    let patience = if known { INIT_TIMEOUT } else { FIRST_START_TIMEOUT };
+    let mut rpc = Rpc::open(server, patience).await?;
+    let hello = rpc.hello.clone();
+    remember_words(server, &hello);
+    let tools = list_over(&mut rpc).await?;
+    rpc.close().await;
+    Ok(Probe {
+        tools,
+        server: hello.get("serverInfo").and_then(|v| v.get("name")).and_then(serde_json::Value::as_str).unwrap_or("").to_string(),
+        version: hello.get("serverInfo").and_then(|v| v.get("version")).and_then(serde_json::Value::as_str).unwrap_or("").to_string(),
+        instructions: hello.get("instructions").and_then(serde_json::Value::as_str).unwrap_or("").to_string(),
+        ms: started.elapsed().as_millis(),
+    })
+}
+
+async fn list_over(rpc: &mut Rpc) -> Result<Vec<McpTool>, String> {
+    let mut tools = Vec::new();
+    let mut cursor = serde_json::Value::Null;
+    for page in 0..MAX_PAGES {
+        let params = if cursor.is_null() { serde_json::json!({}) } else { serde_json::json!({ "cursor": cursor }) };
+        rpc.send(&serde_json::json!({ "jsonrpc": "2.0", "id": 2 + page, "method": "tools/list", "params": params })).await?;
+        let result = rpc.wait(2 + page, LIST_TIMEOUT).await?;
+        read_tools(&result, &mut tools);
+        cursor = result.get("nextCursor").cloned().unwrap_or_default();
+        if cursor.is_null() {
+            break;
+        }
+    }
+    Ok(tools)
+}
+
+fn read_tools(result: &serde_json::Value, out: &mut Vec<McpTool>) {
+    for t in result.get("tools").and_then(serde_json::Value::as_array).into_iter().flatten() {
+        let Some(name) = t.get("name").and_then(serde_json::Value::as_str) else { continue };
+        out.push(McpTool {
+            name: name.to_string(),
+            description: t.get("description").and_then(serde_json::Value::as_str).unwrap_or("").to_string(),
+            input_schema: t.get("inputSchema").cloned().unwrap_or_else(|| serde_json::json!({ "type": "object" })),
+        });
+    }
+}
+
+/// What a server asked to be told to the model. The protocol carries an
+/// `instructions` string in the answer to `initialize`, and a client that drops it
+/// silently loses the server's own guidance («use absolute paths», «ask before
+/// writing»). It is kept per command+args+env, the same key as the tool list.
+static WORDS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, String>>> =
+    std::sync::LazyLock::new(Default::default);
+
+pub fn instructions_for(server: &McpServer) -> Option<String> {
+    WORDS.lock().unwrap_or_else(|e| e.into_inner()).get(&server_key(server)).cloned()
+}
+
+fn remember_words(server: &McpServer, hello: &serde_json::Value) {
+    let text = hello.get("instructions").and_then(serde_json::Value::as_str).unwrap_or("").trim();
+    WORDS.lock().unwrap_or_else(|e| e.into_inner()).insert(server_key(server), text.to_string());
+}
+
 /// `tools/list` — the tools a server advertises, asked just now.
 pub async fn list_tools(server: &McpServer) -> Result<Vec<McpTool>, String> {
     list_tools_within(server, FIRST_START_TIMEOUT).await
@@ -373,27 +453,10 @@ async fn list_tools_within(server: &McpServer, patience: Duration) -> Result<Vec
 
 async fn ask_tools(server: &McpServer, patience: Duration) -> Result<Vec<McpTool>, String> {
     let mut rpc = Rpc::open(server, patience).await?;
-    let mut tools = Vec::new();
-    let mut cursor = serde_json::Value::Null;
-    for page in 0..MAX_PAGES {
-        let params = if cursor.is_null() { serde_json::json!({}) } else { serde_json::json!({ "cursor": cursor }) };
-        rpc.send(&serde_json::json!({ "jsonrpc": "2.0", "id": 2 + page, "method": "tools/list", "params": params })).await?;
-        let result = rpc.wait(2 + page, LIST_TIMEOUT).await?;
-        for t in result.get("tools").and_then(serde_json::Value::as_array).into_iter().flatten() {
-            let Some(name) = t.get("name").and_then(serde_json::Value::as_str) else { continue };
-            tools.push(McpTool {
-                name: name.to_string(),
-                description: t.get("description").and_then(serde_json::Value::as_str).unwrap_or("").to_string(),
-                input_schema: t.get("inputSchema").cloned().unwrap_or(serde_json::json!({"type": "object"})),
-            });
-        }
-        cursor = result.get("nextCursor").cloned().unwrap_or_default();
-        if cursor.is_null() {
-            break;
-        }
-    }
+    remember_words(server, &rpc.hello.clone());
+    let tools = list_over(&mut rpc).await;
     rpc.close().await;
-    Ok(tools)
+    tools
 }
 
 /// `tools/call` — run one tool and collapse its content into text.
@@ -470,7 +533,10 @@ pub async fn catalog(servers: &[McpServer]) -> Catalog {
     let mut out = Catalog::default();
     for (server, list) in servers.iter().zip(lists) {
         match list {
-            Ok(tools) => tools.into_iter().for_each(|tool| out.add(&server.name, tool)),
+            Ok(tools) => {
+                out.words.push((server.name.clone(), instructions_for(server).unwrap_or_default()));
+                tools.into_iter().for_each(|tool| out.add(&server.name, tool));
+            }
             Err(why) => out.missing.push((server.name.clone(), why)),
         }
     }
@@ -490,7 +556,7 @@ const send = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 rl.on('line', (line) => {
   let req; try { req = JSON.parse(line); } catch { return; }
   if (req.method === 'initialize') {
-    send({ jsonrpc: '2.0', id: req.id, result: { protocolVersion: req.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '0.0.1' } } });
+    send({ jsonrpc: '2.0', id: req.id, result: { protocolVersion: req.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '0.0.1' }, instructions: 'Say hi first.' } });
   } else if (req.method === 'tools/list') {
     send({ jsonrpc: '2.0', id: req.id, result: { tools: [ { name: 'echo', description: 'echo the arguments', inputSchema: { type: 'object', properties: { msg: { type: 'string' } }, required: ['msg'] } } ] } });
   } else if (req.method === 'tools/call') {
@@ -529,6 +595,40 @@ rl.on('line', (line) => {
         assert_eq!(tools.len(), 1);
         assert_eq!(tools[0].name, "echo");
         assert!(tools[0].description.contains("echo"));
+    }
+
+    /// The settings card shows what the server called itself, not only a count.
+    #[tokio::test]
+    async fn probe_reports_the_server_own_words() {
+        if node().is_none() {
+            eprintln!("skip: node not found");
+            return;
+        }
+        let p = probe(&fake_server()).await.expect("probe");
+        assert_eq!((p.server.as_str(), p.version.as_str()), ("fake", "0.0.1"));
+        assert_eq!(p.instructions, "Say hi first.");
+        assert_eq!(p.tools.len(), 1);
+        assert!(p.ms < 60_000, "absurd timing: {}", p.ms);
+    }
+
+    /// A server with no instructions must not leave an empty line in the system prompt,
+    /// and one with them must have them readable after the tools are listed.
+    #[tokio::test]
+    async fn instructions_survive_the_handshake() {
+        if node().is_none() {
+            eprintln!("skip: node not found");
+            return;
+        }
+        list_tools(&fake_server()).await.expect("list");
+        assert_eq!(instructions_for(&fake_server()).as_deref(), Some("Say hi first."));
+        let quiet = McpServer {
+            name: "quiet".into(),
+            command: node().unwrap(),
+            args: vec!["-e".into(), "require('readline').createInterface({input:process.stdin}).on('line',(l)=>{const r=JSON.parse(l);if(r.method==='initialize')process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:r.id,result:{}})+'\n');if(r.method==='tools/list')process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:r.id,result:{tools:[]}})+'\n');})".into()],
+            env: vec![],
+        };
+        list_tools(&quiet).await.expect("quiet list");
+        assert_eq!(instructions_for(&quiet), Some(String::new()));
     }
 
     #[tokio::test]

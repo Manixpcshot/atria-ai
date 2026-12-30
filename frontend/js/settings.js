@@ -240,6 +240,8 @@ function bindSettings() {
   els.githubDisconnect.onclick = disconnectGithub;
   refreshGithubStatus();
   els.mcpAddBtn.onclick = mcpAddServer;
+  if (els.mcpJsonBtn) els.mcpJsonBtn.onclick = mcpImportJson;
+  if (els.mcpFullBtn) els.mcpFullBtn.onclick = () => setFullAccessMode(true);
   renderMcpHub();
   mcpRender();
   bindNetwork();
@@ -286,6 +288,7 @@ function syncAccess() {
   if (els.accessAuto) els.accessAuto.checked = !full && auto;
   if (els.accessAsk) els.accessAsk.checked = !full && !auto;
   if (els.agentToolsState) els.agentToolsState.textContent = full ? t('On') : t('Off');
+  if (els.mcpList) mcpRender();   // the notice on the MCP cards is about this very switch
   if (els.navAccessFlag) {
     els.navAccessFlag.classList.toggle('hidden', !full);
     els.navAccessFlag.title = t('Full Access is on');
@@ -381,22 +384,41 @@ async function disconnectGithub() {
   } catch (e) { paintGithubStatus(null, errText(e)); }
 }
 
-/* ---------------- MCP servers (Full Access only) ---------------- */
+/* ---------------- MCP servers (Full Access only) ----------------
+ * An MCP server is a program on this computer that hands Atria more tools. The engine speaks the
+ * protocol (crates/atria-core/src/mcp.rs, with its own tests against a real stdio server); this is
+ * the part where a person adds one, finds out whether it answered, and takes it out of the way
+ * again without deleting it.
+ */
 
 function mcpServers() {
   if (!Array.isArray(st.settings.mcp_servers)) st.settings.mcp_servers = [];
   return st.settings.mcp_servers;
 }
+// A server can be parked (off) and stay configured; only the awake ones go to the engine.
+function mcpActive() { return mcpServers().filter((sv) => !sv.off); }
+// The engine advertises MCP tools only under Full Access, so a configured server that is not being
+// used has to say so on the card instead of quietly doing nothing.
+function mcpIdle() { return st.settings.full_access_mode !== true && mcpActive().length > 0; }
+/* What the browser may keep: the shape of a server and the NAMES of its variables. A test result
+ * is not stored — a green "Connected, 4 tools" that survived a restart would be a lie about a
+ * server that nothing has asked since. */
+function mcpForStorage(servers) {
+  return servers.map((sv) => ({
+    name: sv.name, command: sv.command, args: Array.isArray(sv.args) ? sv.args : [],
+    env: (sv.env || []).map((e) => String(e).split('=')[0] + '='),
+    off: !!sv.off, _envId: sv._envId || '',
+  }));
+}
 // MCP servers often need tokens in their environment. Like API keys, those
 // values live in the OS credential store; browser storage keeps names only.
-function mcpForStorage(servers) {
-  return servers.map((sv) => ({ ...sv, env: (sv.env || []).map((e) => String(e).split('=')[0] + '=') }));
-}
 async function storeMcpEnv(sv) {
   if (!sv || !(sv.env || []).length) return;
   if (!sv._envId) sv._envId = 'mcp-env-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
   try {
     await window.__atria.secret_set({ id: sv._envId, value: JSON.stringify(sv.env) });
+    // The values stay in memory for as long as Atria runs — the test that is being asked needs them.
+    // What leaves the process is mcpForStorage's business, and that keeps names only.
     saveSettings();
   } catch (e) {
     toast(t('The environment values of {0} could not be stored securely; they last only until the app closes.', iso(sv.name)), 'err');
@@ -404,7 +426,7 @@ async function storeMcpEnv(sv) {
 }
 async function hydrateMcpEnv() {
   for (const sv of mcpServers()) {
-    if (/^(?:Testing|در حال آزمون)/.test(sv._status)) sv._status = ''; // the app was closed during a test
+    sv._status = ''; sv._ok = false; sv._tools = []; sv._ms = 0;   // nothing has been asked yet
     if (sv._envId) {
       try {
         const stored = await window.__atria.secret_get({ id: sv._envId });
@@ -413,28 +435,52 @@ async function hydrateMcpEnv() {
         sv._ok = false;
         sv._status = t('The environment values could not be read from the secure store: {0}', errText(e));
       }
-    } else await storeMcpEnv(sv); // values saved in plain text by older versions
+    } else if ((sv.env || []).some((e) => String(e).split('=')[1])) await storeMcpEnv(sv); // plain text from an older version
   }
   saveSettings();
+  mcpRender();
 }
 const MCP_BUSY = t('Testing… The first run downloads the server program and can take up to three minutes.');
 function mcpRender() {
   if (!els.mcpList) return;
   els.mcpList.innerHTML = '';
   const servers = mcpServers();
+  if (els.mcpIdle) els.mcpIdle.classList.toggle('hidden', !mcpIdle());
   if (!servers.length) { els.mcpList.appendChild(mk('div', 'mcp-empty', t('No MCP servers yet.'))); return; }
   servers.forEach((sv, i) => {
     const command = [sv.command || '', ...(Array.isArray(sv.args) ? sv.args : [])].join(' ');
-    const card = h('div.mcp-card', null,
+    const tools = Array.isArray(sv._tools) ? sv._tools : [];
+    const card = h('div.mcp-card', { cls: sv.off ? 'off' : '' },
       h('div.mcp-head', null,
-        h('span.mcp-name', { text: sv.name }),
-        h('button.btn.tiny', { text: t('Test'), disabled: sv._status === MCP_BUSY, onclick: () => mcpTestServer(i) }),
+        h('span.switch-field.sm', null, h('input', { type: 'checkbox', checked: !sv.off, onchange: (x) => mcpToggle(i, x.target.checked) }), h('span.switch')),
+        h('span.mcp-name', { text: sv.name, title: sv.off ? t('Parked — Atria does not ask this server for tools') : '' }),
+        h('button.btn.tiny', { text: sv._status === MCP_BUSY ? t('Testing…') : tools.length ? t('Test again') : t('Test'), disabled: sv._status === MCP_BUSY || !!sv.off, onclick: () => mcpTestServer(i) }),
         h('button.btn.tiny.danger', { text: t('Delete'), onclick: () => mcpRemoveServer(i) })),
       h('div.mcp-cmd', { text: command, dir: 'ltr' }));
-    if (Array.isArray(sv._tools) && sv._tools.length) card.appendChild(h('div.mcp-tools', { text: t('Tools: {0}', sv._tools.map((x) => x.name).join(t(', '))) }));
-    if (sv._status) card.appendChild(h('div.mcp-status', { cls: sv._ok ? 'ok' : sv._status === MCP_BUSY ? '' : 'err', text: sv._status }));
+    if (tools.length) card.appendChild(h('div.mcp-tools', null,
+      h('b', { text: t('{0} tool{s}', num(tools.length)) }),
+      ...tools.map((x) => {
+        const need = ((x.input_schema || {}).required) || [];
+        return h('span.mcp-tool', { text: x.name, title: [x.description, need.length ? need.join(', ') : ''].filter(Boolean).join(' · ') });
+      })));
+    if (sv._server) card.dataset.server = [sv._server, sv._version].filter(Boolean).join(' ');
+    if (sv._status) card.appendChild(h('div.mcp-status', { cls: sv._ok ? 'ok' : sv._status === MCP_BUSY ? '' : 'err', text: sv._status + (sv._ms ? ' · ' + t('{0} ms', num(sv._ms)) : '') + (sv._server ? ' · ' + ltr([sv._server, sv._version].filter(Boolean).join(' ')) : '') }));
+    else card.appendChild(h('div.mcp-status', { cls: sv.off ? 'off' : '', text: sv.off ? t('Parked — Atria does not ask this server for tools') : t('Not tested since Atria started.') }));
+    // What a server asks the model to know is passed on by the engine; the card shows it, so the
+    // person can see what their own tool tells the assistant.
+    if (!sv.off && sv._words) card.appendChild(h('div.mcp-words', { text: t('It tells the model: {0}', clip(sv._words, 130)), title: sv._words }));
     els.mcpList.appendChild(card);
   });
+}
+function mcpToggle(i, on) {
+  const sv = mcpServers()[i];
+  if (!sv) return;
+  sv.off = !on;
+  if (sv.off) { sv._status = ''; sv._tools = []; }
+  saveSettings();
+  mcpRender();
+  toast(sv.off ? t('{0} is parked. Its tools are gone from the next message.', iso(sv.name))
+    : t('{0} wakes up. Its tools come back from the next message.', iso(sv.name)), 'ok');
 }
 // Splits a line on spaces the way a shell does, so a quoted path or value may
 // contain spaces.
@@ -457,6 +503,70 @@ function parseEnv(text) {
   if (out.length > 16) throw new Error(t('At most 16 environment variables are accepted.'));
   return out;
 }
+/* Claude Desktop, Cursor and Codex all save their servers in one shape:
+ *   {"mcpServers": {"fs": {"command": "npx", "args": ["-y", "…"], "env": {"K": "V"}}}}
+ * Someone moving a setup that already works should be able to paste it. Atria's own list (an array
+ * of {name, command, args, env}) is accepted too, as is a bare map without the wrapper. Anything
+ * that is not stdio — a `url` or `type` entry — is refused with the reason, not silently dropped.
+ */
+function mcpEnvList(env) {
+  if (Array.isArray(env)) return env.map(String);
+  if (env && typeof env === 'object') return Object.entries(env).map(([k, v]) => `${k}=${v === undefined || v === null ? '' : v}`);
+  return [];
+}
+function mcpFromJson(text) {
+  let raw;
+  try { raw = JSON.parse(String(text || '')); }
+  catch (e) { throw new Error(t('This is not valid JSON: {0}', errText(e))); }
+  const roots = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw.mcpServers || raw.mcp_servers || raw.servers || raw) : raw;
+  const entries = Array.isArray(roots) ? roots.map((x) => [x && x.name, x])
+    : (roots && typeof roots === 'object' ? Object.entries(roots) : []);
+  const out = [], skipped = [];
+  for (const [key, item] of entries) {
+    const name = String((item && item.name) || key || '').trim();
+    if (!name) { skipped.push({ name: ltr(String(key || '')), why: t('no name') }); continue; }
+    if (!item || typeof item !== 'object') { skipped.push({ name, why: t('the entry is not an object') }); continue; }
+    if (item.url || (item.type && item.type !== 'stdio')) {
+      skipped.push({ name, why: t('Atria starts a program, it does not open a link (stdio only)') }); continue;
+    }
+    const command = String(item.command || item.cmd || '').trim();
+    if (!command) { skipped.push({ name, why: t('no command') }); continue; }
+    const argsRaw = item.args !== undefined ? item.args : (item.arguments !== undefined ? item.arguments : []);
+    const args = (typeof argsRaw === 'string' ? splitWords(argsRaw) : Array.isArray(argsRaw) ? argsRaw.map(String) : []).slice(0, 16);
+    out.push({ name, command, args, env: mcpEnvList(item.env) });
+  }
+  if (!out.length && !skipped.length) throw new Error(t('No MCP server found in this text. It needs a "mcpServers" object or a list of servers.'));
+  return { servers: out, skipped };
+}
+async function mcpImportJson() {
+  let parsed;
+  try { parsed = mcpFromJson(els.mcpJson.value); }
+  catch (e) { return toast(errText(e), 'warn'); }
+  const servers = mcpServers();
+  let added = 0;
+  const skipped = parsed.skipped.map((x) => `${x.name}: ${x.why}`);
+  for (const want of parsed.servers) {
+    const twin = servers.find((s) => String(s.name).toLowerCase() === want.name.toLowerCase());
+    if (twin) {
+      if (twin.command === want.command && JSON.stringify(twin.args) === JSON.stringify(want.args)) {
+        skipped.push(`${want.name}: ${t('already here, the same command')}`);
+        continue;
+      }
+      want.name = want.name + '-2';   // two servers of the same name would be one tool namespace
+    }
+    const sv = { ...want, off: false, _status: MCP_BUSY, _tools: [] };
+    servers.push(sv);
+    added += 1;
+    storeMcpEnv(sv);
+    mcpTestServer(servers.length - 1);
+  }
+  saveSettings();
+  els.mcpJson.value = '';
+  mcpRender();
+  if (!added) return toast(t('Nothing added. {0}', skipped.slice(0, 3).join(' · ') || t('the servers were already there')), 'warn');
+  toast(t('{0} server{s} added, and Atria is asking them for their tools now{1}', num(added),
+    skipped.length ? t(' · {0} skipped: {1}', num(skipped.length), skipped.slice(0, 3).join(' · ')) : ''), 'ok');
+}
 function mcpAddServer() {
   const name = String(els.mcpName.value || '').trim();
   const command = String(els.mcpCmd.value || '').trim();
@@ -466,7 +576,7 @@ function mcpAddServer() {
   if (!command) return toast(t("Enter the MCP server's command."), 'warn');
   const servers = mcpServers();
   if (servers.some((s) => String(s.name).toLowerCase() === name.toLowerCase())) return toast(t('You already have a server with this name.'), 'warn');
-  servers.push({ name, command, args: splitWords(els.mcpArgs.value), env, _status: MCP_BUSY, _tools: [] });
+  servers.push({ name, command, args: splitWords(els.mcpArgs.value), env, off: false, _status: MCP_BUSY, _tools: [] });
   saveSettings();
   storeMcpEnv(servers[servers.length - 1]);
   for (const input of [els.mcpName, els.mcpCmd, els.mcpArgs, els.mcpEnv]) input.value = '';
@@ -474,17 +584,25 @@ function mcpAddServer() {
 }
 async function mcpTestServer(i) {
   const sv = mcpServers()[i];
-  if (!sv) return;
+  if (!sv || sv.off) return;
   sv._status = MCP_BUSY;
+  sv._ms = 0;
   mcpRender();
+  const startedAt = Date.now();
   try {
     const res = await window.__atria.mcp_test_server({ name: sv.name, command: sv.command, args: sv.args || [], env: sv.env || [] });
     sv._ok = true;
     sv._tools = (res && res.tools) || [];
-    sv._status = t('Connected, {0} tool{s}', num(sv._tools.length));
+    // The engine timed the handshake itself, which is the part that costs anything.
+    sv._ms = Number(res && res.ms) || Date.now() - startedAt;
+    sv._server = String((res && res.server) || '');
+    sv._version = String((res && res.version) || '');
+    sv._words = String((res && res.instructions) || '');
+    sv._status = sv._tools.length ? t('Connected, {0} tool{s}', num(sv._tools.length)) : t('Connected, but it advertises no tool.');
   } catch (e) {
     sv._ok = false;
     sv._tools = [];
+    sv._ms = Date.now() - startedAt;
     sv._status = t('Not connected: {0}', errText(e));
   }
   saveSettings();
@@ -499,19 +617,28 @@ async function mcpRemoveServer(i) {
   mcpRender();
 }
 const MCP_HUB = [
-  { name: 'filesystem', command: 'npx', args: '-y @modelcontextprotocol/server-filesystem C:/files', env: '' , hint: t('Access to the files of one folder (change the path to your own)') },
-  { name: 'memory', command: 'npx', args: '-y @modelcontextprotocol/server-memory', env: '', hint: t("MCP's graph-based memory") },
-  { name: 'fetch', command: 'uvx', args: 'mcp-server-fetch', env: '', hint: t('Reads the content of links — needs uv (Python)') },
-  { name: 'github', command: 'npx', args: '-y @modelcontextprotocol/server-github', env: 'GITHUB_PERSONAL_ACCESS_TOKEN=', hint: t("GitHub tools — put the token after =. This package is no longer maintained; Atria's own GitHub tool is the better choice") },
+  { name: 'filesystem', command: 'npx', args: (p) => `-y @modelcontextprotocol/server-filesystem ${p}`, env: '', hint: t('Access to the files of one folder (the path below is your workspace)') },
+  { name: 'memory', command: 'npx', args: () => '-y @modelcontextprotocol/server-memory', env: '', hint: t("MCP's graph-based memory") },
+  { name: 'fetch', command: 'uvx', args: () => 'mcp-server-fetch', env: '', hint: t('Reads the content of links — needs uv (Python)') },
+  { name: 'everything', command: 'npx', args: () => '-y @modelcontextprotocol/server-everything', env: '', hint: t("The protocol's own test server: it answers with samples of every kind") },
 ];
+/* The filesystem preset needs a real folder: the workspace if there is one, and a path shaped for
+ * the system that is running, because a Windows user who pastes ~/Documents gets nothing. */
+function mcpFolderHint() {
+  const ws = String(st.settings.workspace || '').trim();
+  if (ws) return ws.replace(/\\/g, '/');
+  return (appMeta && appMeta.os === 'windows') ? 'C:/Users/you/Documents' : '~/Documents';
+}
 function renderMcpHub() {
   if (!els.mcpHub) return;
   els.mcpHub.innerHTML = '';
+  const home = mcpFolderHint();
   for (const item of MCP_HUB) {
+    const args = item.args(home);
     els.mcpHub.appendChild(h('button.preset-chip', { text: item.name, title: item.hint, onclick: () => {
       els.mcpName.value = item.name;
       els.mcpCmd.value = item.command;
-      els.mcpArgs.value = item.args;
+      els.mcpArgs.value = args;
       els.mcpEnv.value = item.env;
       els.mcpArgs.focus();
     } }));

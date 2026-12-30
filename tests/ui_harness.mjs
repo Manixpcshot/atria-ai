@@ -991,6 +991,103 @@ await section('GitHub، MCP و شبکه', async () => {
   a.close();
 });
 
+await section('MCP: واردکردن، خواباندن، آزمون', async () => {
+  /* The protocol side lives in the engine (crates/atria-core/src/mcp.rs) and is tested there against
+   * a real stdio server. What is tested here is the part a person touches: pasting a configuration
+   * that came from another app, parking a server without deleting it, and never being shown a status
+   * that is older than the app's own lifetime. */
+  const CLAUDE = JSON.stringify({
+    mcpServers: {
+      fs: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', 'C:/files'], env: { FOO: 'bar', KEY: 'sekret' } },
+      mem: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory'] },
+      remote: { type: 'sse', url: 'https://example.com/mcp' },
+    },
+  });
+  const a = await launch({ chats: chatsFixture(), settings: { workspace: 'C:/work/proj' } });
+  await a.click('#btnSettings');
+  a.engine.mcp_test_server = ({ server }) => ({
+    server: 'fake-fs', version: '0.0.1', instructions: 'Use absolute paths.', ms: 421,
+    tools: [{ name: 'echo', description: 'echo it', input_schema: { required: ['msg'] } }],
+  });
+
+  a.type('#mcpJson', CLAUDE); await a.click('#mcpJsonBtn'); await sleep(15);
+  eq('قالب کلاد دسکتاپ: دو سرویسِ استاندارد درآمد', a.settings().mcp_servers.map((x) => [x.name, x.command, x.args]),
+    [['fs', 'npx', ['-y', '@modelcontextprotocol/server-filesystem', 'C:/files']], ['mem', 'npx', ['-y', '@modelcontextprotocol/server-memory']]]);
+  eq('متغیرهای محیطی از شکل شیء به K=V تبدیل شدند', a.ev('mcpServers()[0].env'), ['FOO=bar', 'KEY=sekret']);
+  eq('به هر سرویس جدا درخواست ابزار داده شد', a.of('mcp_test_server').map((x) => x.server.name), ['fs', 'mem']);
+  ok('سرویسی که به جای برنامه پیوند می‌دهد با دلیل رد می‌شود', /sse|example\.com/.test(a.toasts().join(' ')) === false && JSON.stringify(a.settings().mcp_servers).includes('remote') === false
+    && /stdio/.test(a.ev('mcpFromJson(' + JSON.stringify(CLAUDE) + ')').skipped[0].why), a.toasts());
+  ok('و تعدادِ اضافه‌شده و رد‌شده گفته می‌شود', /۲|2/.test(a.toasts().at(-1)) && /رد/.test(a.toasts().at(-1)), a.toasts().at(-1));
+  eq('پس از آزمون، ابزار و زمانش روی کارت است', [...a.$('.mcp-card .mcp-tools').querySelectorAll('.mcp-tool')].map((x) => x.textContent), ['echo']);
+  ok('زمان آزمون هم نوشته شده', /میلی‌ثانیه|ms/.test(a.$('.mcp-status').textContent), a.$('.mcp-status').textContent);
+  ok('اسم ابزار در عنوانش توضیح و ضروری‌ها را دارد', /echo it/.test(a.$('.mcp-tool').title) && /msg/.test(a.$('.mcp-tool').title), a.$('.mcp-tool').title);
+  // What the engine measured is what is shown: the handshake, not the time the page waited for it.
+  ok('زمان و نامِ خودِ سرویس از پاسخ موتور است', /۴۲۱|421/.test(a.$('.mcp-status').textContent) && /fake-fs 0\.0\.1/.test(a.$('.mcp-status').textContent), a.$('.mcp-status').textContent);
+  ok('و دستوری که سرویس به مدل می‌دهد روی کارت خوانده می‌شود', /Use absolute paths\./.test(a.$('.mcp-words').textContent) && /به مدل چنین می‌گوید/.test(a.$('.mcp-words').textContent), a.$('.mcp-words').textContent);
+
+  // A pasted result is not stored with its test result: a green line that survives a restart claims a
+  // server has answered when nothing has asked it since.
+  const stored = a.settings().mcp_servers[0];
+  eq('در حافظه فقط شکل سرویس می‌ماند', Object.keys(stored).sort(), ['_envId', 'args', 'command', 'env', 'name', 'off']);
+  eq('و مقادیر محیطی نه، فقط نامشان', stored.env, ['FOO=', 'KEY=']);
+  ok('مقدار واقعی در حافظهٔ مرورگر نیست', !JSON.stringify({ ...a.w.localStorage }).includes('sekret'));
+  ok('و در مخزن امن هست', Object.values(a.secrets).some((v) => /sekret/.test(v)));
+
+  // The same paste again: identical servers are not doubled, a different command under the same name
+  // is kept under a second name rather than lost.
+  a.type('#mcpJson', JSON.stringify({ mcpServers: { fs: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', 'C:/files'] } } }));
+  await a.click('#mcpJsonBtn'); await sleep(10);
+  eq('همان سرویس دوباره اضافه نمی‌شود', a.settings().mcp_servers.length, 2);
+  a.type('#mcpJson', JSON.stringify({ mcpServers: { fs: { command: 'node', args: ['other.js'] } } }));
+  await a.click('#mcpJsonBtn'); await sleep(10);
+  eq('دستور دیگر زیر همان نام، سرویس دوم می‌شود', a.settings().mcp_servers.map((x) => x.name), ['fs', 'mem', 'fs-2']);
+
+  // Atria's own list, a bare map, and a command written as one string all come in the same door.
+  const one = (text) => a.ev(`mcpFromJson(${JSON.stringify(text)}).servers`);
+  eq('قالب خود آتریا (فهرست)', one(JSON.stringify([{ name: 'x', command: 'node', args: ['-e', '1'], env: ['A=1'] }])), [{ name: 'x', command: 'node', args: ['-e', '1'], env: ['A=1'] }]);
+  eq('نقشهٔ بی‌پوسته', one(JSON.stringify({ y: { cmd: 'uvx', arguments: 'mcp-server-fetch' } })), [{ name: 'y', command: 'uvx', args: ['mcp-server-fetch'], env: [] }]);
+  eq('args به‌صورت رشته، با نقل‌قول جدا می‌شود', one(JSON.stringify({ z: { command: 'sh', args: '-c "echo hi"' } }))[0].args, ['-c', 'echo hi']);
+  ok('متن بی‌ربط دلیلش را می‌گوید', /not valid JSON|JSON/.test(a.ev("(() => { try { mcpFromJson('{oops'); return 'no error'; } catch (e) { return String(e.message); } })()")), a.ev("(() => { try { mcpFromJson('{oops'); return 'x'; } catch (e) { return String(e.message); } })()"));
+  ok('و متن خالی هم', /No MCP server found|سرویس MCP پیدا نشد/.test(a.ev("(() => { try { mcpFromJson('{}'); return 'no error'; } catch (e) { return String(e.message); } })()")));
+
+  // Parking a server: it stays configured, its tools leave the next message, and the Test button stops.
+  const before = a.settings().mcp_servers.length;
+  a.$$('.mcp-card .switch-field input')[1].click(); await sleep(10);
+  eq('خواباندن سرویس، پاکش نمی‌کند', a.settings().mcp_servers.length, before);
+  eq('و-flag ذخیره می‌شود', a.settings().mcp_servers[1].off, true);
+  ok('دکمهٔ آزمونِ سرویس خوابیده کار نمی‌کند', a.$$('.mcp-card')[1].classList.contains('off') && a.$$('.mcp-card')[1].querySelector('.mcp-head button').disabled);
+  a.say('سلام'); await sleep(10);
+  eq('سرویس خوابیده به موتور فرستاده نمی‌شود', a.last('chat_send').payload.mcp_servers.map((x) => x.name), ['fs', 'fs-2']);
+  a.$$('.mcp-card .switch-field input')[1].click(); await sleep(10);
+  eq('بیدار شدن برمی‌گرداند', a.last('chat_send') && a.settings().mcp_servers[1].off, false);
+
+  // Full Access is what makes the engine ask these servers at all; the cards have to say so.
+  ok('با دسترسی کامل خاموش، کارت‌ها خبر می‌دهند', !a.hidden('#mcpIdle') && /دسترسی کامل/.test(a.$('#mcpIdle').textContent));
+  await a.click('#mcpFullBtn'); await a.answer(false); await sleep(10);
+  ok('با «نه» هیچ چیزی روشن نمی‌شود', st_of(a).full_access_mode === false && !a.hidden('#mcpIdle'));
+  await a.click('#mcpFullBtn'); await a.answer(true); await sleep(10);
+  eq('روشن کردن از همین‌جا کار می‌کند و خبر پنهان می‌شود', [st_of(a).full_access_mode, a.hidden('#mcpIdle')], [true, true]);
+  // The preset fills a folder that exists on this machine's shape, not a made-up Windows path.
+  a.$$('.mcp-hub .preset-chip')[0].click(); await sleep(5);
+  eq('پیش‌تنظیم، پوشهٔ کاری را می‌گذارد', a.$('#mcpArgs').value, '-y @modelcontextprotocol/server-filesystem C:/work/proj');
+  // The pasted configuration has to be reachable from the settings search, in Persian as well.
+  const hits = (q) => a.ev(`findSettings(${JSON.stringify(q)}).map((x) => x.title)`);
+  const paste = a.ev('LANG_FA["Or paste a configuration"]');
+  ok('جستجوی انگلیسی آن را پیدا می‌کند', hits('json').includes(paste), hits('json'));
+  ok('جستجوی فارسی هم', hits('واردکردن').includes(paste), hits('واردکردن'));
+  ok('نام بخش سرویس‌ها با mcp پیدا می‌شود', hits('mcp').some((x) => /MCP/.test(x)), hits('mcp'));
+  a.close();
+
+  // After a restart nothing claims to have been tested.
+  const again = await launch({ settings: { mcp_servers: [{ name: 'fs', command: 'npx', args: [], env: ['A='], off: true }] } });
+  await again.click('#btnSettings'); await sleep(10);
+  eq('بعد از بالا آمدن، وضعیت آزمون ندارد', again.$('.mcp-card.off .mcp-status').textContent, 'خوابیده — آتریا از این سرویس ابزار نمی‌خواهد');
+  eq('و خوابیده همان‌جا می‌ماند', [again.settings().mcp_servers[0].off, again.st.settings.mcp_servers[0].name], [true, 'fs']);
+  again.close();
+});
+
+function st_of(app) { return app.st.settings; }
+
 await section('مخزن امن و توکن خراب', async () => {
   const server = { name: 'fs', command: 'npx', args: [], env: ['TOKEN='], _envId: 'mcp-env-1' };
   const a = await launch({ settings: { mcp_servers: [server] }, engine: {
