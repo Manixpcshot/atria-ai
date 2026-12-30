@@ -271,7 +271,7 @@ const LANG_FA_ENGINE = {
   'The change was not applied. {0}': 'تغییر اعمال نشد. {0}',
   'This tool works only on Windows': 'این ابزار فقط روی ویندوز کار می‌کند',
   'The Windows settings page “{0}” was opened.': 'صفحهٔ تنظیمات ویندوز «{0}» باز شد.',
-  '… (the first {0} characters were removed to stay within the size limit; this is the end of the output)': '… ({0} نویسهٔ اول برای رعایت سقف اندازه حذف شد؛ این آخرِ خروجی است)',
+  '… {0} of {1} characters in the middle were removed to stay within the size limit; both ends are shown.': '… {1} نویسه بود، {0} تای وسط برای رعایت سقف اندازه حذف شد؛ اول و آخر نمایش داده می‌شود.',
   'The command was stopped by the user': 'دستور با توقف کاربر قطع شد',
   'The command could not be run: {0}': 'اجرای دستور ناموفق بود: {0}',
   'The running command could not be followed: {0}': 'پیگیری اجرای دستور ناموفق بود: {0}',

@@ -59,7 +59,7 @@ pub fn code_tool_catalog(access: CodeAccess, terminal: bool, plan: bool) -> Vec<
     let mut tools = vec![
         json!({
             "name": "search_files",
-            "description": "Search the text of the project's files and get path:line: text. Honours .gitignore and skips binaries, dependencies and build output. Use this instead of reading many files.",
+            "description": "Search the text of the project files for the string in query and get back path:line: text. Honours .gitignore and skips binaries, dependencies and build output; use it instead of reading many files one by one. path narrows the search to a folder or file, glob to files whose name matches, regex says whether query is a pattern, case_sensitive forces matching, context adds lines around each hit, max_results caps the list. Set regex false for a plain string: a pattern with nothing to match fails like a typo, while a literal query that finds nothing is reported as absent.",
             "input_schema": { "type": "object", "properties": {
                 "query": { "type": "string", "description": "regular expression; text that is not a valid expression is searched as it is" },
                 "path": { "type": "string", "description": "folder or file to search in (default: the whole project)" },
@@ -67,12 +67,12 @@ pub fn code_tool_catalog(access: CodeAccess, terminal: bool, plan: bool) -> Vec<
                 "regex": { "type": "boolean", "description": "false searches for the exact text (default true)" },
                 "case_sensitive": { "type": "boolean", "description": "default: only when the query has a capital letter" },
                 "context": { "type": "integer", "description": "lines to show around each match, 0 to 5 (default 0)" },
-                "max_results": { "type": "integer", "description": "1 to 300 (default 100)" }
+                "max_results": { "type": "integer", "description": "how many matching lines to return, 1 to 300 (default 100)" }
             }, "required": ["query"] }
         }),
         json!({
             "name": "find_files",
-            "description": "List project files recursively, by name or pattern. Without a pattern it shows the project's files. Honours .gitignore.",
+            "description": "List project files recursively, chosen by the name or pattern in pattern. Without pattern it lists the whole project; path limits the listing to one folder. Honours .gitignore.",
             "input_schema": { "type": "object", "properties": {
                 "pattern": { "type": "string", "description": "part of a name ('login') or a glob ('**/*.test.ts')" },
                 "path": { "type": "string", "description": "folder to look in (default: the whole project)" }
@@ -80,7 +80,7 @@ pub fn code_tool_catalog(access: CodeAccess, terminal: bool, plan: bool) -> Vec<
         }),
         json!({
             "name": "git_changes",
-            "description": "Read-only: the git branch, the changed files and their diff against the last commit. Changes nothing.",
+            "description": "Read-only: the git branch, the changed files and their diff against the last commit. Pass path to see only that file's diff (optional). Changes nothing.",
             "input_schema": { "type": "object", "properties": {
                 "path": { "type": "string", "description": "only this file (optional)" }
             } }
@@ -110,7 +110,7 @@ pub fn code_tool_catalog(access: CodeAccess, terminal: bool, plan: bool) -> Vec<
         if terminal {
             tools.push(json!({
                 "name": "start_process",
-                "description": "Start a command that keeps running, such as a dev server or a watcher, and return after its first output. run_command would block on these until its time limit. The user sees every running process and can stop it; all of them end with the app.",
+                "description": "Start a command that keeps running, such as a dev server or a watcher, and return after its first output; run_command would block on these until its time limit. command is the exact line, name a short label the user sees, cwd a subfolder to run in. The user sees every running process and can stop it; all of them end with the app. Read it with process_output, stop it with stop_process.",
                 "input_schema": { "type": "object", "properties": {
                     "command": { "type": "string", "description": "the exact command line, e.g. 'npm run dev'" },
                     "cwd": { "type": "string", "description": "subfolder of the working folder (optional)" },
@@ -119,16 +119,16 @@ pub fn code_tool_catalog(access: CodeAccess, terminal: bool, plan: bool) -> Vec<
             }));
             tools.push(json!({
                 "name": "process_output",
-                "description": "New output of a process started with start_process, and whether it still runs.",
+                "description": "New output of the process with this id, started with start_process, and whether it still runs. wait_secs holds output back for up to that many seconds (default 0, so it answers at once); read it again after a while rather than guessing that a server has come up.",
                 "input_schema": { "type": "object", "properties": {
-                    "id": { "type": "string" },
+                    "id": { "type": "string", "description": "the id that start_process returned" },
                     "wait_secs": { "type": "integer", "description": "wait up to this long for new output, 0 to 60 (default 0)" }
                 }, "required": ["id"] }
             }));
             tools.push(json!({
                 "name": "stop_process",
-                "description": "Stop a process started with start_process, with everything it started.",
-                "input_schema": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] }
+                "description": "Stop the process with this id, started with start_process, together with everything it started.",
+                "input_schema": { "type": "object", "properties": { "id": { "type": "string", "description": "the id that start_process returned" } }, "required": ["id"] }
             }));
         }
     }
@@ -137,7 +137,7 @@ pub fn code_tool_catalog(access: CodeAccess, terminal: bool, plan: bool) -> Vec<
             "name": "update_plan",
             "description": "Show the user your plan as a checklist. Use it for work with three or more steps, send the whole list each time, and keep exactly one step active while you work.",
             "input_schema": { "type": "object", "properties": {
-                "steps": { "type": "array", "minItems": 1, "maxItems": 20, "items": {
+                "steps": { "type": "array", "description": "the whole plan, 1 to 20 steps; each step is content plus a status of pending, in_progress or completed", "minItems": 1, "maxItems": 20, "items": {
                     "type": "object",
                     "properties": {
                         "title": { "type": "string", "description": "one short line, in the user's language" },
@@ -161,7 +161,7 @@ pub fn fit_catalog(tools: &mut Vec<Value>, access: CodeAccess) {
             for tool in tools {
                 let text = match tool["name"].as_str().unwrap_or("") {
                     "write_file" => "Create a text file or replace a whole one. The user sees the diff first; the call returns once they accepted or rejected it. A backup is kept. Use the same paths as read_file; a path starting with ~/ reaches the user's home folder. Protected credential, browser and system locations are blocked.",
-                    "run_command" => "Run a terminal command on this computer (Windows cmd /C, POSIX sh -c). The user sees the exact command first; the call returns its output once they accepted it, or says that they rejected it. Working folder: the active project folder when set, otherwise the workspace. No admin escalation. Commands are limited to 10 minutes and output to its last 64KB. Use it for builds, tests, installs and git.",
+                    "run_command" => "Run a terminal command on this computer (Windows cmd /C, POSIX sh -c). The user sees the exact command first; the call returns its output once they accepted it, or says that they rejected it. Working folder: the active project folder when set, otherwise the workspace. No admin escalation. Commands are limited to 10 minutes; longer output is trimmed in the middle, so the beginning and the end both arrive — filter with findstr/grep when you need a specific line. Use it for builds, tests, installs and git.",
                     "run_code" => "Save code as a temporary script and run it with its interpreter (python, javascript/node, powershell, bat, sh). The user sees the code first; the call returns its output once they accepted it. Use for short scripts where a one-line command is awkward.",
                     _ => continue,
                 };

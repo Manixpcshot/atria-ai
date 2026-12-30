@@ -462,8 +462,10 @@ async fn ask_tools(server: &McpServer, patience: Duration) -> Result<Vec<McpTool
 /// `tools/call` — run one tool and collapse its content into text.
 pub async fn call_tool(server: &McpServer, tool: &str, args: &serde_json::Value) -> ToolOutcome {
     match call_tool_impl(server, tool, args).await {
-        Ok(text) => ToolOutcome { output: truncate_chars(&text, MAX_RESULT_CHARS), is_error: false },
-        Err(e) => ToolOutcome { output: truncate_chars(&e, MAX_RESULT_CHARS), is_error: true },
+        // Both ends, not just the start: a server's answer often puts its status or its
+        // error on the last line, and its data on the first.
+        Ok(text) => ToolOutcome { output: crate::tools::cap_output(&text, MAX_RESULT_CHARS), is_error: false },
+        Err(e) => ToolOutcome { output: crate::tools::cap_output(&e, MAX_RESULT_CHARS), is_error: true },
     }
 }
 
