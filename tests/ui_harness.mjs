@@ -1244,6 +1244,18 @@ await section('عمق تفکر از تنظیمات تا درخواست', async (
   ok('و هر سه سطح برای وب یکی است', /"thinking_enabled": cfg\.web_thinking/.test(read('crates/atria-core/src/dsweb.rs')) && /web_thinking: payload\.thinking \|\| atria_core::Reasoning::parse\(&payload\.think_level\)\.on\(\)/.test(read('crates/atria-app/src/commands.rs')));
   const run = read('frontend/js/run.js');
   eq('تنها همین یک مسیر به موتور می‌فرستد', (run.match(/think_level: s\.think_level \|\| ''/g) || []).length, 1);
+  // Every Rust literal that builds a ClientConfig must name the new field: the compiler
+  // catches this too, and CI caught it once here — a struct field added without its default
+  // is a build that fails for everybody, so the check belongs next to the feature.
+  const builders = ['crates/atria-core/src/client.rs', 'crates/atria-app/src/commands.rs', 'crates/atria-app/src/scheduler.rs', 'crates/atria-cli/src/main.rs'];
+  for (const file of builders) {
+    const src = read(file);
+    const blocks = [...src.matchAll(/(?:ClientConfig|Self) \{[\s\S]*?\n {4}\}/g)]
+      .map((m) => m[0]).filter((b) => b.includes('web_thinking:') && !b.includes('pub '));
+    ok(`${file}: هر ${blocks.length} سازنده‌ای سطح تفکر دارد`, blocks.every((b) => b.includes('reasoning:')), true);
+    ok(`${file}: تعدادِ سطح‌ها با سازنده‌ها می‌خواند`, (src.match(/reasoning:/g) || []).length >= blocks.length, true);
+  }
+  eq('شش سازنده پیدا شد، نه کمتر', builders.reduce((n, f) => n + [...read(f).matchAll(/(?:ClientConfig|Self) \{[\s\S]*?\n {4}\}/g)].filter((m) => m[0].includes('web_thinking:') && !m[0].includes('pub ')).length, 0), 6);
 });
 
 /* ---------------- Codex ---------------- */
