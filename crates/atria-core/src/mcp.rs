@@ -549,6 +549,12 @@ mod tests {
 
     /// A tiny fake MCP server implemented in Node (Node is available wherever
     /// the UI harness runs: local dev, CI). Skipped when `node` is missing.
+    /// A server that answers the handshake with nothing extra: no instructions, no tools.
+    /// A raw string on purpose. Inside a normal Rust literal the two `'\n'` the server
+    /// writes become real newlines, the script no longer parses, and node dies before it
+    /// can answer — which is a broken fixture, not a broken client.
+    const QUIET_SERVER_JS: &str = r"require('readline').createInterface({input:process.stdin}).on('line',(l)=>{const r=JSON.parse(l);if(r.method==='initialize')process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:r.id,result:{}})+'\n');if(r.method==='tools/list')process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:r.id,result:{tools:[]}})+'\n');})";
+
     const FAKE_SERVER_JS: &str = r#"
 const readline = require('readline');
 const rl = readline.createInterface({ input: process.stdin });
@@ -624,7 +630,7 @@ rl.on('line', (line) => {
         let quiet = McpServer {
             name: "quiet".into(),
             command: node().unwrap(),
-            args: vec!["-e".into(), "require('readline').createInterface({input:process.stdin}).on('line',(l)=>{const r=JSON.parse(l);if(r.method==='initialize')process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:r.id,result:{}})+'\n');if(r.method==='tools/list')process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:r.id,result:{tools:[]}})+'\n');})".into()],
+            args: vec!["-e".into(), QUIET_SERVER_JS.to_string()],
             env: vec![],
         };
         list_tools(&quiet).await.expect("quiet list");

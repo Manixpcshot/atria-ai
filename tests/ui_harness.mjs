@@ -1161,6 +1161,37 @@ await section('مارک‌داون', async () => {
   a.close();
 });
 
+/* ---------------- the node fakes inside the Rust tests ----------------
+ * cargo cannot run in this sandbox, but the fake MCP servers those tests spawn are plain
+ * JavaScript, and JavaScript can be parsed here. One commit died in CI because a Rust
+ * "..." literal turned the '\n' the fake writes into a real newline: node exited with a
+ * SyntaxError, the fixture never answered, and the failure looked like a client bug.
+ */
+await section('MCP: فیک‌های نودیِ تست‌های راست', async () => {
+  const src = read('crates/atria-core/src/mcp.rs');
+  const consts = [...src.matchAll(/const (\w*SERVER_JS): &str = (r#"[\s\S]*?"#|r"[\s\S]*?");/g)];
+  eq('دو سرویسِ جعلی به‌صورت ثابتِ رشته‌ایِ خام نوشته شده‌اند', consts.map((m) => m[1]).sort(), ['FAKE_SERVER_JS', 'QUIET_SERVER_JS']);
+  for (const [, name, lit] of consts) {
+    const body = lit.replace(/^r#?"/, '').replace(/"#?$/, '');
+    let failure = null;
+    try { new Function(body); } catch (e) { failure = e.message.slice(0, 60); }
+    eq(`${name} برای node قابل تجزیه است`, failure, null);
+    // The escape has to survive to node: a real newline inside a JS string literal is a SyntaxError.
+    eq(`${name} خطِ خروجی را با escapingِ درست می‌بندد`, body.includes('process.stdout.write(') && /\\+n/.test(body), true);
+    eq(`${name} هیچ خطِ واقعیِ.break‌کننده درون رشته ندارد`, (body.match(/'(?:[^'\n]|\\.)*'/g) || []).some((x) => x.includes('\\n')), true);
+  }
+  // The inline ones that remain are one-liners; they go through Rust unescaping, so the
+  // same trap applies to them and they are checked the same way.
+  const inline = [...src.matchAll(/args: vec!\["-e"\.into\(\), "((?:[^"\\]|\\.)*)"\.into\(\)\]/g)].map((m) => m[1]
+    .replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\"/g, '"').replace(/\\\\/g, '\\'));
+  eq('یک اسکریپت درون literalِ معمولی مانده (و آن خطای یک‌خطی است)', inline.length, 1);
+  eq('با escapingِ راست هم نمی‌شکند', inline.map((js) => { try { new Function(js); return null; } catch (e) { return e.message.slice(0, 40); } }), [null]);
+  eq('همراه دو ثابتِ خام، سه اسکریپت به node سپرده می‌شود', consts.length + inline.length, 3);
+  eq('هر دو ثابت در آزمون‌ها به کار می‌روند', ['FAKE_SERVER_JS.to_string()', 'QUIET_SERVER_JS.to_string()'].every((x) => src.includes(x)), true);
+  ok('سروریسِ بی‌دستورالعمل باید رشتهٔ تهی بدهد، نه هیچ', /assert_eq!\(instructions_for\(&quiet\), Some\(String::new\(\)\)\);/.test(src));
+  ok('و دستورالعملِ واقعی به مدل می‌رسد', /out\.words\.push\(\(server\.name\.clone\(\), instructions_for\(server\)\.unwrap_or_default\(\)\)\);/.test(src));
+});
+
 /* ---------------- the thinking level ----------------
  * A control only counts if the number reaches the wire. The engine half is Rust
  * (client.rs: ask_for_thinking, run by cargo test in CI); the web half is what is checked
