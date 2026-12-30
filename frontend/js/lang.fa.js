@@ -1182,6 +1182,8 @@ const LANG_FA = {
   'Find by a word in the chat': 'جست‌وجو با یک واژه در همین گفتگو',
   'Snow': 'برفی',
   'Claude': 'کلود',
+  'Cowork': 'کاورد',
+  'The Claude app itself: paper #f8f8f6, a parchment rail, warm-sand bubbles, one persimmon mark and headings in a book serif.': 'همان صفحهٔ خودِ کلاد: کاغذِ روشن، نوارِ کنارِ کاهی، حبابِ شنی برای پیام شما، یک نشانِ پرتقالی و تیترها با سریفِ کتابی.',
   'Everything': 'همه‌چیز',
   'Plain answer': 'فقط پاسخ',
   'Research': 'پژوهش',

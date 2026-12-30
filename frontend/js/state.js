@@ -1,7 +1,7 @@
 /* Atria UI · state, storage and disk sync */
 'use strict';
 
-const THEMES = ['dawn', 'day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'linen', 'moss', 'iris', 'ember', 'sakura', 'terminal', 'neon', 'graphite', 'norouz', 'yalda']; // the same list stands at the top of index.html
+const THEMES = ['dawn', 'day', 'midnight', 'aurora', 'christmas', 'snow', 'claude', 'cowork', 'linen', 'moss', 'iris', 'ember', 'sakura', 'terminal', 'neon', 'graphite', 'norouz', 'yalda']; // the same list stands at the top of index.html
 // What a person can pick. 'auto' is not a palette — it is a pointer into THEMES, chosen by the
 // clock in theme.js — so every place that paints a design still sees one of THEMES.
 const THEME_CHOICES = [...THEMES, 'auto'];

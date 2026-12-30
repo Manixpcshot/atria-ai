@@ -1577,7 +1577,7 @@ await section('ظاهر: سپیده‌دم و ترمینال', async () => {
   broken.close();
 });
 
-await section('هفده طراحی', async () => {
+await section('هجده طراحی', async () => {
   const styles = read('frontend/styles.css'), themes = read('frontend/themes.css'), terminal = read('frontend/theme-terminal.css');
   const a = await launch();
   const root = a.w.document.documentElement;
@@ -1595,7 +1595,7 @@ await section('هفده طراحی', async () => {
   eq('جدول ساعت یکی است در theme.js و در اسکریپت شروع', table(shell, 'SP'), table(th, 'AUTO_SPANS'));
   eq('جدول مناسبت‌ها یکی است در theme.js و در اسکریپت شروع', table(shell, 'D'), table(th, 'AUTO_DAYS'));
   ok('اسکریپت شروع «auto» را خودش به یک طراحی می‌رساند', /if \(s\.theme !== 'auto'\)/.test(shell));
-  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow|claude|linen|moss|iris|ember|sakura|neon|graphite|norouz|yalda)"\]/.test(x)));
+  ok('هر قاعدهٔ themes.css مال یکی از طراحی‌های تازه است', themes.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((x) => /^[^\s}]/.test(x)).every((x) => /\[data-theme="(day|midnight|aurora|christmas|snow|claude|cowork|linen|moss|iris|ember|sakura|neon|graphite|norouz|yalda)"\]/.test(x)));
   // The header of a code block has to stay with its buttons.
   ok('سربرگ کد به بالا چسبان است', /\.md \.code-head \{ position: sticky; z-index: \d+; top: 0; \}/.test(styles));
   ok('کد بلند همان‌جا ورق می‌خورد', /\.md \.code-lines \{ overflow: auto; max-height: [^;]+; \}/.test(styles));
@@ -1631,7 +1631,7 @@ await section('هفده طراحی', async () => {
   // Text has to be readable in every one of them (WCAG, 4.5 to 1).
   const block = (css, head) => { const at = css.indexOf(head); return Object.fromEntries([...css.slice(at, css.indexOf('\n}', at)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])); };
   const base = block(styles, ':root {');
-  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], claude: [themes, '[data-theme="claude"] {'], linen: [themes, '[data-theme="linen"] {'], moss: [themes, '[data-theme="moss"] {'], iris: [themes, '[data-theme="iris"] {'], ember: [themes, '[data-theme="ember"] {'], sakura: [themes, '[data-theme="sakura"] {'], neon: [themes, '[data-theme="neon"] {'], graphite: [themes, '[data-theme="graphite"] {'], norouz: [themes, '[data-theme="norouz"] {'], yalda: [themes, '[data-theme="yalda"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
+  const heads = { dawn: null, day: [themes, '[data-theme="day"] {'], midnight: [themes, '[data-theme="midnight"] {'], aurora: [themes, '[data-theme="aurora"] {'], christmas: [themes, '[data-theme="christmas"] {'], snow: [themes, '[data-theme="snow"] {'], claude: [themes, '[data-theme="claude"] {'], cowork: [themes, '[data-theme="cowork"] {'], linen: [themes, '[data-theme="linen"] {'], moss: [themes, '[data-theme="moss"] {'], iris: [themes, '[data-theme="iris"] {'], ember: [themes, '[data-theme="ember"] {'], sakura: [themes, '[data-theme="sakura"] {'], neon: [themes, '[data-theme="neon"] {'], graphite: [themes, '[data-theme="graphite"] {'], norouz: [themes, '[data-theme="norouz"] {'], yalda: [themes, '[data-theme="yalda"] {'], terminal: [terminal, terminal.includes('\n[data-theme="terminal"] {') ? '\n[data-theme="terminal"] {' : ':root[data-theme="terminal"] {'] };
   const light = (hex) => { const h = hex.length === 4 ? [...hex.slice(1)].map((x) => x + x) : hex.slice(1).match(/../g); const [r, g, b] = h.map((x) => parseInt(x, 16) / 255).map((x) => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
   const ratio = (x, y) => { const [p, q] = [light(x), light(y)].sort((m, n) => n - m); return (p + .05) / (q + .05); };
   const weak = [];
@@ -1644,7 +1644,55 @@ await section('هفده طراحی', async () => {
     for (const ink of ['--c-kw', '--c-str', '--c-num', '--c-typ', '--c-add', '--c-del']) check(ink, '--code-bg', 4.5);
     check('--text', '--me', 4.5); check('--on-solid', '--solid', 4.5); check('--on-solid', '--solid-hover', 4.5); check('--white', '--accent-deep', 4.5);
   }
-  eq('نوشته‌ها در هر هفده طراحی خوانا هستند', weak, []);
+  eq('نوشته‌ها در هر هجده طراحی خوانا هستند', weak, []);
+});
+
+await section('کاورد، همان صفحهٔ کلاد', async () => {
+  /* Someone asked for the Claude app itself — not a memory of it. That is only worth having if the
+   * numbers come from the product, so they are written here as facts to be checked: the canvas, the
+   * rail, the sand of the user's own bubble, the ink, and the two things colour tokens cannot carry
+   * (a book serif for headings, hairline depth instead of shadow). The metric in theme-audit is
+   * repeated below by hand: this design must not be the existing «claude» typed twice. */
+  const themes = read('frontend/themes.css'), styles = read('frontend/styles.css'), fa = read('frontend/js/lang.fa.js'), mk = read('frontend/js/marks.js');
+  const block = (css, head) => { const at = css.indexOf(head); return Object.fromEntries([...css.slice(at, css.indexOf('\n}', at)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])); };
+  const cw = block(themes, '[data-theme="cowork"] {'), cl = block(themes, '[data-theme="claude"] {');
+
+  eq('بومِ صفحه، کاغذِ خودِ اپ است', [cw['--bg'], cw['--side'], cw['--field'], cw['--me']], ['#f8f8f6', '#f0eee6', '#fff', '#e8e6dc']);
+  eq('جوهر، خاکستریِ زیتونیِ دوم و نشانِ پرتقالی', [cw['--bright'], cw['--soft'], cw['--accent']], ['#141413', '#5e5d59', '#c96442']);
+  eq('عمق، حلقه است نه سایه (رسم خودِ کلاد)', cw['--shadow'].startsWith('0 0 0 1px'), true);
+  ok('گوشه‌ها گردتر از بقیه است', Number(cw['--round']) > 1, cw['--round']);
+  ok('تیترها با سریفِ کتابی نوشته می‌شوند', /\[data-theme="cowork"\] :is\(\.md h1[^)]*\)[^{]*\{ font-family: var\(--serif\)/.test(themes) && cw['--serif'].includes('Georgia') && cw['--serif'].includes('Vazirmatn'));
+  ok('دکمهٔ ارسال لبهٔ برجسته ندارد', /\[data-theme="cowork"\] \.send-btn:not\(\.stop\) \{ box-shadow: none; \}/.test(themes));
+  ok('انتخاب متن، همان پرتقال است', /background: rgba\(201, 100, 66, \.26\)/.test(themes));
+  // The button colour is the one place the real value had to give: white on #c96442 is 3.90, and a
+  // design that fails 4.5:1 for the words on its own primary button is not finished.
+  const lum = (hex) => { const h = hex.length === 4 ? [...hex.slice(1)].map((x) => x + x) : hex.slice(1).match(/../g); const [r, g, b] = h.map((x) => parseInt(x, 16) / 255).map((x) => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
+  const ratio = (a, b) => { const [p, q] = [lum(a), lum(b)].sort((m, n) => n - m); return (p + .05) / (q + .05); };
+  ok('سپید روی دکمهٔ اصلی ۴٫۵:۱ است', ratio('#fff', cw['--solid']) >= 4.5, ratio('#fff', cw['--solid']).toFixed(2));
+  ok('و رنگِ پیوند روی کاغذ هم', ratio(cw['--accent-text'], cw['--bg']) >= 4.5, ratio(cw['--accent-text'], cw['--bg']).toFixed(2));
+
+  /* Same family, different design. The colour distance is measured the way the audit script does:
+   * the mean shift of relative luminance over the seven surfaces, times a hundred. Below about 1.5
+   * the two would be one design typed twice — which is exactly what «snow» and «linen» are guilty of
+   * at 1.3, and what this one must not be. */
+  const delta = (a, b) => { const keys = ['--bg', '--side', '--sheet', '--float', '--field', '--me', '--code-bg']; const d = keys.map((k) => Math.abs(lum(a[k]) - lum(b[k])) * 100); return +(d.reduce((x, y) => x + y, 0) / d.length).toFixed(2); };
+  eq('کاورد از کلودِ موجود فاصله دارد، نه کپی آن', delta(cw, cl) >= 1.5, true);
+  eq('همان مجموعهٔ توکن‌ها، و دو تای خودش', Object.keys(cw).filter((k) => !Object.hasOwn(cl, k)), ['--round', '--serif']);
+  eq('هیچ توکنی را جا نمی‌اندازد', Object.keys(cl).filter((k) => !Object.hasOwn(cw, k)), []);
+
+  // The picker tile, its Persian, and its place in every list a design must be in.
+  const shell = read('frontend/index.html'), a = await launch();
+  const names = a.ev('THEMES');
+  ok('کاورد در فهرست طراحی‌هاست', names.includes('cowork') && Object.keys(a.ev('THEME_NAMES')).includes('cowork'));
+  eq('یک قیف دارد، با تصویر خودش', [...shell.matchAll(/value="cowork"/g)].length, 1);
+  ok('قیفش در stylesheet رنگ‌های خودش را دارد', /\.shot-cowork \{[^}]*--s-side: #f0eee6/.test(styles) && /\.shot-cowork \{[^}]*--s-box: #fff/.test(styles));
+  const shown = Object.fromEntries([...read('frontend/js/theme.js').matchAll(/([a-z]+): t\('([A-Z][^']*)'\)/g)].map((m) => [m[1], m[2]]));
+  ok('نام و توضیحش فارسی شده', /^ {2}'Cowork': 'کاورد',$/m.test(fa) && /^ {2}'The Claude app itself[^']*': '[\u0600-\u06FF][^']*',$/m.test(fa));
+  ok('با جستجوی فارسی هم پیدا می‌شود', /data-find="[^"]*کلاد[^"]*"[^]*?value="cowork"/s.test(shell));
+  const sets = [...mk.matchAll(/([a-z]+): \[([^\]]*)\]/g)].filter((m) => names.includes(m[1]));
+  eq('سه نشان خودش را دارد', (sets.find((m) => m[1] === 'cowork') || ['', ''])[2].replace(/[\s']/g, ''), 'spark,wave,bloom');
+  eq('هیچ دو طراحی‌ای همان سه نشان را ندارند', new Set(sets.map((m) => m[2].replace(/\s/g, ''))).size, sets.length);
+  a.close();
 });
 
 await section('طراحی با ساعت', async () => {
@@ -1663,7 +1711,7 @@ await section('طراحی با ساعت', async () => {
   const written = new Set([...(themes + styles + read('frontend/theme-terminal.css')).matchAll(/data-theme="(\w+)"/g)].map((m) => m[1]));
   // Dawn is the base stylesheet, so it is the one design without a block of its own; the other
   // sixteen live in the three files above. Nothing may be added for 'auto'.
-  eq('۱۶ پالت بنویس دارند و سپیده‌دم همان ریشه است', [written.size, written.has('dawn')], [16, false]);
+  eq('۱۷ پالت بنویس دارند و سپیده‌دم همان ریشه است', [written.size, written.has('dawn')], [17, false]);
   eq('هیچ پالتی بیرون از همان فهرست نیست', [...written].filter((x) => !names.includes(x)), []);
   ok('هر چه ساعت می‌چیند یکی از همان طراحی‌هاست', a.ev("[...AUTO_SPANS.map((x) => x[2]), ...AUTO_DAYS.map((x) => x[0])].every((x) => THEMES.includes(x))"));
   eq('هشت طراحی در گردشند، بقیه دست‌نخورده', a.ev("new Set([...AUTO_SPANS.map((x) => x[2]), ...AUTO_DAYS.map((x) => x[0])]).size"), 8);
@@ -2514,11 +2562,11 @@ area = 'نشان مدل';
   eq('هر طراحی سه نشان خودش را دارد', sets.map((m) => m[1]).sort(), [...list].sort());
   // A design is only finished when its tile, its name and its mark all exist.
   const tiles = [...shell.matchAll(/<input type="radio" name="theme" value="([a-z]+)">/g)].map((m) => m[1]);
-  ok('هر هفده طراحی و خودکار، قیف خودشان را در تنظیمات دارند', list.every((x) => tiles.includes(x)) && tiles.includes('auto') && tiles.length === list.length + 1, { tiles, list });
+  ok('هر هجده طراحی و خودکار، قیف خودشان را در تنظیمات دارند', list.every((x) => tiles.includes(x)) && tiles.includes('auto') && tiles.length === list.length + 1, { tiles, list });
   ok('هر قیف، رنگ‌های خودش را در stylesheet دارد', list.every((x) => sheet.includes('.shot-' + (x === 'terminal' ? 'term' : x) + ' {')),
     list.filter((x) => !sheet.includes('.shot-' + (x === 'terminal' ? 'term' : x) + ' {')));
   const shown = Object.fromEntries([...read('frontend/js/theme.js').matchAll(/([a-z]+): t\('([A-Z][^']*)'\)/g)].map((m) => [m[1], m[2]]));
-  ok('نام هر هفده طراحی فارسی دارد', list.every((x) => shown[x] && faNames[shown[x]] && /[\u0600-\u06FF]/.test(faNames[shown[x]])),
+  ok('نام هر هجده طراحی فارسی دارد', list.every((x) => shown[x] && faNames[shown[x]] && /[\u0600-\u06FF]/.test(faNames[shown[x]])),
     list.filter((x) => !faNames[shown[x] || '']));
   ok('هیچ دو طراحی‌ای همان سه شکل را ندارند', new Set(sets.map((m) => m[2].replace(/\s/g, ''))).size === sets.length);
   const shapes = (mk.match(/MARK_SHAPES = \[([^\]]*)\]/) || ['', ''])[1].split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean);
