@@ -2012,10 +2012,11 @@ fn path_suggestion(root: &Path, asked: &[String]) -> String {
         }
         kept.push(part);
     }
+    let kept: Vec<&str> = kept.iter().map(|s| s.as_str()).collect();
     let prefix = kept.join("/");
     let mut dir = root.to_path_buf();
-    for up in &kept {
-        dir.push(up.as_str());
+    for up in kept {
+        dir.push(up);
     }
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return " — the folder it was asked for is not there either".to_string();
@@ -3379,7 +3380,7 @@ mod tests {
             std::fs::write(dir.join("src").join(name), "fn x() {}\n").unwrap();
         }
         let mut mem = MemoryStore::in_memory();
-        let read = |path: &str| execute_with_data_root("read_file", &serde_json::json!({ "path": path }), &mut mem, &dir, &data, false);
+        let mut read = |path: &str| execute_with_data_root("read_file", &serde_json::json!({ "path": path }), &mut mem, &dir, &data, false);
         // One letter wrong: the two names that exist are offered, with the folder in front.
         let typo = read("src/toolf.rs");
         assert!(typo.is_error, "a missing file must stay an error");
@@ -3407,7 +3408,7 @@ mod tests {
         std::fs::write(dir.join("assets/report.pdf"), b"%PDF-1.7\n\x00\x01\xff\xfe a binary stream\n").unwrap();
         std::fs::write(dir.join("assets/pic.png"), [0x89u8, b'P', b'N', b'G', 13, 10, 26, 10].as_slice()).unwrap();
         let mut mem = MemoryStore::in_memory();
-        let read = |input: serde_json::Value| execute_with_data_root("read_file", &input, &mut mem, &dir, &data, false);
+        let mut read = |input: serde_json::Value| execute_with_data_root("read_file", &input, &mut mem, &dir, &data, false);
         let folder = read(serde_json::json!({ "path": "assets" }));
         assert!(folder.is_error && folder.output.contains("list_files"), "folder answer: {}", folder.output);
         assert!(folder.output.contains("4 entries"), "the folder was not counted: {}", folder.output);
