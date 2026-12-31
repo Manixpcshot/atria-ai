@@ -133,7 +133,6 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "cpal",
- "disk-space",
  "flate2",
  "reqwest 0.12.28",
  "ring",
@@ -809,15 +808,6 @@ dependencies = [
  "option-ext",
  "redox_users",
  "windows-sys 0.101.0",
-]
-
-[[package]]
-name = "disk-space"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc3df31d87f96506b6c4bd1e9302b2d3a086b6bceb99df822fbeca5b99aa3c02"
-dependencies = [
- "libc",
 ]
 
 [[package]]

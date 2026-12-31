@@ -21,7 +21,6 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 chrono = "0.4"
 tauri-plugin-dialog = "2"
 # v0.24.0: free disk space for the model library
-disk-space = "0.1"
 # v0.47.0: speech to text with TinyASR, the int4 model Telegram open-sourced and
 # the engine the Vox app already ships. The crate has no dependencies of its own
 # and no build script, so it adds one lock entry and nothing to the dependency

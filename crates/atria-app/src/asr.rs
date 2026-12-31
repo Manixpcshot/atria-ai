@@ -693,6 +693,9 @@ pub fn asr_download(app: AppHandle, id: String) -> Result<serde_json::Value, Str
         ));
     }
     let id = item.id.to_string();
+    // The thread needs a name of its own to report progress with, and the command answers
+    // with the same id — one value cannot be moved into both.
+    let for_thread = id.clone();
     let owned = item;
     std::thread::Builder::new()
         .name(format!("atria-asr-{id}"))
@@ -700,11 +703,11 @@ pub fn asr_download(app: AppHandle, id: String) -> Result<serde_json::Value, Str
             let app_for_thread = app;
             let result = fetch(&owned, &dir, &mut |got, total, phase| {
                 let app = app_for_thread.clone();
-                report(&app, &id, got, total, phase, None);
+                report(&app, &for_thread, got, total, phase, None);
             });
             if let Err(error) = result {
                 let app = app_for_thread.clone();
-                report(&app, &id, 0, 0, "error", Some(error));
+                report(&app, &for_thread, 0, 0, "error", Some(error));
             }
         })
         .map_err(|e| format!("the download could not start: {e}"))?;
