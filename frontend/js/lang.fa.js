@@ -1351,6 +1351,7 @@ const LANG_FA = {
   'Nothing left out': 'چیزی جا نمانده',
   'A wrapped box': 'جعبهٔ کادو',
   // v0.47.0 — dictation on the microphone and the shelf of language packs.
+  'Opening the microphone': 'در حال باز کردن میکروفون',
   'Voice': 'صدا',
   'The microphone, and the language packs it reads.': 'میکروفون، و بسته‌های زبانی که با آن می‌نویسد.',
   'Speech to text': 'صدا به متن',

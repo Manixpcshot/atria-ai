@@ -513,11 +513,15 @@ function insertVoiceText(text) {
 
 async function voiceStart() {
   if (voiceRun) return;
+  // A second click while the device is opening must not fire a second request; it is the
+  // stop button wearing the recording's face, which is what the person means by it.
   els.btnVoice.disabled = true;
+  voiceStrip(true, t('Opening the microphone'));
   try {
     const args = voiceArgs();
     const info = await window.__atria.voice_info({ pack: args.pack });
     if (!info || !info.ready) {
+      voiceStrip(false, '');
       openSettings('voice');
       toast(info && info.installed && info.installed.length
         ? t('The voice detector is the small file every pack needs. Download it in Settings → Voice.')
