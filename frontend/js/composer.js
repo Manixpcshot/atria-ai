@@ -446,6 +446,11 @@ function closeMoreMenu() {
   setHidden(els.moreMenu, true);
   els.btnMore.classList.remove('open');
   els.btnMore.setAttribute('aria-expanded', 'false');
+  // The config and tool-set lists hang off rows of this menu, so they fold with it — a
+  // list left behind would float over the page with nothing to point at.
+  for (const [menu, close] of [[els.tierMenu, closeTierMenu], [els.toolsetMenu, closeToolsetMenu]]) {
+    if (menu && !menu.classList.contains('hidden') && typeof close === 'function') close();
+  }
 }
 function openMoreMenu() {
   setHidden(els.moreMenu, false);

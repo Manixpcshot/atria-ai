@@ -23,6 +23,7 @@ function dismiss(m) {
 
 function closeMenus() {
   let closed = false;
+  // The two lists of the ⋯ chips hang off closeMoreMenu, so they need no line here.
   for (const [menu, close] of [[els.modelMenu, closeModelMenu], [els.projectMenu, closeProjectMenu], [els.moreMenu, closeMoreMenu], [els.accessMenu, closeAccessMenu]]) {
     if (!menu.classList.contains('hidden')) { close(); closed = true; }
   }
@@ -32,7 +33,13 @@ function bindMenus() {
   document.addEventListener('mousedown', (e) => {
     if (!els.modelMenu.contains(e.target) && !els.modelPick.contains(e.target)) closeModelMenu();
     if (!els.projectMenu.contains(e.target) && !els.projectChip.contains(e.target)) closeProjectMenu();
-    if (!els.moreMenu.contains(e.target) && !els.btnMore.contains(e.target)) closeMoreMenu();
+    // The config and tool-set chips are rows of the ⋯ menu and their lists are placed outside
+    // it, on the body. A click in one of those lists is a click on the tools menu as far as
+    // folding goes, otherwise choosing a config would fold the panel it was chosen from.
+    const insideTools = els.moreMenu.contains(e.target) || els.btnMore.contains(e.target)
+      || (els.tierMenu && (els.tierMenu.contains(e.target) || els.tierPick.contains(e.target)))
+      || (els.toolsetMenu && (els.toolsetMenu.contains(e.target) || els.toolsetPick.contains(e.target)));
+    if (!insideTools) closeMoreMenu();
     if (!els.accessMenu.contains(e.target) && !els.accessPick.contains(e.target)) closeAccessMenu();
   });
   window.addEventListener('resize', () => { closeMenus(); if (benchShown() === els.bench.classList.contains('hidden')) syncBench(); else paintSide(); });

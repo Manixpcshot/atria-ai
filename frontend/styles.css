@@ -532,7 +532,9 @@ mark.chat-hit.cur { background: var(--amber); color: #1b1330; }
 /* Beside a wide workbench there is little room: the model keeps its name, the rest keep their icons. */
 .composer-bar { container: composer / inline-size; }
 @container composer (max-width: 500px) {
-  .access-pick > span:last-child, .project-chip > span:last-child { display: none; }
+  /* the two chips that live in the ⋯ menu are not bar items any more, and a menu row must
+   * keep its words: this only ever meant the chips that sit in the row itself. */
+  .composer-bar > .access-pick > span:last-child, .composer-bar > .project-chip > span:last-child { display: none; }
   .project-chip { flex: none; }
 }
 .composer textarea::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1446,7 +1448,9 @@ label.set-row { cursor: pointer; }
   .project-chip > span:last-child, .ctx-meter { display: none; }
   .model-pick { max-width: 130px; }
   .chat:has(+ .bench:not(.hidden)) .project-chip { display: none; }
-  .access-pick > span:last-child { display: none; }
+  /* same reason as the container rule above: the ⋯ menu keeps a window-width media query from
+   * turning its two rows into icon-only marks nobody can read */
+  .composer-bar > .access-pick > span:last-child { display: none; }
   .ask-bar { flex-wrap: wrap; }
   .ask-copy { flex-basis: 100%; }
   .mp-body { flex-direction: column; }
@@ -1497,7 +1501,9 @@ label.set-row { cursor: pointer; }
   padding: 3px 8px;
   border: 1px solid var(--line);
   border-radius: calc(var(--round) / 2);
-  background: var(--soft);
+  /* the same recipe as .btn: --soft is a *text* colour, and painting a panel with it
+   * made the strip pale grey on every design, light or dark. */
+  background: rgba(var(--tint), .05);
   color: var(--text);
   font-size: 12px;
 }
@@ -1522,17 +1528,21 @@ label.set-row { cursor: pointer; }
 .vs-time, .vs-pack { color: var(--dim); font-variant-numeric: tabular-nums; }
 .vs-pack { text-transform: lowercase; }
 
-.asr-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--round); background: var(--soft); }
+/* the recipe of .tier-card, the card of the config tab: --well is the panel colour every
+ * design defines, --card is a 3.5% tint that disappears on a light one */
+.asr-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--round); background: var(--well); }
 .asr-mic { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .asr-label { color: var(--dim); font-size: 12px; min-width: 84px; }
+/* No background and no colour here on purpose: --tint is an rgb *triplet* for
+ * rgba(var(--tint), .2), so "background: var(--tint)" is not a colour at all — the
+ * declaration is dropped and a native select falls back to white. The settings page
+ * already paints its fields (--field, --bright, the chevron); this rule only sizes. */
 .asr-select {
   flex: 1 1 220px;
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: calc(var(--round) / 2);
-  background: var(--tint);
-  color: var(--text);
   font: inherit;
   font-size: 13px;
 }
@@ -1541,14 +1551,13 @@ label.set-row { cursor: pointer; }
 .asr-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: var(--dim); font-size: 12px; }
 .asr-foot > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .asr-tools { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px; }
+/* the same: the field is painted by the settings-page rule, not here */
 .asr-find {
   flex: 1;
   min-width: 0;
   padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: calc(var(--round) / 2);
-  background: var(--soft);
-  color: var(--text);
   font: inherit;
 }
 .asr-count { color: var(--dim); font-size: 12px; white-space: nowrap; }
@@ -1561,10 +1570,11 @@ label.set-row { cursor: pointer; }
   padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: calc(var(--round) / 2);
-  background: var(--soft);
+  background: var(--card);
   font-size: 13px;
 }
-.asr-row.have { border-color: var(--line-strong); }
+.asr-row:hover { background: var(--hover); }
+.asr-row.have { border-color: var(--line-strong); background: rgba(var(--tint), .07); }
 .asr-row > .asr-bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--accent); }
 .asr-row > .asr-bar.none { background: transparent; }
 .asr-row > .asr-error, .asr-row > .asr-blank { grid-column: 1 / -1; }
@@ -1608,3 +1618,14 @@ label.set-row { cursor: pointer; }
   .asr-row { grid-template-columns: minmax(0, 1fr) 60px; }
   .asr-row > .asr-state, .asr-row > .asr-acts { grid-column: 1 / -1; justify-self: start; }
 }
+
+/* ---------------- the tools menu: two chips found a home, v0.47.0 ----------------
+ * The composer bar had grown to eight controls. The two that answer "how should this
+ * work" — the model config and the tool set — are not per-message actions, so they live
+ * in the three-dots menu now, as rows. Nothing else moved: attach, microphone, mode,
+ * project, model and send stay under the hand. */
+.more-sep { height: 1px; margin: 6px 4px; background: var(--line); }
+.more-label { margin: 2px 10px 3px; color: var(--dim); font-size: 11px; }
+/* a chip inside a menu is a row: full width, its own hover, the label reading first */
+.more-menu .access-pick { width: 100%; height: auto; justify-content: flex-start; padding: 8px 10px; border-radius: calc(8px * var(--round)); }
+.more-menu .access-pick > span { flex: 1; text-align: start; }

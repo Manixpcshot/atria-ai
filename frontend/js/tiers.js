@@ -111,6 +111,11 @@ function openTierMenu() {
     }, iconEl(one.icon), h('span.pm-copy', null, h('b', { text: one.label() }), h('small', { text: tierNumbersText(one) })), on ? iconEl('check', 'pm-mark') : null));
   }
   menu.appendChild(h('p.access-note', { text: t('A config moves the numbers of Settings → Behavior. What the agent may do on this computer is the tool set, and that stays a question of its own.') }));
+  // The chip is a row of the ⋯ menu, so its list hangs off that menu. Called from the row
+  // the menu is already open; called from elsewhere (the /tier command, a shortcut) the chip
+  // has no box on screen to hang the list from — placeMenu would land it in the corner. So
+  // the tools menu opens first and the list comes out where the chip is.
+  if (typeof openMoreMenu === 'function' && els.moreMenu && els.moreMenu.classList.contains('hidden')) openMoreMenu();
   placeMenu(menu, els.tierPick);
   els.tierPick.setAttribute('aria-expanded', 'true');
 }
