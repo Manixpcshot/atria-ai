@@ -134,6 +134,7 @@ dependencies = [
  "chrono",
  "cpal",
  "disk-space",
+ "flate2",
  "reqwest 0.12.28",
  "ring",
  "serde",
