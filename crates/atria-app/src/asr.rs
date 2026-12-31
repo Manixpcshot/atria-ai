@@ -637,15 +637,18 @@ fn free_at(path: &Path) -> u64 {
         fn GetDiskFreeSpaceExW(folder: *const u16, usable: *mut u64, total: *mut u64, free: *mut u64) -> i32;
     }
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
-    let (mut usable, mut _total, mut _free) = (0u64, 0u64, 0u64);
+    let (mut usable, mut total, mut free) = (0u64, 0u64, 0u64);
     // SAFETY: the name is null terminated and the three outputs are plain locals.
     unsafe {
         if GetDiskFreeSpaceExW(wide.as_ptr(), &mut usable, &mut total, &mut free) == 0 {
-            0
-        } else {
-            usable
+            return 0;
         }
     }
+    // The page asks for one number. The other two are read only to say what the call
+    // answered: free is the raw free bytes, usable is what this user may write, and on a
+    // folder with quotas the two differ — usable is the honest one for a download.
+    let _ = (total, free);
+    usable
 }
 
 #[cfg(not(windows))]
