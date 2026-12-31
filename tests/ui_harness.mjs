@@ -3523,7 +3523,7 @@ await section('صدای گفتاری: میکروفون و قفسهٔ بسته‌
   ok('و صدایی روی دیسک نمی‌گذارد', !/fs::write|File::create/.test(read('crates/atria-app/src/voice.rs')));
   ok('سیاههٔ بسته‌ها اندازه و اثر انگشت دارد', (rust.match(/pack!\("/g) || []).length >= 38 && /sha256/.test(rust));
   ok('هر دانلود با اثر انگشتش سنجیده می‌شود', /does not recognise/.test(rust) && /arrived with content/.test(rust));
-  ok('میکروفون روی نخ خودش می‌نویسد، نه در صفحه', /\.name\("atria-voice"\)/.test(rust) && /build_input_stream/.test(rust));
+  ok('میکروفون روی نخ خودش می‌نویسد، نه در صفحه', /\.name\("atria-voice"\.into\(\)\)/.test(rust) && /\.name\("atria-asr-engine"\.into\(\)\)/.test(rust) && /build_input_stream/.test(rust));
   ok('و نمونه‌ها به ۱۶ کیلوهرتز می‌رسند', /RATE: u32 = 16_000/.test(rust) && /Resampler::new\(rate\)/.test(rust));
   i.close();
 });

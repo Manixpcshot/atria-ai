@@ -318,17 +318,31 @@ static LIVE: Mutex<Option<Live>> = Mutex::new(None);
 fn finish(live: &mut Live) {
     live.sink.stop.store(true, Ordering::Relaxed);
     let Some(handle) = live.handle.take() else { return };
+    // A join that never returns would freeze the button and the device with it, so the
+    // wait is bounded. The watchdog keeps poking the stop flag until this thread says it
+    // is done, because a driver that is stuck in a callback only notices between frames.
     let watch = Arc::clone(&live.sink);
-    let watchdog = std::thread::spawn(move || {
-        let until = Instant::now() + Duration::from_millis(600);
-        while !handle.is_finished() && Instant::now() < until {
+    let poking = Arc::new(AtomicBool::new(true));
+    let until = Arc::clone(&poking);
+    std::thread::spawn(move || {
+        let give_up = Instant::now() + Duration::from_secs(5);
+        while until.load(Ordering::Relaxed) && Instant::now() < give_up {
             watch.stop.store(true, Ordering::Relaxed);
             std::thread::sleep(Duration::from_millis(10));
         }
     });
-    // The stream is only dropped once this thread returns, so wait for it.
-    let _ = handle.join();
-    let _ = watchdog.join();
+    let deadline = Instant::now() + Duration::from_millis(1500);
+    while !handle.is_finished() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    poking.store(false, Ordering::Relaxed);
+    if handle.is_finished() {
+        // The stream is dropped by that thread as it returns, which is what releases the
+        // microphone. Past the deadline the thread is left to finish on its own: the flag
+        // is set, so it ends as soon as the driver answers, and holding the button
+        // hostage to a driver that never answers is the worse failure.
+        let _ = handle.join();
+    }
 }
 
 fn complain(sink: Arc<Sink>) -> impl FnMut(cpal::StreamError) + Send + 'static {
@@ -435,7 +449,7 @@ pub fn voice_start(device: String) -> Result<serde_json::Value, String> {
     let thread_sink = Arc::clone(&sink);
     let thread_ready = Arc::clone(&ready);
     let handle = std::thread::Builder::new()
-        .name("atria-voice")
+        .name("atria-voice".into())
         .spawn(move || {
             // Built here, dropped here: a cpal stream borrows the device it came from.
             let built = match format {
@@ -588,7 +602,7 @@ fn submit(task: Task) -> Result<(), String> {
     if guard.is_none() {
         let (tx, rx) = std::sync::mpsc::channel::<Task>();
         std::thread::Builder::new()
-            .name("atria-asr-engine")
+            .name("atria-asr-engine".into())
             .spawn(move || listen(rx))
             .map_err(|e| format!("the recognizer could not start: {e}"))?;
         *guard = Some(tx);

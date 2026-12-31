@@ -206,7 +206,10 @@ pub fn status(root: &Path, free: u64) -> serde_json::Value {
     serde_json::json!({
         "dir": dir.to_string_lossy(),
         "free": free,
-        "need": CORE.iter().map(|c| c.packed).sum::<u64>() + find("en-fa").map(|p| p.packed).unwrap_or(0),
+        // What one dictation costs: the voice detector plus the recommended English +
+        // Persian pack. The paragraph model and the language identifier are wanted, not
+        // needed, so they are not counted into the number shown before a download.
+        "need": find("vad").map(|v| v.packed).unwrap_or(0) + find("en-fa").map(|p| p.packed).unwrap_or(0),
         "core": CORE.iter().map(|c| row(&dir, c)).collect::<Vec<_>>(),
         "packs": PACKS.iter().map(|p| row(&dir, p)).collect::<Vec<_>>(),
     })
@@ -393,7 +396,14 @@ mod tests {
 
     /// A catalogue entry with a digest the test controls: the code under test is the
     /// same `fetch_from` the app calls.
-    fn probe(id: &str, digest: &str) -> File {
+    /// A catalogue entry holds names the whole program lives as long as, and a test has a
+    /// digest it just computed. Leaking the string is the honest way to square the two: a
+    /// test process ends, and nothing reads these bytes after that.
+    fn keep(text: String) -> &'static str {
+        Box::leak(text.into_boxed_str())
+    }
+
+    fn probe(id: &'static str, digest: &'static str) -> File {
         File { id, remote: "fixture.gz", langs: &["en"], packed: 64, sha256: digest }
     }
 
@@ -448,11 +458,22 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(before, ids.len(), "two entries share an id");
-        let mut langs: Vec<&str> = all().iter().flat_map(|f| f.langs.iter().copied()).collect();
-        let langs_before = langs.len();
-        langs.sort_unstable();
-        langs.dedup();
-        assert_eq!(langs_before, langs.len(), "the same language sits in two packs");
+        // Languages are deliberately shared between packs — English sits in most of them,
+        // and `fa` is both alone and paired with English — so what has to hold is that an
+        // entry never lists one language twice, and that the shelf really covers the
+        // languages this feature was built for.
+        for item in all() {
+            let mut own: Vec<&str> = item.langs.iter().copied().collect();
+            let before = own.len();
+            own.sort_unstable();
+            own.dedup();
+            assert_eq!(before, own.len(), "{}: the same language is listed twice", item.id);
+        }
+        let mut tongue: Vec<&str> = all().iter().flat_map(|f| f.langs.iter().copied()).collect();
+        tongue.sort_unstable();
+        tongue.dedup();
+        assert!(tongue.len() >= 40, "the shelf lost languages: {}", tongue.len());
+        assert!(tongue.contains(&"fa") && tongue.contains(&"pt") && tongue.contains(&"en"), "the languages of this feature are not on the shelf");
     }
 
     #[test]
@@ -470,7 +491,7 @@ mod tests {
         let gz = gzip(&body);
         let (url, _keep) = serve(gz.clone());
         let dir = temp_dir("good");
-        let item = probe("good", &sha(&gz));
+        let item = probe("good", keep(sha(&gz)));
         let mut phases: Vec<String> = Vec::new();
         let out = fetch_from(&url, &item, &dir, &mut |_, _, phase| phases.push(phase.to_string()));
         assert!(out.is_ok(), "a good download failed: {:?}", out);
@@ -486,8 +507,8 @@ mod tests {
         let body = b"someone else's bytes entirely".to_vec();
         let (url, _keep) = serve(gzip(&body));
         let dir = temp_dir("digest");
-        let item = probe("bad", &sha(b"some other content"));
-        let error = fetch_from(&url, &item, &dir, &mut |_, _, _|).expect_err("a wrong digest must not install");
+        let item = probe("bad", keep(sha(b"some other content").to_string()));
+        let error = fetch_from(&url, &item, &dir, &mut |_, _, _| {}).expect_err("a wrong digest must not install");
         assert!(error.contains("does not recognise"), "unhelpful error: {error}");
         assert!(error.contains("It hashed to") && error.contains("expecting"), "the error must show both digests: {error}");
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 0, "a rejected download left a file behind");
@@ -501,8 +522,8 @@ mod tests {
         let empty = gzip(b"");
         let (url, _keep) = serve(empty.clone());
         let dir = temp_dir("empty");
-        let item = probe("zero", &sha(&empty));
-        let error = fetch_from(&url, &item, &dir, &mut |_, _, _|).expect_err("an empty model must not install");
+        let item = probe("zero", keep(sha(&empty)));
+        let error = fetch_from(&url, &item, &dir, &mut |_, _, _| {}).expect_err("an empty model must not install");
         assert!(error.contains("unpacked to nothing"), "unhelpful error: {error}");
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 0, "the partial unpack survived");
         fs::remove_dir_all(&dir).ok();
@@ -616,7 +637,7 @@ fn free_at(path: &Path) -> u64 {
         fn GetDiskFreeSpaceExW(folder: *const u16, usable: *mut u64, total: *mut u64, free: *mut u64) -> i32;
     }
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
-    let (mut usable, mut total, mut free) = (0u64, 0u64, 0u64);
+    let (mut usable, mut _total, mut _free) = (0u64, 0u64, 0u64);
     // SAFETY: the name is null terminated and the three outputs are plain locals.
     unsafe {
         if GetDiskFreeSpaceExW(wide.as_ptr(), &mut usable, &mut total, &mut free) == 0 {
