@@ -42,6 +42,21 @@ on:
   push:
     branches: [main]
     tags: ['v*.*.*']
+    # The same three lines for main. Until v0.47.1 a merge that only changed a sentence or a
+    # colour still spent the full release build — eleven minutes of a machine compiling files it
+    # knew it would not publish, because the version in Cargo.toml had not moved.
+    #
+    # A tag is NOT affected by this: GitHub does not evaluate path filters for a push of a tag
+    # ("Path filters are not evaluated for pushes of tags", workflow-syntax-for-github-actions).
+    # So a release can never be silenced by the note that describes it.
+    #
+    # What this buys and what it costs, said plainly: a main commit that changes only docs, a
+    # stylesheet or a string no longer has build files, so tagging *that* commit takes the slow
+    # path (build, then publish). Nothing is published that CI has not compiled — the rule holds.
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 permissions:

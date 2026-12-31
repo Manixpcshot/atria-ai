@@ -3109,7 +3109,7 @@ await section('انتشار فقط ویندوز', async () => {
   // the version is one thing in all three places
   const cargo = read('Cargo.toml'), conf = read('crates/atria-app/tauri.conf.json'), lock = read('Cargo.lock');
   const ver = /\[workspace\.package\][^[]*?version\s*=\s*"([^"]+)"/.exec(cargo)[1];
-  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.47.0', '0.47.0']);
+  eq('نسخه در Cargo.toml و tauri.conf.json یکی است', [ver, JSON.parse(conf).version], ['0.47.1', '0.47.1']);
   eq('و در Cargo.lock هم همان سه بسته', [...lock.matchAll(/name = "atria-[a-z]+"\nversion = "([^"]+)"/g)].map((m) => m[1]), [ver, ver, ver]);
   // the work cannot be published without the note that says what it is
   let notes = '';
