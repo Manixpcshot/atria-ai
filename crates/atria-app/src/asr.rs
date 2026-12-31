@@ -601,9 +601,44 @@ fn report(app: &AppHandle, id: &str, downloaded: u64, total: u64, phase: &str, e
 }
 
 /// Free bytes where the models would go, or 0 when the question cannot be answered.
-fn free_bytes(dir: &Path) -> u64 {
+/// The number is asked of the folder the models live in, not of the user folder: a
+/// machine with a small system disk and a big data disk has to see the disk that matters.
+pub fn free_bytes(dir: &Path) -> u64 {
     let probe = if dir.exists() { dir.to_path_buf() } else { dir.parent().map(Path::to_path_buf).unwrap_or_else(|| dir.to_path_buf()) };
-    disk_space::disk_space(probe).map(|v| v as u64).unwrap_or(0)
+    free_at(&probe)
+}
+
+#[cfg(windows)]
+fn free_at(path: &Path) -> u64 {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(folder: *const u16, usable: *mut u64, total: *mut u64, free: *mut u64) -> i32;
+    }
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let (mut usable, mut total, mut free) = (0u64, 0u64, 0u64);
+    // SAFETY: the name is null terminated and the three outputs are plain locals.
+    unsafe {
+        if GetDiskFreeSpaceExW(wide.as_ptr(), &mut usable, &mut total, &mut free) == 0 {
+            0
+        } else {
+            usable
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn free_at(path: &Path) -> u64 {
+    let target = path.to_string_lossy().to_string();
+    let text = std::process::Command::new("df")
+        .args(["-kP", &target])
+        .output()
+        .ok()
+        .filter(|done| done.status.success())
+        .map(|done| String::from_utf8_lossy(&done.stdout).to_string());
+    // One line per filesystem: blocks of 1024 bytes, the third number is what is free.
+    let free = text.as_deref().and_then(|t| t.lines().nth(1)).and_then(|line| line.split_whitespace().nth(3)).and_then(|n| n.parse::<u64>().ok());
+    free.map(|kb| kb * 1024).unwrap_or(0)
 }
 
 /// Everything the settings page needs in one call.

@@ -734,14 +734,8 @@ pub fn voice_info(app: tauri::AppHandle, pack: String) -> Result<serde_json::Val
         "ready": chosen.is_some() && vad == "ready",
         "recording": LIVE.lock().map(|slot| slot.is_some()).unwrap_or(false),
         "limit": LIMIT_SECONDS,
-        "free": free_bytes(&dir),
+        "free": crate::asr::free_bytes(&dir),
     }))
-}
-
-/// Free space in the folder the models live in, or 0 when that cannot be answered.
-pub fn free_bytes(dir: &Path) -> u64 {
-    let probe = if dir.exists() { dir.to_path_buf() } else { dir.parent().map(Path::to_path_buf).unwrap_or_else(|| dir.to_path_buf()) };
-    disk_space::disk_space(probe).map(|v| v as u64).unwrap_or(0)
 }
 
 /// Drop any recording left by a failed window close, so the device is released.

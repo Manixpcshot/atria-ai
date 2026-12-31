@@ -183,6 +183,9 @@ fn main() {
             if let tauri::RunEvent::Exit = event {
                 atria_core::code::stop_all_processes();
                 atria_core::tools::end_running_commands();
+                // A recording that was still open when the window went away holds the
+                // microphone: stop it, or the next program to ask for it gets a busy device.
+                voice::release();
             }
         });
 }
