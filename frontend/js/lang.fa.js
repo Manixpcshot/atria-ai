@@ -1004,7 +1004,6 @@ const LANG_FA = {
   'Dictation is not available on this system.': 'گفتار به متن روی این سیستم در دسترس نیست.',
   'I did not hear anything.': 'صدایی نشنیدم.',
   'Dictation failed: {0}': 'گفتار به متن کار نکرد: {0}',
-  'Go ahead and speak. Press the dictation button again to finish.': 'بگو؛ برای پایان دوباره دکمهٔ گفتار را بزن.',
   'Dictation did not start: {0}': 'گفتار به متن شروع نشد: {0}',
 
   /* ---- codex.js ---- */

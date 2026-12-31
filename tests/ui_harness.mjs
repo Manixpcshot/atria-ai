@@ -3508,6 +3508,12 @@ await section('صدای گفتاری: میکروفون و قفسهٔ بسته‌
   ok('همان‌جا می‌گوید آفلاین است', /on this computer/i.test(i.$('#btnVoice').getAttribute('title')), i.$('#btnVoice').getAttribute('title'));
   const rust = read('crates/atria-app/src/asr.rs') + read('crates/atria-app/src/voice.rs');
   ok('موتور TinyASR است، از مخزنِ تلگرام', /TelegramMessenger\/TinyASR/.test(rust) && /tinyasr::/.test(rust));
+  // The browser's own dictation sat in the tools menu: it hands the audio to a search
+  // company. It is deleted rather than left unused beside the new button, and the check
+  // keeps it deleted — a second microphone entry is exactly the thing that comes back by
+  // accident when nobody looks for it.
+  const front = ['frontend/index.html', 'frontend/styles.css', ...readdirSync('frontend/js').filter((f) => f.endsWith('.js')).map((f) => 'frontend/js/' + f)].map(read).join('');
+  ok('گفتارِ ابریِ مرورگر هیچ‌جای برنامه نمانده', !/SpeechRecognition|toggleDictation|btnMic/.test(front));
   ok('مدل‌ها به جز با دستورِ کاربر دانلود نمی‌شوند', (rust.match(/\bfetch\(&/g) || []).length === 1 && /pub fn asr_download/.test(rust)
     && !/asr::fetch|voice::submit/.test(read('crates/atria-app/src/main.rs')));
   ok('تنها آدرسی که کد می‌شناسد مخزنِ مدل است', (rust.match(/https:\/\/huggingface\.co\//g) || []).length >= 1 && !/https:\/\/(?!huggingface\.co)/.test(rust));

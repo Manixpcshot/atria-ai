@@ -462,30 +462,6 @@ async function pasteClipboard() {
   } catch (e) { toast(t('Could not read the clipboard: {0}', errText(e)), 'warn'); }
 }
 
-let dictation = null;
-function toggleDictation() {
-  if (dictation) { try { dictation.stop(); } catch {} return; }
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) return toast(t('Dictation is not available on this system.'), 'warn');
-  const rec = new Recognition();
-  const finish = () => { dictation = null; els.btnMic.classList.remove('on'); };
-  rec.lang = LANG === 'fa' ? LOCALE : navigator.language || LOCALE;
-  rec.onresult = (ev) => {
-    const text = Array.from(ev.results || []).map((r) => r[0] && r[0].transcript || '').join(' ').trim();
-    if (!text) return;
-    els.input.value = (els.input.value ? els.input.value + ' ' : '') + text;
-    autosize();
-  };
-  rec.onerror = (ev) => { finish(); if (ev.error !== 'aborted') toast(ev.error === 'no-speech' ? t('I did not hear anything.') : t('Dictation failed: {0}', ltr(ev.error || '?')), 'warn'); };
-  rec.onend = finish;
-  try {
-    rec.start();
-    dictation = rec;
-    els.btnMic.classList.add('on');
-    toast(t('Go ahead and speak. Press the dictation button again to finish.'), 'ok');
-  } catch (e) { finish(); toast(t('Dictation did not start: {0}', errText(e)), 'err'); }
-}
-
 /* ---------------- dictation on this computer ---------------- */
 
 // One recording at a time. The object holds what was already in the box when the button
@@ -638,7 +614,6 @@ function bindComposer() {
   els.btnAttach.onclick = () => els.fileInput.click();
   els.fileInput.onchange = () => { addUploadFiles(els.fileInput.files); els.fileInput.value = ''; };
   els.btnClipboard.onclick = pasteClipboard;
-  els.btnMic.onclick = toggleDictation;
   els.btnVoice.onclick = () => (voiceRun ? voiceStop(false) : voiceStart());
   els.vsStop.onclick = () => voiceStop(false);
   els.vsCancel.onclick = () => voiceStop(true);
@@ -658,7 +633,7 @@ function bindComposer() {
     if (els.moreMenu.classList.contains('hidden')) openMoreMenu(); else closeMoreMenu();
   };
   // One-off actions close the menu; the two switches leave it open.
-  for (const btn of [els.btnAttach, els.btnClipboard, els.btnMic, els.btnChatSearch]) btn.addEventListener('click', closeMoreMenu);
+  for (const btn of [els.btnAttach, els.btnClipboard, els.btnVoice, els.btnChatSearch]) btn.addEventListener('click', closeMoreMenu);
   for (const menu of [els.moreMenu, els.projectMenu]) menu.addEventListener('keydown', (e) => menuKeys(menu, e));
   document.querySelectorAll('.chip[data-q]').forEach((c) => {
     c.onclick = () => { els.input.value = c.dataset.q; autosize(); els.input.focus(); };
