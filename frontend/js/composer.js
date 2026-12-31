@@ -462,28 +462,136 @@ async function pasteClipboard() {
   } catch (e) { toast(t('Could not read the clipboard: {0}', errText(e)), 'warn'); }
 }
 
-let dictation = null;
-function toggleDictation() {
-  if (dictation) { try { dictation.stop(); } catch {} return; }
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) return toast(t('Dictation is not available on this system.'), 'warn');
-  const rec = new Recognition();
-  const finish = () => { dictation = null; els.btnMic.classList.remove('on'); };
-  rec.lang = LANG === 'fa' ? LOCALE : navigator.language || LOCALE;
-  rec.onresult = (ev) => {
-    const text = Array.from(ev.results || []).map((r) => r[0] && r[0].transcript || '').join(' ').trim();
-    if (!text) return;
-    els.input.value = (els.input.value ? els.input.value + ' ' : '') + text;
-    autosize();
-  };
-  rec.onerror = (ev) => { finish(); if (ev.error !== 'aborted') toast(ev.error === 'no-speech' ? t('I did not hear anything.') : t('Dictation failed: {0}', ltr(ev.error || '?')), 'warn'); };
-  rec.onend = finish;
+/* ---------------- dictation on this computer ---------------- */
+
+// One recording at a time. The object holds what was already in the box when the button
+// was pressed and what the recognizer has written on top of it, which is the only way to
+// know whether the person has typed meanwhile — and their typing must never be eaten.
+let voiceRun = null;
+let voiceTick = null;
+
+function voiceArgs() {
+  const threads = Math.max(0, Math.min(32, Number(st.settings.voice_threads) || 0));
+  const beam = Math.min(8, Math.max(1, Number(st.settings.voice_beam) || 3));
+  return { pack: String(st.settings.voice_pack || ''), lang: String(st.settings.voice_lang || ''), beam, threads };
+}
+
+function voiceClock(ms) {
+  const at = Math.max(0, Math.floor(Number(ms) / 1000));
+  return Math.floor(at / 60) + ':' + String(at % 60).padStart(2, '0');
+}
+
+function voiceStrip(on, note) {
+  els.voiceStrip.classList.toggle('hidden', !on);
+  els.btnVoice.classList.toggle('on', !!on);
+  els.btnVoice.setAttribute('aria-pressed', on ? 'true' : 'false');
+  els.vsPack.textContent = note || '';
+}
+
+function voiceMeter(level) {
+  const at = Math.max(0, Math.min(1, Number(level) || 0));
+  els.vsLevel.style.width = Math.round(at * 100) + '%';
+}
+
+// The recognizer answers while it decodes, so words appear as they are ready. They are
+// only written over the box while it still holds exactly what the recording put there.
+function voicePreview(text) {
+  const run = voiceRun;
+  if (!run) return;
+  if (els.input.value !== run.rendered) return;
+  const head = run.base.trim() ? run.base.replace(/\s+$/, '') + ' ' : '';
+  run.rendered = head + text;
+  els.input.value = run.rendered;
+  autosize();
+}
+
+function insertVoiceText(text) {
+  const now = els.input.value;
+  els.input.value = now + (now.trim() && !/\s$/.test(now) ? ' ' : '') + text;
+  autosize();
+}
+
+async function voiceStart() {
+  if (voiceRun) return;
+  // A second click while the device is opening must not fire a second request; it is the
+  // stop button wearing the recording's face, which is what the person means by it.
+  els.btnVoice.disabled = true;
+  voiceStrip(true, t('Opening the microphone'));
   try {
-    rec.start();
-    dictation = rec;
-    els.btnMic.classList.add('on');
-    toast(t('Go ahead and speak. Press the dictation button again to finish.'), 'ok');
-  } catch (e) { finish(); toast(t('Dictation did not start: {0}', errText(e)), 'err'); }
+    const args = voiceArgs();
+    const info = await window.__atria.voice_info({ pack: args.pack });
+    if (!info || !info.ready) {
+      voiceStrip(false, '');
+      openSettings('voice');
+      toast(info && info.installed && info.installed.length
+        ? t('The voice detector is the small file every pack needs. Download it in Settings → Voice.')
+        : t('Download a language pack before dictating. Settings → Voice.'), 'warn');
+      return;
+    }
+    const out = await window.__atria.voice_start({ device: String(st.settings.voice_device || '') });
+    voiceRun = {
+      base: els.input.value, rendered: els.input.value,
+      pack: (info && info.pack) || args.pack, lang: args.lang, beam: args.beam, threads: args.threads,
+      began: Date.now(), limit: Math.max(1, Number((info && info.limit) || 300)) * 1000,
+    };
+    els.vsTime.textContent = '0:00';
+    voiceMeter(0);
+    voiceStrip(true, String((args.lang && args.lang) || (info.langs && info.langs[0]) || ''));
+    if (out && out.fellBack) toast(t('That microphone is not here any more — recording from the system default.'), 'warn');
+    voiceTick = setInterval(voicePoll, 120);
+  } catch (error) {
+    voiceRun = null;
+    voiceStrip(false, '');
+    toast(t('The microphone did not open: {0}', ltr(errText(error))), 'err');
+  } finally {
+    els.btnVoice.disabled = false;
+  }
+}
+
+async function voicePoll() {
+  const run = voiceRun;
+  if (!run) return;
+  try {
+    const now = await window.__atria.voice_state();
+    if (voiceRun !== run) return;
+    els.vsTime.textContent = voiceClock((now.recording ? now.seconds : (Date.now() - run.began) / 1000) * 1000);
+    voiceMeter(now.level);
+    if (!now.recording) { voiceStop(false); return; }
+    if (Date.now() - run.began > run.limit) toast(t('Five minutes is the most one recording holds. Writing what you said so far.'), 'warn');
+  } catch { /* the window is closing */ }
+}
+
+async function voiceStop(cancelled) {
+  const run = voiceRun;
+  voiceRun = null;
+  if (voiceTick) { clearInterval(voiceTick); voiceTick = null; }
+  voiceStrip(false, '');
+  voiceMeter(0);
+  if (!run) return;
+  // Take the preview back out: the finished text arrives on atria:voice and is put in
+  // once, at the end, wherever the caret has reached by then.
+  if (els.input.value === run.rendered) { els.input.value = run.base; autosize(); }
+  try {
+    if (cancelled) { await window.__atria.voice_abort(); return; }
+    const out = await window.__atria.voice_stop({ pack: run.pack, lang: run.lang, beam: run.beam, threads: run.threads });
+    if (out && out.empty) { toast(t('I did not hear anything.'), 'warn'); return; }
+    toast(t('Writing what you said…'), 'ok');
+  } catch (error) { toast(ltr(errText(error)), 'err'); }
+}
+
+function bindVoiceEvents() {
+  window.__atria.listen('atria:voice', (event) => {
+    const p = (event && event.payload) || {};
+    if (p.phase === 'note') { if (p.note) toast(ltr(p.note), 'warn'); return; }
+    if (p.phase === 'error') { if (p.error) toast(ltr(p.error), 'err'); return; }
+    if (p.phase === 'text') { voicePreview(String(p.text || '')); return; }
+    if (p.phase === 'done') {
+      const text = String(p.text || '').trim();
+      if (!text) { toast(t('I did not hear anything.'), 'warn'); return; }
+      insertVoiceText(text);
+      toast(t('Dictated {0} words.', text.split(/\s+/).filter(Boolean).length), 'ok');
+    }
+  });
 }
 
 /* ---------------- wiring ---------------- */
@@ -510,7 +618,10 @@ function bindComposer() {
   els.btnAttach.onclick = () => els.fileInput.click();
   els.fileInput.onchange = () => { addUploadFiles(els.fileInput.files); els.fileInput.value = ''; };
   els.btnClipboard.onclick = pasteClipboard;
-  els.btnMic.onclick = toggleDictation;
+  els.btnVoice.onclick = () => (voiceRun ? voiceStop(false) : voiceStart());
+  els.vsStop.onclick = () => voiceStop(false);
+  els.vsCancel.onclick = () => voiceStop(true);
+  bindVoiceEvents();
   els.btnChatSearch.onclick = openSearch;
   els.chipThink.onclick = toggleThinking;
   els.fullAccessIndicator.onclick = () => { closeMoreMenu(); setFullAccessMode(st.settings.full_access_mode !== true); };
@@ -526,7 +637,7 @@ function bindComposer() {
     if (els.moreMenu.classList.contains('hidden')) openMoreMenu(); else closeMoreMenu();
   };
   // One-off actions close the menu; the two switches leave it open.
-  for (const btn of [els.btnAttach, els.btnClipboard, els.btnMic, els.btnChatSearch]) btn.addEventListener('click', closeMoreMenu);
+  for (const btn of [els.btnAttach, els.btnClipboard, els.btnVoice, els.btnChatSearch]) btn.addEventListener('click', closeMoreMenu);
   for (const menu of [els.moreMenu, els.projectMenu]) menu.addEventListener('keydown', (e) => menuKeys(menu, e));
   document.querySelectorAll('.chip[data-q]').forEach((c) => {
     c.onclick = () => { els.input.value = c.dataset.q; autosize(); els.input.focus(); };

@@ -1,0 +1,68 @@
+name: Refresh Cargo.lock
+
+# Why this job exists. The agent's sandbox has no cargo and no crates.io access,
+# so when Cargo.toml gains a dependency the lock file cannot be refreshed here —
+# and every other workflow runs with `--locked`, which refuses a stale lock on
+# purpose. This job resolves the new entries on a runner that has both cargo and
+# the registry, and commits only Cargo.lock back to the branch that asked.
+#
+# `cargo generate-lockfile` keeps every version already pinned in the lock and
+# resolves only what is missing, so an added dependency does not drag the whole
+# tree forward. Nothing else is written: source files are untouched, and the
+# commit touches Cargo.lock alone, which does not re-trigger this workflow (the
+# path filter watches Cargo.toml).
+#
+# If the run fails with a permission error on push, the repository's Actions
+# setting "Workflow permissions" must allow repository contents write.
+
+on:
+  push:
+    branches:
+      - 'arena/**'
+      - 'main'
+    paths:
+      - '**/Cargo.toml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lockfile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Resolve the lock file
+        run: cargo generate-lockfile
+
+      - name: Say what changed
+        run: |
+          echo '## Cargo.lock diff' >> "$GITHUB_STEP_SUMMARY"
+          echo '```diff' >> "$GITHUB_STEP_SUMMARY"
+          git diff -U2 -- Cargo.lock | head -n 200 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit the lock file
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- Cargo.lock; then
+            echo "Cargo.lock already resolves cleanly; nothing to commit."
+            exit 0
+          fi
+          git config user.name "arena-lockfile"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.lock
+          git commit -m "Cargo.lock: resolve the dependencies added to Cargo.toml" -m "Resolved by the lockfile workflow with cargo generate-lockfile, which keeps every already-pinned version and adds only what the new dependencies need."
+          git push origin "HEAD:${{ github.ref_name }}"

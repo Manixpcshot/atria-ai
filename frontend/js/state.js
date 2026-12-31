@@ -43,6 +43,12 @@ const DEFAULTS = {
   ds_search: false,
   auto_mem: false,
   speech_out: true,
+  // v0.47.0: the microphone, and which downloaded pack it reads with.
+  voice_pack: '',
+  voice_lang: '',
+  voice_device: '',
+  voice_beam: 3,
+  voice_threads: 0,
 };
 const ZOOMS = [0.9, 1, 1.15, 1.3];
 const LS_SETTINGS = 'atria.settings.v2';
@@ -95,6 +101,9 @@ function loadSettings() {
   if (!ZOOMS.includes(s.zoom)) s.zoom = 1;
   s.language = LANG;
   s.downloads_root = typeof s.downloads_root === 'string' ? s.downloads_root : '';
+  for (const key of ['voice_pack', 'voice_lang', 'voice_device']) s[key] = typeof s[key] === 'string' ? s[key] : '';
+  s.voice_beam = Math.min(8, Math.max(1, Number(s.voice_beam) || DEFAULTS.voice_beam));
+  s.voice_threads = Math.min(32, Math.max(0, Number(s.voice_threads) || 0));
   s.mcp_servers = Array.isArray(s.mcp_servers) ? s.mcp_servers : [];
   s.recent_models = Array.isArray(s.recent_models) ? s.recent_models.filter((x) => x && x.c && x.m) : [];
   return s;

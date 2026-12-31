@@ -2,7 +2,9 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod asr;
 mod commands;
+mod voice;
 mod net;
 mod scheduler;
 mod secrets;
@@ -135,6 +137,16 @@ fn main() {
             commands::code_process_stop,
             commands::terminal_run,
             commands::terminal_answer,
+            voice::voice_devices,
+            voice::voice_start,
+            voice::voice_state,
+            voice::voice_stop,
+            voice::voice_abort,
+            voice::voice_info,
+            asr::asr_status,
+            asr::asr_download,
+            asr::asr_cancel,
+            asr::asr_remove,
             commands::mcp_test_server,
             commands::files_stash,
             commands::memory_list,
@@ -171,6 +183,9 @@ fn main() {
             if let tauri::RunEvent::Exit = event {
                 atria_core::code::stop_all_processes();
                 atria_core::tools::end_running_commands();
+                // A recording that was still open when the window went away holds the
+                // microphone: stop it, or the next program to ask for it gets a busy device.
+                voice::release();
             }
         });
 }

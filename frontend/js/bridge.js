@@ -20,7 +20,9 @@
     'open_pending_url', 'reject_pending_url', 'open_link', 'command_apply_command', 'command_reject_command', 'command_stop_command',
     'code_decide', 'project_overview', 'project_entries', 'project_file', 'project_diff', 'project_suggest',
     'code_processes', 'code_process_output', 'code_process_stop', 'terminal_run', 'terminal_answer',
-    'update_check', 'update_install', 'reveal_dir', 'minimize_win', 'maximize_win', 'ui_zoom', 'close_win']) {
+    'update_check', 'update_install', 'reveal_dir', 'minimize_win', 'maximize_win', 'ui_zoom', 'close_win',
+    'asr_status', 'asr_download', 'asr_cancel', 'asr_remove',
+    'voice_devices', 'voice_start', 'voice_state', 'voice_stop', 'voice_abort', 'voice_info']) {
     api[name] = (args) => invoke(name, args);
   }
   window.__atria = api;

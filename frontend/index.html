@@ -189,11 +189,18 @@
             <div class="composer-bar">
               <input type="file" id="fileInput" multiple hidden>
               <button class="icon-btn" id="btnAttach" type="button" title="Attach files and images" aria-label="Attach files and images"><svg class="ic" aria-hidden="true"><use href="#i-clip"/></svg></button>
+              <button class="icon-btn" id="btnVoice" type="button" title="Dictate on this computer" aria-label="Dictate on this computer" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></button>
+              <span class="voice-strip hidden" id="voiceStrip" role="status">
+                <i class="vs-meter" aria-hidden="true"><b id="vsLevel"></b></i>
+                <bdi class="vs-time" id="vsTime" dir="ltr">0:00</bdi>
+                <bdi class="vs-pack" id="vsPack" dir="ltr"></bdi>
+                <button class="btn tiny" id="vsStop" type="button" data-t="Stop">Stop</button>
+                <button class="btn tiny" id="vsCancel" type="button" data-t="Cancel">Cancel</button>
+              </span>
               <div class="more-wrap">
                 <button class="icon-btn" id="btnMore" type="button" title="Tools and modes" aria-label="Tools and modes" aria-haspopup="true" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button>
                 <div class="menu more-menu hidden" id="moreMenu" role="menu">
                   <button class="menu-item" id="btnClipboard" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span>Paste clipboard text</span></button>
-                  <button class="menu-item" id="btnMic" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><span>Dictate</span></button>
                   <button class="menu-item" id="btnChatSearch" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>Search this chat</span></button>
                   <button class="menu-item toggle" id="chipThink" type="button" role="menuitemcheckbox" aria-checked="false"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg><span>Show thinking</span><i class="tick"></i></button>
                   <button class="menu-item toggle full" id="fullAccessIndicator" type="button" role="menuitemcheckbox" aria-checked="false"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>Full Access</span><i class="tick"></i></button>
@@ -273,6 +280,7 @@
           <button class="stab" type="button" data-tab="integrations"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg><span>GitHub &amp; MCP</span></button>
           <hr>
           <hr>
+          <button class="stab" type="button" data-tab="voice"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><span>Voice</span><i class="stab-flag hidden" id="navVoiceFlag"></i></button>
           <button class="stab" type="button" data-tab="sys"><svg class="ic" aria-hidden="true"><use href="#i-system"/></svg><span>System</span><i class="stab-flag hidden" id="navSysFlag"></i></button>
         </nav>
         <p class="sp-save-note">Changes are saved automatically.</p>
@@ -772,6 +780,32 @@
         </div>
 
         <!-- ===== system ===== -->
+        <div class="stab-body" data-tab="voice">
+          <div class="asr-card">
+            <div class="set-title" data-t="voice-title">Speech to text</div>
+            <div class="set-desc" data-t="voice-desc">Atria listens on your microphone and writes what it hears, on this computer only. The recognizer is TinyASR, the int4 model Telegram open-sourced: one download per language group, about 30 MB each, no account, no cloud, nothing sent anywhere.</div>
+            <div class="asr-mic">
+              <label class="asr-label" for="voiceDevice" data-t="Microphone">Microphone</label>
+              <select class="asr-select" id="voiceDevice" aria-label="Microphone"></select>
+              <button class="btn tiny" id="voiceTry" type="button" data-t="Listen for a second">Listen for a second</button>
+              <i class="asr-meter" id="voiceMeter" aria-hidden="true"><b id="voiceLevel"></b></i>
+              <span class="asr-note" id="voiceNote"></span>
+            </div>
+            <div class="asr-mic">
+              <label class="asr-label" for="voiceLang" data-t="Dictate in">Dictate in</label>
+              <select class="asr-select" id="voiceLang" aria-label="Dictate in"></select>
+              <span class="asr-note" id="voiceLangNote"></span>
+            </div>
+            <div class="asr-core" id="asrCore"></div>
+            <div class="asr-foot"><span id="asrSpace"></span><button class="btn tiny" id="asrFolderBtn" type="button" data-t="Open the model folder">Open the model folder</button></div>
+          </div>
+          <div class="asr-tools">
+            <input class="asr-find" id="asrFind" type="search" spellcheck="false" aria-label="Find a language" placeholder="Find a language">
+            <span class="asr-count" id="asrCount"></span>
+          </div>
+          <div class="asr-list" id="asrList"></div>
+        </div>
+
         <div class="stab-body" data-tab="sys">
           <section class="set-group" id="updGroup">
             <h3>Update</h3>

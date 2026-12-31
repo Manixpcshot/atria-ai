@@ -12,14 +12,25 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["image-png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "socks", "system-proxy"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "socks", "system-proxy", "blocking"] }
+# v0.47.0: packs arrive gzipped, and the recognizer reads them unpacked.
+flate2 = "1"
 ring = "0.17"
 base64 = "0.22"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 chrono = "0.4"
 tauri-plugin-dialog = "2"
 # v0.24.0: free disk space for the model library
-disk-space = "0.1"
+# v0.47.0: speech to text with TinyASR, the int4 model Telegram open-sourced and
+# the engine the Vox app already ships. The crate has no dependencies of its own
+# and no build script, so it adds one lock entry and nothing to the dependency
+# tree. Pinned to the exact commit Vox was built against, because the pack files
+# it reads are versioned with it.
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84" }
+# The microphone, through WASAPI on Windows. Capture stays in Rust on purpose: a
+# webview microphone needs a permission prompt no one would see in this window,
+# and silence there looks like a broken app.
+cpal = "0.15"
 atria-core = { path = "../atria-core" }
 
 [[bin]]
