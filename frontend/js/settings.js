@@ -911,8 +911,13 @@ function paintVoice() {
 // Choosing a pack to download is also choosing what the microphone can hear: the button
 // on the composer reads whichever pack is installed and picked here.
 function asrPick(pack) {
+  const item = ((asrSeen && asrSeen.packs) || []).find((p) => p.id === pack);
+  const owned = (item && item.langs) || [];
+  // The language you are reading this screen in is the language you dictate in, unless you
+  // change it: `en-fa` lists English first, and a Persian interface should not have to know
+  // that the pack's own order decides what their voice will be read as.
   st.settings.voice_pack = pack;
-  st.settings.voice_lang = '';
+  st.settings.voice_lang = owned.includes(LANG) ? LANG : '';
   saveSettings();
   paintVoice();
   toast(t('The microphone will dictate in {0}.', pack), 'ok');

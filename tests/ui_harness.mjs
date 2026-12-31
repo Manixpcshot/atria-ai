@@ -3375,6 +3375,25 @@ await section('صدای گفتاری: میکروفون و قفسهٔ بسته‌
   eq('زبان دیکته هم ذخیره می‌شود', b.settings().voice_lang, 'pt');
   b.close();
 
+  // 5b · the language of the screen is the language of the voice. `en-fa` puts English
+  // first, and a person reading Persian must not dictate Persian and get English back
+  // because a catalogue row happens to be ordered the other way.
+  const bp = await launch({
+    lang: 'fa',
+    settings: { voice_pack: '', voice_lang: '', voice_device: '' },
+    engine: Object.assign({}, asr({ shelf: shelf([pack('en-fa', ['en', 'fa'], 30111631, 'ready')]) }), quiet, {
+      voice_info: () => ({ ready: true, installed: ['en-fa'], pack: 'en-fa', langs: ['en', 'fa'], dir: '/h/.atria/models', free: 5e9, limit: 300 }),
+    }),
+  });
+  await bp.click('#btnSettings');
+  await bp.click('.stab[data-tab="voice"]');
+  await sleep(60);
+  await bp.click(bp.$$('#asrList .asr-row')[0].querySelector('.asr-btn.use'));
+  await sleep(30);
+  eq('بستهٔ تازه، زبانِ همان صفحه را برمی‌دارد', bp.settings().voice_lang, 'fa');
+  eq('و همان زبان در فهرست هم انتخاب است', bp.$('#voiceLang').value, 'fa');
+  bp.close();
+
   // 6 · the composer with no pack: nothing is recorded, and the shelf is shown.
   const c = await launch({ lang: 'en', settings: { voice_pack: 'en-fa' }, engine: quiet });
   await c.type('#input', 'typed first,');
