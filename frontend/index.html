@@ -202,6 +202,10 @@
                 <div class="menu more-menu hidden" id="moreMenu" role="menu">
                   <button class="menu-item" id="btnClipboard" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg><span>Paste clipboard text</span></button>
                   <button class="menu-item" id="btnChatSearch" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>Search this chat</span></button>
+                  <div class="more-sep" role="separator"></div>
+                  <p class="more-label" role="presentation" data-t="How it works">How it works</p>
+                  <button class="access-pick menu-item" id="tierPick" type="button" role="menuitem" aria-haspopup="menu" aria-controls="tierMenu" aria-expanded="false"></button>
+                  <button class="access-pick menu-item" id="toolsetPick" type="button" role="menuitem" aria-haspopup="menu" aria-controls="toolsetMenu" aria-expanded="false"></button>
                   <button class="menu-item toggle" id="chipThink" type="button" role="menuitemcheckbox" aria-checked="false"><svg class="ic" aria-hidden="true"><use href="#i-bulb"/></svg><span>Show thinking</span><i class="tick"></i></button>
                   <button class="menu-item toggle full" id="fullAccessIndicator" type="button" role="menuitemcheckbox" aria-checked="false"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>Full Access</span><i class="tick"></i></button>
                 </div>
@@ -210,8 +214,6 @@
                 <button type="button" class="cs-btn on" id="codexChatBtn" aria-pressed="true" title="Chat and everyday tasks">Chat</button>
                 <button type="button" class="cs-btn" id="codexCodeBtn" aria-pressed="false" title="Programming in the project folder, with file edits and a terminal">Codex</button>
               </div>
-              <button class="access-pick" id="tierPick" type="button" aria-haspopup="menu" aria-controls="tierMenu" aria-expanded="false"></button>
-              <button class="access-pick" id="toolsetPick" type="button" aria-haspopup="menu" aria-controls="toolsetMenu" aria-expanded="false"></button>
               <button class="access-pick hidden" id="accessPick" type="button" aria-haspopup="menu" aria-controls="accessMenu" aria-expanded="false"></button>
               <button class="project-chip" id="projectChip" type="button" aria-haspopup="true" aria-expanded="false"></button>
               <span class="ctx-meter hidden" id="ctxMeter"></span>

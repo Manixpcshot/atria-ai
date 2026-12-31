@@ -153,6 +153,11 @@ function openToolsetMenu() {
   menu.appendChild(h('p.access-note', { text: granted
     ? t('A set moves the switches in Settings → Access. Full Access is on, so whatever the set names is available.')
     : t('A set moves the switches in Settings → Access. Full Access is asked for separately and never turned on without you.') }));
+  // The chip is a row of the ⋯ menu, so its list hangs off that menu. Called from the row
+  // the menu is already open; called from elsewhere (the /tools command, a shortcut) the chip
+  // has no box on screen to hang the list from — placeMenu would land it in the corner. So
+  // the tools menu opens first and the list comes out where the chip is.
+  if (typeof openMoreMenu === 'function' && els.moreMenu && els.moreMenu.classList.contains('hidden')) openMoreMenu();
   placeMenu(menu, els.toolsetPick);
   els.toolsetPick.setAttribute('aria-expanded', 'true');
 }

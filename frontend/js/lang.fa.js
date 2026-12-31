@@ -1398,6 +1398,8 @@ const LANG_FA = {
 
 // Sentences with marked-up parts, by their data-t in index.html.
 const LANG_FA_HTML = {
+  // the label over the two chips that moved into the three-dots menu, v0.47.0
+  'How it works': 'چطور کار کند',
   'think-level-desc': 'چقدر از سقفِ جواب را مدل پیش از حرف زدن صرف فکر کردن کند. هر چه بیشتر، توکنِ بیشتری می‌سوزاند.',
   'Servers are configured, but Full Access is off, so Atria never asks them for tools. Nothing here runs until you turn it on.': 'سرویس‌ها آماده‌اند، ولی «دسترسی کامل» خاموش است؛ پس آتریا هرگز از آن‌ها ابزاری نمی‌خواهد. تا روشنش نکنید، هیچ‌کدام اجرا نمی‌شود.',
   'Turn on Full Access': 'دسترسی کامل را روشن کن',

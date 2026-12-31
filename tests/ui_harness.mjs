@@ -2591,7 +2591,37 @@ await section('کانفیگ مدل', async () => {
   const was = a.settings().tier;
   a.ev('cycleTier()');
   ok('چرخش، کانفیگ بعدی را می‌آورد', [was, a.settings().tier, a.settings().max_tokens], ['free', 'medium', 8192]);
-  eq('چیپس در نوار نوشتن هست', !!a.$('#tierPick'), true);
+  eq('چیپس کانفیگ از نوار به منوی سه‌نقطه رفته', !!a.$('.composer-bar > #tierPick'), false);
+  eq('و همان‌جا زیر دکمهٔ ابزارهاست', !!a.$('#moreMenu #tierPick'), true);
+  eq('دستهٔ ابزارها هم همین‌طور', !!a.$('#moreMenu #toolsetPick'), true);
+  ok('هر دو هنوز منوی خودشان را صدا می‌زنند', a.$('#tierPick').getAttribute('aria-controls') === 'tierMenu' && a.$('#toolsetPick').getAttribute('aria-controls') === 'toolsetMenu');
+  // The chip is a row of the tools menu, so its list hangs off that menu: the panel stays
+  // open under the list, and folding the panel folds the list with it — a list left behind
+  // would float over the page with nothing to point at.
+  a.ev('openMoreMenu()');
+  eq('منوی ابزارها باز است', a.$('#moreMenu').classList.contains('hidden'), false);
+  a.ev('openTierMenu()');
+  eq('لیست کانفیگ باز شد', a.$('#tierMenu').classList.contains('hidden'), false);
+  eq('صفحهٔ ابزارها زیرش باز می‌ماند', a.$('#moreMenu').classList.contains('hidden'), false);
+  eq('ردیفِ کانفیگ هم باز خوانده می‌شود', a.$('#tierPick').getAttribute('aria-expanded'), 'true');
+  a.ev('closeMoreMenu()');
+  eq('با بستنِ صفحه، لیست هم بسته می‌شود', [a.$('#moreMenu').classList.contains('hidden'), a.$('#tierMenu').classList.contains('hidden')], [true, true]);
+  // The /tier command opens the list without the panel being open. The chip has no box on
+  // screen then, so the panel opens first — otherwise the list lands in the corner.
+  a.ev('openTierMenu()');
+  eq('از راهِ دستور، اول صفحهٔ ابزارها باز می‌شود', a.$('#moreMenu').classList.contains('hidden'), false);
+  eq('و بعد لیست کانفیگ', a.$('#tierMenu').classList.contains('hidden'), false);
+  a.ev('closeMoreMenu()');
+  a.ev('openToolsetMenu()');
+  eq('دستهٔ ابزارها هم همین‌طور', [a.$('#moreMenu').classList.contains('hidden'), a.$('#toolsetMenu').classList.contains('hidden'), a.$('#toolsetPick').getAttribute('aria-expanded')], [false, false, 'true']);
+  a.ev('closeMoreMenu()');
+  eq('هیچ‌کدام باز نمانده', [a.$('#moreMenu').classList.contains('hidden'), a.$('#toolsetMenu').classList.contains('hidden')], [true, true]);
+  // A menu row must keep its words even in a narrow composer: the rule that thins the bar
+  // may only touch the chips that sit in the bar.
+  const sheet = read('frontend/styles.css');
+  ok('تنگ‌شدگی نوار، ردیف‌های منو را بی‌نام نمی‌کند', !/^\s*\.access-pick > span:last-child/m.test(sheet)
+    && /\.composer-bar > \.access-pick > span:last-child/.test(sheet), '');
+  ok('ردیف منو پهن و هم‌تراز می‌نشیند', /\.more-menu \.access-pick \{[^}]*width: 100%/.test(sheet));
   a.close();
   // The config survives a reload, in Persian, with a menu that counts the three in numbers.
   const b = await launch({ lang: 'fa', settings: { tier: 'free', thinking: false, max_tokens: 1024, context_tokens: 8192, temp: 0.5, stream: true } });
@@ -3524,6 +3554,32 @@ await section('صدای گفتاری: میکروفون و قفسهٔ بسته‌
   // 11 · the button is on the composer, not buried in a menu, and the engine is the real one.
   const i = await launch({ lang: 'en', engine: quiet });
   ok('میکروفون روی نوار نوشتن است', !!i.$('.composer-bar #btnVoice svg use'));
+  // ---- the paints, not the layout: a text colour used as a background is invisible in
+  // one design and glaring in the other, and --tint is not a colour at all but the three
+  // numbers that go inside rgba(). The voice section shipped with both mistakes.
+  const css = read('frontend/styles.css');
+  const voiceRules = [...css.matchAll(/^\.[a-z-]*(?:asr|vs|voice)[^\n]*\{[^}]*\}|^#(?:btnVoice|navVoiceFlag|voiceStrip)[^\n]*\{[^}]*\}/gm)].map((m) => m[0]);
+  ok('بخش صدا ده قاعدهٔ رنگی دارد که خوانده شود', voiceRules.length >= 10, voiceRules.length);
+  // only the paint declarations count: a rule is allowed to set `color: var(--dim)`, that is
+  // what the token is for. It is not allowed to paint a panel with it.
+  const badPaint = [];
+  for (const rule of voiceRules) {
+    const body = rule.slice(rule.indexOf('{') + 1, rule.lastIndexOf('}'));
+    for (const line of body.split(';')) {
+      const d = /^\s*(background|background-color|border-color)\s*:\s*(.*)$/.exec(line);
+      if (d && /^\s*var\(--(?:soft|dim|text|bright|mid|ink|faint|tint)\)\s*$/.test(d[2])) badPaint.push(d[2]);
+    }
+  }
+  eq('هیچ پس‌زمینه‌ای با رنگِ متن یا سه‌عددِ tint رنگ نشده', badPaint, []);
+  const fields = voiceRules.filter((r) => /\.asr-(select|find)\b/.test(r));
+  eq('انتخاب و جست‌وجو خودشان را رنگ نمی‌کنند', fields.filter((r) => /background|(^|;)\s*color:/.test(r.split('{')[1] || '')).length, 0);
+  ok('و قاعدهٔ صفحات تنظیمات همان‌ها را رنگ می‌کند', /:is\(\.modal, \.settings-page\) :is\(input[^)]*\), textarea, select\)[\s\S]{0,240}?background-color: var\(--field\)/.test(css));
+  // every name the voice rules paint with is a token the designs define; the theme section
+  // checks the whole file, this one says which rules were looked at
+  const usedVoices = new Set();
+  for (const rule of voiceRules) for (const m of rule.matchAll(/var\(--([a-z0-9-]+)\)/g)) usedVoices.add(m[1]);
+  const allCss = css + read('frontend/themes.css') + read('frontend/theme-terminal.css');
+  ok('نام‌های رنگِ بخش صدا همه از طراحی‌هااند', usedVoices.size >= 8 && [...usedVoices].every((n) => allCss.includes('--' + n + ':')), [...usedVoices].join(','));
   ok('همان‌جا می‌گوید آفلاین است', /on this computer/i.test(i.$('#btnVoice').getAttribute('title')), i.$('#btnVoice').getAttribute('title'));
   const rust = read('crates/atria-app/src/asr.rs') + read('crates/atria-app/src/voice.rs');
   ok('موتور TinyASR است، از مخزنِ تلگرام', /TelegramMessenger\/TinyASR/.test(rust) && /tinyasr::/.test(rust));
