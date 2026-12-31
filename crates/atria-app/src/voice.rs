@@ -964,18 +964,23 @@ mod tests {
         assert!((f32::from_bits(sink.level.load(Ordering::Relaxed)) - 0.5).abs() < 1e-6, "the meter shows what the mic actually heard");
         sink.deliver(&[]);
         assert_eq!(sink.collected(), 2, "an empty callback adds nothing");
-        // The limit is enforced where the samples arrive, not in the UI.
+        // The limit is enforced where the samples arrive, not in the UI — and it is the
+        // buffer that is capped, not the counter: the counter is a convenience for the
+        // meter, and a driver that delivered a hundred callbacks before the button was
+        // pressed must not get a hundred seconds of grace.
+        let room = usize::try_from(RATE).unwrap() * LIMIT_SECONDS as usize;
         let big = Arc::new(Sink {
             channels: 1,
             mix: Mutex::new(Resampler::new(RATE)),
-            pcm: Mutex::new(Vec::new()),
+            pcm: Mutex::new(vec![0.0f32; room]),
             level: AtomicU32::new(0),
             samples: AtomicU64::new(0),
             stop: AtomicBool::new(false),
             failed: AtomicBool::new(false),
         });
-        big.samples.store(u64::from(RATE) * LIMIT_SECONDS, Ordering::Relaxed);
+        assert_eq!(big.collected(), 0, "the buffer was filled behind the sink's back");
         big.deliver(&[0.1]);
         assert!(big.stop.load(Ordering::Relaxed), "five minutes of audio must end the recording by itself");
+        assert_eq!(big.collected(), 1, "the counter counts what arrived here, not what was held before");
     }
 }
