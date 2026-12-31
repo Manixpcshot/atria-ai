@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod asr;
 mod commands;
 mod net;
 mod scheduler;
@@ -135,6 +136,10 @@ fn main() {
             commands::code_process_stop,
             commands::terminal_run,
             commands::terminal_answer,
+            asr::asr_status,
+            asr::asr_download,
+            asr::asr_cancel,
+            asr::asr_remove,
             commands::mcp_test_server,
             commands::files_stash,
             commands::memory_list,
