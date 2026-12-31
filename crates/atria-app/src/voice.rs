@@ -95,7 +95,13 @@ impl Resampler {
                 Some(d) => mono[d as usize],
                 None => hold,
             };
-            let b = mono.get((at + 1 - self.base) as usize).copied().unwrap_or(a);
+            // `at` is never more than one behind `base` — the loop stops at the first
+            // output whose upper neighbour is missing — but the arithmetic is checked
+            // anyway: a panic inside the audio callback would take the program with it.
+            let b = match (at + 1).checked_sub(self.base) {
+                Some(d) => mono.get(d as usize).copied().unwrap_or(a),
+                None => a,
+            };
             let frac = (num % rate) as f32 / rate as f32;
             self.out.push(a + (b - a) * frac);
             self.want += 1;
@@ -155,7 +161,9 @@ pub fn seconds(samples: usize) -> f64 {
 pub fn wav_mono(samples: &[f32], rate: u32) -> Vec<u8> {
     let mut pcm = Vec::with_capacity(samples.len() * 2);
     for value in samples {
-        let frame = (value.clamp(-1.0, 1.0) * 32767.0).round() as i16;
+        // 32768 rather than 32767: the cast saturates, so silence and full scale both
+        // land on a sample the model can read, and -1.0 keeps its own value.
+        let frame = (value.clamp(-1.0, 1.0) * 32768.0).round() as i16;
         pcm.extend_from_slice(&frame.to_le_bytes());
     }
     let data_len = pcm.len() as u32;
@@ -208,11 +216,18 @@ fn append_piece(out: &mut String, piece: &[tinyasr::Word]) {
     for word in piece {
         let text = word.text.trim_start();
         if text.is_empty() {
+            // A word that is only whitespace is the model's own paragraph break. Keep the
+            // line ends and throw away the spaces: two newlines make one blank line, and
+            // an empty piece must not start the text with a break.
+            let want = word.text.matches('\n').count().min(2);
+            let have = out.chars().rev().take_while(|c| *c == '\n').count();
+            for _ in have..want {
+                out.push('\n');
+            }
             continue;
         }
-        if text.starts_with('\n') {
-            out.push_str(text);
-            continue;
+        if word.text.starts_with('\n') && !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
         }
         let space = !word.join && !out.is_empty() && !out.ends_with(' ') && !out.ends_with('\n');
         if space {
@@ -906,12 +921,14 @@ mod tests {
         assert_eq!(&file[20..22], &1u16.to_le_bytes(), "PCM, not float");
         assert_eq!(&file[22..24], &1u16.to_le_bytes(), "one channel");
         assert_eq!(&file[24..28], &RATE.to_le_bytes(), "the rate the model reads");
-        assert_eq!(&file[34..36], &2u16.to_le_bytes(), "block align is two bytes for mono 16 bit");
+        assert_eq!(&file[28..32], &(RATE * 2).to_le_bytes(), "two bytes per sample at the model rate");
+        assert_eq!(&file[32..34], &2u16.to_le_bytes(), "block align is two bytes for mono 16 bit");
+        assert_eq!(&file[34..36], &16u16.to_le_bytes(), "sixteen bits a sample");
         assert_eq!(&file[36..40], b"data");
         assert_eq!(&file[40..44], &6u32.to_le_bytes(), "three samples of two bytes");
         assert_eq!(file.len(), 44 + 6, "3 samples of 16 bit after a 44 byte header");
-        let sample = |at: usize| i16::from_le_bytes([file[44 + at * 2], file[45 + at * 2]]) as f32 / 32767.0;
-        assert!(sample(0).abs() < 1e-4 && (sample(1) - 0.5).abs() < 1e-4 && (sample(2) + 0.5).abs() < 1e-4, "the samples must survive the round trip");
+        let sample = |at: usize| i16::from_le_bytes([file[44 + at * 2], file[45 + at * 2]]) as f32 / 32768.0;
+        assert!(sample(0).abs() < 1e-6 && (sample(1) - 0.5).abs() < 1e-6 && (sample(2) + 0.5).abs() < 1e-6, "the samples must survive the round trip");
         assert_eq!(wav_mono(&[], RATE).len(), 44, "an empty recording is still a readable file");
         // Something outside the range is clamped, not wrapped into noise.
         let wild = wav_mono(&[2.0, -2.0, 9.0], RATE);
@@ -938,7 +955,7 @@ mod tests {
         assert_eq!(*sink.pcm.lock().unwrap(), vec![0.5, 0.5], "the buffer holds model audio, not device audio");
         assert!((f32::from_bits(sink.level.load(Ordering::Relaxed)) - 0.5).abs() < 1e-6, "the meter shows what the mic actually heard");
         sink.deliver(&[]);
-        assert_eq!(sink.collected(), 4, "an empty callback adds nothing");
+        assert_eq!(sink.collected(), 2, "an empty callback adds nothing");
         // The limit is enforced where the samples arrive, not in the UI.
         let big = Arc::new(Sink {
             channels: 1,
