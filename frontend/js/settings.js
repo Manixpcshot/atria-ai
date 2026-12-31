@@ -10,6 +10,7 @@ const SETTINGS_TAB_COPY = {
   look: [t('Appearance'), t('Language, design, text size and keys.')],
   access: [t('Access & tools'), t('What Atria may touch and when it asks you first.')],
   integrations: [t('GitHub & MCP'), t('Your GitHub account and the external tools you connect to Atria.')],
+  voice: [t('Voice'), t('The microphone, and the language packs it reads.')],
   sys: [t('System'), t('Updates, network and the data on this computer.')],
 };
 
@@ -38,6 +39,7 @@ function stabGo(tab) {
   setHidden(els.connSummary, selected !== 'conn');
   // Updates are checked while this section is often closed, so it is filled now.
   if (selected === 'sys') paintGitHubLinks();
+  if (selected === 'voice') paintVoice();
   if (selected === 'sys' && typeof paintUpdateLog === 'function') {
     paintUpdateLog();
     if (typeof updateSeen !== 'undefined' && updateSeen) renderUpdateDetails(updateSeen, appMeta);
@@ -723,4 +725,209 @@ function bindNetwork() {
     finally { btn.disabled = false; }
   };
   window.__atria.invoke('net_proxy_get', {}).then((r) => { if (r) els.netProxy.value = r.url || ''; }).catch(() => {});
+}
+
+/* ---------------- voice: the microphone and its language packs ---------------- */
+
+// A pack is a group of languages, so the chip shows the codes the recognizer itself
+// uses. The few names here exist so that typing "persian" or "فارسی" finds the pack;
+// an unknown code is shown as it is rather than guessed at.
+const ASR_LANG_NAMES = {
+  en: 'English', fa: 'Persian', ar: 'Arabic', pt: 'Portuguese', es: 'Spanish', it: 'Italian',
+  ru: 'Russian', uk: 'Ukrainian', fr: 'French', de: 'German', zh: 'Chinese', yue: 'Cantonese',
+  ja: 'Japanese', ko: 'Korean', tr: 'Turkish', az: 'Azerbaijani', kk: 'Kazakh', ky: 'Kyrgyz',
+  uz: 'Uzbek', tg: 'Tajik', tk: 'Turkmen', tt: 'Tatar', ba: 'Bashkir', be: 'Belarusian',
+  hi: 'Hindi', ur: 'Urdu', ta: 'Tamil', te: 'Telugu', bn: 'Bengali', he: 'Hebrew', el: 'Greek',
+};
+const ASR_STATE_TEXT = {
+  ready: ['Ready', 'ok'], missing: ['Not downloaded', ''], unverified: ['Copied here, not verified', 'warn'],
+  stale: ['Built for another version', 'warn'], broken: ['Damaged', 'bad'],
+};
+let asrSeen = null;
+const asrJobs = new Map();
+// The last failure of each pack, kept after the job is gone: a download that
+// refused to finish is exactly the moment a person wants to read why.
+const asrFaults = new Map();
+
+const asrMb = (n) => (n ? Math.max(1, Math.round(n / 1048576)) : 0);
+
+function asrMatch(pack, query) {
+  if (!query) return true;
+  const q = query.toLowerCase();
+  if (pack.id.toLowerCase().includes(q)) return true;
+  return (pack.langs || []).some((code) => {
+    const name = ASR_LANG_NAMES[code] || '';
+    return code.includes(q) || name.toLowerCase().includes(q) || t(name).toLowerCase().includes(q);
+  });
+}
+
+function asrRow(pack) {
+  const job = asrJobs.get(pack.id);
+  const [stateText, stateTone] = ASR_STATE_TEXT[job ? 'missing' : pack.state] || [pack.state, ''];
+  const chips = (pack.langs || []).map((code) => h('span.asr-code', {
+    text: code, attrs: { title: (ASR_LANG_NAMES[code] || code) },
+  }));
+  const size = h('span.asr-size', { text: asrMb(pack.packed) + ' MB' });
+  const state = h('span.asr-state' + (stateTone ? '.' + stateTone : ''), { text: job ? t('Downloading') : t(stateText) });
+  // A ready pack offers both decisions: what the microphone listens with, and getting
+  // the space back. An unfinished one offers one button and nothing else.
+  const actions = h('span.asr-acts');
+  if (job) {
+    actions.appendChild(h('button.asr-btn.stop', { text: t('Stop'), onclick: () => window.__atria.asr_cancel({ id: pack.id }) }));
+  } else if (pack.state === 'ready') {
+    const chosen = String(st.settings.voice_pack || '') === pack.id;
+    if (!pack.core) {
+      actions.appendChild(h('button.asr-btn.use' + (chosen ? '.on' : ''), { text: chosen ? t('In use') : t('Use this'), onclick: () => asrPick(pack.id) }));
+    }
+    actions.appendChild(h('button.asr-btn.del', { text: t('Remove'), onclick: () => asrRemove(pack.id) }));
+  } else {
+    actions.appendChild(h('button.asr-btn.get', { text: pack.state === 'missing' ? t('Download') : t('Download again'), onclick: () => asrStart(pack.id) }));
+  }
+  const bar = job ? h('i.asr-bar', { attrs: { style: 'width:' + Math.min(100, Math.round((job.downloaded / Math.max(1, job.total)) * 100)) + '%' } }) : h('i.asr-bar.none');
+  const fault = (job && job.error) || asrFaults.get(pack.id) || '';
+  const note = fault ? h('div.asr-error', { text: ltr(fault) }) : null;
+  return h('div.asr-row' + (pack.state === 'ready' ? '.have' : ''), {},
+    h('div.asr-main', {}, h('span.asr-id', { text: pack.id, attrs: { dir: 'ltr' } }), ...chips),
+    size, state, bar, actions, note || h('span.asr-blank'));
+}
+
+// The microphone to record from and the language to dictate in. Both are stored by name,
+// not by index: an unplugged headset comes back under the same name.
+function paintMic(info) {
+  const pick = document.getElementById('voiceDevice');
+  const langs = document.getElementById('voiceLang');
+  const note = document.getElementById('voiceNote');
+  const langNote = document.getElementById('voiceLangNote');
+  const wanted = String(st.settings.voice_device || '');
+  window.__atria.voice_devices({}).then((view) => {
+    const list = (view && view.devices) || [];
+    pick.innerHTML = '';
+    pick.appendChild(h('option', { attrs: { value: '' }, text: t('System default') }));
+    for (const device of list) {
+      // `selected` is left out entirely when it does not apply: an attribute holding the
+      // string "null" would still select the option.
+      const attrs = { value: device.name };
+      if (device.name === wanted || (!wanted && device.default)) attrs.selected = 'selected';
+      pick.appendChild(h('option', {
+        attrs,
+        text: device.name + (device.rate ? ' · ' + device.rate + ' Hz' + (device.channels > 1 ? ' · ' + device.channels + ' ch' : '') : ''),
+      }));
+    }
+    if (!list.length) note.textContent = t('No microphone was found on this computer.');
+    else if (wanted && !list.some((d) => d.name === wanted)) note.textContent = t('The saved microphone is not here; the system default will be used.');
+    else note.textContent = t('{0} of {1} devices can record.', (view.default ? 1 : 0) + (list.length - 1), list.length);
+  }).catch((error) => { note.textContent = ltr(errText(error)); });
+  pick.onchange = () => { st.settings.voice_device = pick.value; saveSettings(); };
+  const owned = (info && info.langs) || [];
+  langs.innerHTML = '';
+  langs.appendChild(h('option', { attrs: { value: '' }, text: t('Whatever the pack starts with') }));
+  for (const code of owned) {
+    const attrs = { value: code };
+    if (code === st.settings.voice_lang) attrs.selected = 'selected';
+    langs.appendChild(h('option', { attrs, text: t(ASR_LANG_NAMES[code] || code) }));
+  }
+  langs.disabled = owned.length <= 1;
+  langNote.textContent = owned.length > 1
+    ? t('This pack reads {0}. Pick the one you speak.', owned.join(', '))
+    : (owned.length ? t('This pack reads {0} only.', owned.join(', ')) : t('No pack is downloaded yet, so there is nothing to pick.'));
+  langs.onchange = () => { st.settings.voice_lang = langs.value; saveSettings(); };
+}
+
+// A one-second listen, for the person deciding whether this is the right microphone. It
+// never transcribes and never keeps the device.
+function bindVoiceTry() {
+  const button = document.getElementById('voiceTry');
+  const bar = document.getElementById('voiceLevel');
+  if (!button || button.dataset.bound === '1') return;
+  button.dataset.bound = '1';
+  let timer = null;
+  const stop = async () => {
+    if (timer) { clearInterval(timer); timer = null; }
+    button.textContent = t('Listen for a second');
+    bar.style.width = '0%';
+    try { await window.__atria.voice_abort(); } catch { /* it already stopped */ }
+  };
+  button.onclick = async () => {
+    if (timer) { await stop(); return; }
+    try {
+      await window.__atria.voice_start({ device: String(st.settings.voice_device || '') });
+    } catch (error) { document.getElementById('voiceNote').textContent = ltr(errText(error)); return; }
+    button.textContent = t('Stop listening');
+    timer = setInterval(async () => {
+      try {
+        const now = await window.__atria.voice_state();
+        bar.style.width = Math.round(Math.min(1, Number(now.level) || 0) * 100) + '%';
+        if (!now.recording || now.seconds > 3) await stop();
+      } catch { stop(); }
+    }, 120);
+  };
+}
+
+function paintVoice() {
+  const box = document.getElementById('asrList');
+  if (!box || !window.__atria || !window.__atria.asr_status) return;
+  const find = document.getElementById('asrFind');
+  if (!find.dataset.bound) {
+    find.dataset.bound = '1';
+    find.oninput = () => paintVoice();
+    document.getElementById('asrFolderBtn').onclick = () => { if (asrSeen) window.__atria.reveal_path(asrSeen.dir).catch(() => toast(t('The model folder is not there yet.'), 'err')); };
+    window.__atria.listen('atria:asr', (e) => {
+      const p = (e && e.payload) || {};
+      if (!p.id) return;
+      if (p.phase === 'done' || p.phase === 'error') asrJobs.delete(p.id);
+      if (p.phase === 'error') asrFaults.set(p.id, p.error || 'the download failed');
+      else asrJobs.set(p.id, { downloaded: p.downloaded || 0, total: p.total || 0, error: p.error || '' });
+      const flag = document.getElementById('navVoiceFlag');
+      if (flag) flag.classList.toggle('hidden', !(p.phase === 'done' || p.phase === 'error'));
+      paintVoice();
+    });
+  }
+  if (!asrSeen) box.innerHTML = '<div class="asr-loading">' + t('Reading the model list') + '</div>';
+  bindVoiceTry();
+  window.__atria.asr_status({}).then((view) => {
+    asrSeen = view;
+    const space = document.getElementById('asrSpace');
+    if (space) space.textContent = t('{0} free in {1}', asrMb(view.free) + ' MB', view.dir);
+    const core = document.getElementById('asrCore');
+    if (core) {
+      core.innerHTML = '';
+      core.appendChild(h('div.asr-core-title', { text: t('Needed by every pack') }));
+      for (const item of view.core || []) core.appendChild(asrRow(Object.assign({}, item, { langs: [] })));
+    }
+    window.__atria.voice_info({ pack: String(st.settings.voice_pack || '') }).then((info) => paintMic(info)).catch(() => paintMic(null));
+    const list = document.getElementById('asrList');
+    const query = (document.getElementById('asrFind').value || '').trim();
+    const packs = (view.packs || []).filter((p) => asrMatch(p, query));
+    document.getElementById('asrCount').textContent = t('{0} of {1} packs', packs.length, (view.packs || []).length);
+    list.innerHTML = '';
+    for (const pack of packs) list.appendChild(asrRow(pack));
+    if (!packs.length) list.appendChild(h('p.asr-none', { text: t('No language pack matches this.') }));
+  }).catch((error) => {
+    box.innerHTML = '';
+    box.appendChild(h('p.asr-none', { text: String(error && error.message ? error.message : error) }));
+  });
+}
+
+// Choosing a pack to download is also choosing what the microphone can hear: the button
+// on the composer reads whichever pack is installed and picked here.
+function asrPick(pack) {
+  st.settings.voice_pack = pack;
+  st.settings.voice_lang = '';
+  saveSettings();
+  paintVoice();
+  toast(t('The microphone will dictate in {0}.', pack), 'ok');
+}
+
+function asrStart(id) {
+  asrFaults.delete(id);
+  asrJobs.set(id, { downloaded: 0, total: 0, error: '' });
+  paintVoice();
+  window.__atria.asr_download({ id }).catch((error) => {
+    asrJobs.set(id, { downloaded: 0, total: 0, error: String(error && error.message ? error.message : error) });
+    paintVoice();
+  });
+}
+
+function asrRemove(id) {
+  window.__atria.asr_remove({ id }).then(() => paintVoice()).catch(() => paintVoice());
 }

@@ -4,6 +4,7 @@
 
 mod asr;
 mod commands;
+mod voice;
 mod net;
 mod scheduler;
 mod secrets;
@@ -136,6 +137,12 @@ fn main() {
             commands::code_process_stop,
             commands::terminal_run,
             commands::terminal_answer,
+            voice::voice_devices,
+            voice::voice_start,
+            voice::voice_state,
+            voice::voice_stop,
+            voice::voice_abort,
+            voice::voice_info,
             asr::asr_status,
             asr::asr_download,
             asr::asr_cancel,

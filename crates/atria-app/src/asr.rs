@@ -283,7 +283,7 @@ fn fetch_inner(url: &str, item: &File, dir: &Path, progress: &mut dyn FnMut(u64,
             return Err(format!("the model host answered {code} for {}", item.remote));
         }
         let total = response.content_length().unwrap_or(item.packed);
-        let mut hasher = ring::digest::Digest::new(&ring::digest::SHA256);
+        let mut hasher = ring::digest::Context::new(&ring::digest::SHA256);
         let mut out = fs::File::create(&part).map_err(|e| format!("the model could not be saved: {e}"))?;
         let mut chunk = vec![0u8; 128 * 1024];
         let mut got = 0u64;
@@ -381,7 +381,7 @@ mod tests {
     }
 
     fn sha(bytes: &[u8]) -> String {
-        ring::digest::Digest::new(&ring::digest::SHA256, bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect()
+        ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect()
     }
 
     fn temp_dir(tag: &str) -> PathBuf {

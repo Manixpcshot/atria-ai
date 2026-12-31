@@ -35,7 +35,10 @@ const eq = (name, a, b) => ok(name, JSON.stringify(a) === JSON.stringify(b), { g
 function rustCommands() {
   const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
   const map = new Map();
-  for (const file of ['commands.rs', 'net.rs']) {
+  // Every module of the app crate, not a written-out list: a command in a new file is
+  // still a command, and the contract check has to see it.
+  const files = readdirSync(join(ROOT, 'crates/atria-app/src')).filter((f) => f.endsWith('.rs')).sort();
+  for (const file of files) {
     const src = read('crates/atria-app/src/' + file);
     for (const m of src.matchAll(/#\[tauri::command(?:\(async\))?\]\s*(?:#\[[^\]]*\]\s*)*pub (?:async )?fn (\w+)\s*\(([\s\S]*?)\)\s*(?:->|\{)/g)) {
       const args = [];
@@ -53,7 +56,9 @@ function rustCommands() {
   return map;
 }
 const COMMANDS = rustCommands();
-const REGISTERED = new Set([...read('crates/atria-app/src/main.rs').matchAll(/^\s*(?:commands|net)::(\w+),/gm)].map((m) => m[1]));
+// Any module of the app crate may register a command, so the list is read the way the
+// compiler does: whatever sits inside generate_handler![…].
+const REGISTERED = new Set([...read('crates/atria-app/src/main.rs').matchAll(/^\s*\w+::(\w+),/gm)].map((m) => m[1]));
 // Fields of every struct the engine reads from the page. A field without a
 // default must be there, and an unknown one would be dropped without a word.
 const STRUCTS = new Map();
@@ -226,7 +231,11 @@ async function section(name, fn) {
   area = name;
   totalSections += 1;
   if (ONLY.length && !ONLY.some((k) => name.includes(k))) { skippedSections += 1; return; }
+  const before = passed;
   try { await fn(); } catch (e) { failures.push(`${name}: ${e.message}`); failureNotes.push(`${area}: ${name}: ${e.message}`); console.log(`✗ ${name}: ${e.stack.split('\n').slice(0, 4).join('\n')}`); }
+  // HARNESS_COUNTS=1 prints what each section cost, so a slow or thinning section is
+  // visible without reading the whole log.
+  if (process.env.HARNESS_COUNTS) console.log(`${passed - before} checks  ${name}`);
 }
 let totalSections = 0;
 const NOW = Date.now();
@@ -260,7 +269,7 @@ await section('شروع برنامه', async () => {
   const a = await launch({ chats: chatsFixture(), disk: chatsFixture() });
   eq('همهٔ بخش‌ها بالا آمدند', a.ev('bootErrors'), []);
   eq('همهٔ رویدادهای موتور شنیده می‌شوند', a.events().sort(), ['atria:done', 'atria:error', 'atria:retry', 'atria:round', 'atria:schedule_result', 'atria:stopped',
-    'atria:text', 'atria:thinking', 'atria:tool_args', 'atria:tool_end', 'atria:tool_output', 'atria:tool_pending', 'atria:tool_start', 'atria:approval', 'tauri://drag-drop'].sort());
+    'atria:text', 'atria:thinking', 'atria:tool_args', 'atria:tool_end', 'atria:tool_output', 'atria:tool_pending', 'atria:tool_start', 'atria:approval', 'atria:voice', 'tauri://drag-drop'].sort());
   eq('نسخه از موتور خوانده شد', a.$('#spVersion').textContent, '9.9.9');
   eq('گفتگوها در فهرست‌اند', a.$$('.conv-title').map((x) => x.textContent), ['اولی', 'دومی']);
   eq('گفتگوی قبلی باز است', a.$$('#messages .msg').length, 2);
@@ -571,8 +580,9 @@ await section('حالت‌ها و دسترسی', async () => {
 await section('اتصال‌ها', async () => {
   const a = await launch({ chats: chatsFixture() });
   await a.click('#btnSettings');
-  eq('هفت بخش، هرکدام با بدنهٔ خودش', a.$$('.stab').map((x) => !!a.$(`.stab-body[data-tab="${x.dataset.tab}"]`)), Array(7).fill(true));
-  eq('نام بخش‌ها از همان‌جا می‌آید که فهرست‌شان در index.html است', a.$$('.stab').map((x) => x.dataset.tab), ['conn', 'behavior', 'tier', 'look', 'access', 'integrations', 'sys']);
+  eq('هشت بخش، هرکدام با بدنهٔ خودش', a.$$('.stab').map((x) => !!a.$(`.stab-body[data-tab="${x.dataset.tab}"]`)), Array(8).fill(true));
+  eq('بخش صدا هم میکروفون و قفسهٔ بسته‌ها را دارد', ['#voiceDevice', '#voiceLang', '#voiceTry', '#asrFind', '#asrList', '#asrCore'].every((sel) => !!a.$(sel)), true);
+  eq('نام بخش‌ها از همان‌جا می‌آید که فهرست‌شان در index.html است', a.$$('.stab').map((x) => x.dataset.tab), ['conn', 'behavior', 'tier', 'look', 'access', 'integrations', 'voice', 'sys']);
   ok('بخش کانفیگ مدل، کارت و عددهای خودش را دارد', !!a.$('#tierCards') && !!a.$('#tierMaxTok') && !!a.$('#tierCtx'));
   for (const tab of a.$$('.stab')) { await a.click(tab); ok('بخش ' + tab.dataset.tab, a.$('.stab-body.active').dataset.tab === tab.dataset.tab); }
   await a.click(a.$('.stab[data-tab="conn"]'));
@@ -3264,6 +3274,253 @@ await section('چهار باگ کوچک', async () => {
   w.close();
 });
 
+
+await section('صدای گفتاری: میکروفون و قفسهٔ بسته‌ها', async () => {
+  // The shape of asr_status/voice_info, as crates/atria-app/src/asr.rs builds it.
+  const pack = (id, langs, packed, state) => ({ id, langs, packed, bytes: 0, core: false, state, url: 'https://huggingface.co/x', working: false });
+  const core = (id, state) => ({ id, langs: [], packed: id === 'vad' ? 1936861 : 714826, bytes: 0, core: true, state, url: 'https://huggingface.co/x', working: false });
+  const shelf = (packs, vad) => ({
+    dir: '/h/.atria/models', free: 5000000000, need: 32048492,
+    core: [core('vad', vad || 'ready'), core('para', 'missing'), core('lid', 'missing')],
+    packs,
+  });
+  const nothing = shelf([pack('en-fa', ['en', 'fa'], 30111631, 'missing'), pack('en-es-it-pt', ['en', 'es', 'it', 'pt'], 32201841, 'missing'), pack('fa', ['fa'], 35815690, 'missing')]);
+  const asr = (over = {}) => Object.assign({ asr_status: () => Object.assign({}, nothing, over.shelf || {}) }, over.commands);
+  const quiet = {
+    voice_info: () => ({ ready: false, installed: [], langs: [], dir: '/h/.atria/models', free: 5e9, limit: 300 }),
+    voice_devices: () => ({ devices: [], default: null }),
+  };
+
+  // 1 · nothing moves on its own: opening the shelf must not start a single download.
+  const a = await launch({ lang: 'en', settings: { voice_pack: '', voice_lang: '', voice_device: '', voice_beam: 3, voice_threads: 0 }, engine: asr() });
+  await a.click('#btnSettings');
+  await a.click('.stab[data-tab="voice"]');
+  await sleep(60);
+  eq('باز کردن بخش صدا هیچ دانلودی شروع نمی‌کند', a.of('asr_download'), []);
+  const rows = a.$$('#asrList .asr-row');
+  eq('سه بسته در قفسه هست', rows.length, 3);
+  ok('اندازهٔ هر بسته پیش از کلیک نوشته شده', /29 MB/.test(rows[0].textContent) && /31 MB/.test(rows[1].textContent), rows[0].textContent);
+  eq('زبان‌های بسته روی ردیف معلوم است', [...rows[0].querySelectorAll('.asr-code')].map((x) => x.textContent), ['en', 'fa']);
+  ok('جای خالی دیسک هم گفته می‌شود', /free/i.test(a.$('#asrSpace').textContent) && /4768 MB/.test(a.$('#asrSpace').textContent), a.$('#asrSpace').textContent);
+  eq('فایل‌هایی که همهٔ بسته‌ها لازم دارند جدا هستند', a.$$('#asrCore .asr-row').length, 3);
+  eq('ردیف فایل مشترک بستهٔ زبانی ندارد', a.$$('#asrCore .asr-row')[0].querySelectorAll('.asr-code').length, 0);
+  const state = (x) => x.querySelector('.asr-state').textContent;
+  eq('بستهٔ دانلودنشده همان را می‌گوید', state(rows[0]), 'Not downloaded');
+
+  // 2 · the search box finds a pack by the name of a language, not only by its id.
+  a.type('#asrFind', 'persian');
+  await sleep(20);
+  eq('جست‌وجو با نام زبان کار می‌کند', a.$$('#asrList .asr-row .asr-id').map((x) => x.textContent), ['en-fa', 'fa']);
+  a.type('#asrFind', 'portuguese');
+  await sleep(20);
+  eq('بستهٔ پرتغالی هم پیدا می‌شود', a.$$('#asrList .asr-row .asr-id').map((x) => x.textContent), ['en-es-it-pt']);
+  a.type('#asrFind', 'zzz');
+  await sleep(20);
+  ok('چیزی که نیست، گفته می‌شود', a.$$('#asrList .asr-row').length === 0 && /matches this/i.test(a.$('#asrList').textContent));
+  a.type('#asrFind', '');
+  await sleep(20);
+
+  // 3 · one click starts one download, and its progress lands on that row.
+  await a.click(rows[0].querySelector('.asr-btn.get'));
+  await sleep(30);
+  eq('کلیک روی دانلود، همان id را به موتور می‌دهد', a.of('asr_download'), [{ id: 'en-fa' }]);
+  await a.emit('atria:asr', { id: 'en-fa', downloaded: 15000000, total: 30111631, phase: 'download', error: null });
+  await sleep(30);
+  const busy = a.$$('#asrList .asr-row')[0];
+  ok('نوار پیشرفت همان ردیف پر می‌شود', /width:\s*50%/.test(busy.querySelector('.asr-bar').getAttribute('style') || ''), busy.querySelector('.asr-bar').outerHTML);
+  eq('جای دکمهٔ دانلود، دکمهٔ بنداز می‌نشیند', busy.querySelector('.asr-btn').textContent, 'Stop');
+  eq('و وضعیتش در حال دانلود است', state(busy), 'Downloading');
+  await a.click(busy.querySelector('.asr-btn.stop'));
+  await sleep(20);
+  eq('بنداز، همان بسته را لغو می‌کند', a.last('asr_cancel'), { id: 'en-fa' });
+
+  // 4 · an error is written where it happened, and the row is usable again.
+  await a.emit('atria:asr', { id: 'en-fa', downloaded: 0, total: 0, phase: 'error', error: 'the model host answered 404 for en-fa.tzf.gz' });
+  await sleep(30);
+  const hurt = a.$$('#asrList .asr-row')[0];
+  ok('دلیل خطا در همان ردیف خوانده می‌شود', /404/.test(hurt.querySelector('.asr-error').textContent), hurt.querySelector('.asr-error').textContent);
+  eq('بعد از خطا دوباره دکمهٔ دانلود دارد', hurt.querySelector('.asr-btn').textContent, 'Download');
+
+  // 5 · a pack that is there becomes usable, and the choice is remembered.
+  const have = shelf([pack('en-fa', ['en', 'fa'], 30111631, 'ready'), pack('en-es-it-pt', ['en', 'es', 'it', 'pt'], 32201841, 'ready'), pack('fa', ['fa'], 35815690, 'unverified')]);
+  const b = await launch({
+    lang: 'en', settings: { voice_pack: '', voice_lang: '', voice_device: 'Headset (USB)', voice_beam: 4, voice_threads: 6 },
+    engine: Object.assign(asr({ shelf: have }), {
+      // The pack asked for decides the languages on offer, as voice_info really does.
+      voice_info: (args) => ({ ready: true, installed: ['en-fa', 'en-es-it-pt'], pack: args.pack || 'en-fa', langs: args.pack === 'en-es-it-pt' ? ['en', 'es', 'it', 'pt'] : ['en', 'fa'], dir: '/h/.atria/models', free: 5e9, limit: 300, asked: args.pack || '' }),
+      // The saved headset is not plugged in today.
+      voice_devices: () => ({ devices: [{ name: 'Realtek Microphone', rate: 48000, channels: 2, format: 'I16', default: true }], default: 'Realtek Microphone' }),
+      voice_start: () => ({ recording: true, device: 'Realtek Microphone', fellBack: true, rate: 48000, channels: 2, format: 'I16' }),
+      voice_state: () => ({ recording: true, seconds: 3.4, level: 0.5, samples: 54400 }),
+      voice_stop: () => ({ empty: false, working: true, seconds: 3.4, samples: 54400, device: 'Realtek Microphone' }),
+      voice_abort: () => ({ cancelled: true, seconds: 1 }),
+    }),
+  });
+  await b.click('#btnSettings');
+  await b.click('.stab[data-tab="voice"]');
+  await sleep(60);
+  eq('بستهٔ آماده خودش را «آماده» می‌گوید', state(b.$$('#asrList .asr-row')[0]), 'Ready');
+  eq('بسته‌ای که بررسی نشده راستش گفته می‌شود', state(b.$$('#asrList .asr-row')[2]), 'Copied here, not verified');
+  eq('انتخاب میکروفون از سیستم خوانده می‌شود', [...b.$('#voiceDevice').options].map((x) => x.value), ['', 'Realtek Microphone']);
+  eq('میکروفونی که نیست انتخاب نمی‌شود؛ پیش‌فرض می‌ماند', b.$('#voiceDevice').value, '');
+  ok('رفتن میکروفون ذخیره‌شده گفته می‌شود', /not here/i.test(b.$('#voiceNote').textContent), b.$('#voiceNote').textContent);
+  ok('سرعت و کانالِ دستگاه هم نوشته می‌شود', /48000 Hz/.test(b.$('#voiceDevice').options[1].textContent), b.$('#voiceDevice').options[1].textContent);
+  await b.click(b.$$('#asrList .asr-row')[1].querySelector('.asr-btn.use'));
+  await sleep(30);
+  eq('با این بنویس، بسته را در تنظیمات می‌گذارد', b.settings().voice_pack, 'en-es-it-pt');
+  eq('ردیفش علامت در حال استفاده می‌گیرد', b.$$('#asrList .asr-row')[1].querySelector('.asr-btn.use').textContent, 'In use');
+  eq('برای بستهٔ چندنفره زبان پرسیده می‌شود', [...b.$('#voiceLang').options].map((x) => x.value).length, 5);
+  b.type('#voiceLang', 'pt', 'change');
+  await sleep(20);
+  eq('زبان دیکته هم ذخیره می‌شود', b.settings().voice_lang, 'pt');
+  b.close();
+
+  // 6 · the composer with no pack: nothing is recorded, and the shelf is shown.
+  const c = await launch({ lang: 'en', settings: { voice_pack: 'en-fa' }, engine: quiet });
+  await c.type('#input', 'typed first,');
+  await c.click('#btnVoice');
+  await sleep(60);
+  eq('بدون بسته، میکروفون باز نمی‌شود', c.of('voice_start'), []);
+  ok('تنظیمات روی بخش صدا باز می‌شود', !c.hidden('#settingsModal') && !!c.$('.stab[data-tab="voice"].active'));
+  ok('و یک پیام که چه کم است', c.toasts().some((x) => /Download a language pack/i.test(x)), c.toasts().join(' | '));
+  eq('متنِ نوشته‌شدهٔ کاربر دست‌نخورده است', c.$('#input').value, 'typed first,');
+  c.close();
+
+  // 7 · the composer: record, watch the meter, get the words.
+  const d = await launch({
+    lang: 'en', settings: { voice_pack: 'en-fa', voice_lang: 'fa', voice_device: 'Headset (USB)', voice_beam: 4, voice_threads: 6 },
+    engine: {
+      voice_info: () => ({ ready: true, installed: ['en-fa'], pack: 'en-fa', langs: ['en', 'fa'], limit: 300 }),
+      voice_devices: () => ({ devices: [{ name: 'Headset (USB)', rate: 16000, channels: 1, format: 'F32', default: true }], default: 'Headset (USB)' }),
+      voice_start: () => ({ recording: true, device: 'Headset (USB)', fellBack: false, rate: 16000, channels: 1, format: 'F32' }),
+      voice_state: () => ({ recording: true, seconds: 3.4, level: 0.5, samples: 54400 }),
+      voice_stop: () => ({ empty: false, working: true, seconds: 3.4, samples: 54400 }),
+      voice_abort: () => ({ cancelled: true, seconds: 0.2 }),
+    },
+  });
+  await d.type('#input', 'سلام ');
+  await d.click('#btnVoice');
+  await sleep(300);
+  ok('نوار ضبط جلوی چشم است', !d.hidden('#voiceStrip') && !!d.$('#btnVoice.on'));
+  eq('دکمه به حالت فشرده می‌رود', d.$('#btnVoice').getAttribute('aria-pressed'), 'true');
+  eq('زمان ضبط از شمارندهٔ موتور نوشته می‌شود', d.$('#vsTime').textContent, '0:03');
+  eq('پیشرفتِ صدا نوار سطح را پر می‌کند', d.$('#vsLevel').style.width, '50%');
+  eq('میکروفونِ ذخیره‌شده به موتور داده می‌شود', d.last('voice_start'), { device: 'Headset (USB)' });
+  await d.emit('atria:voice', { pack: 'en-fa', phase: 'text', text: 'سلام، حالت', error: null, note: null });
+  await sleep(20);
+  ok('نیم‌جملهٔ زنده در جعبه نوشته می‌شود', /حالت/.test(d.$('#input').value), d.$('#input').value);
+  await d.click('#vsStop');
+  await sleep(30);
+  eq('توقف، ضبط را با همان بسته و زبان می‌فرستد', d.last('voice_stop'), { pack: 'en-fa', lang: 'fa', beam: 4, threads: 6 });
+  ok('نوار ضبط جمع می‌شود', d.hidden('#voiceStrip') && d.$('#btnVoice').getAttribute('aria-pressed') === 'false');
+  await d.emit('atria:voice', { pack: 'en-fa', phase: 'done', text: 'حالتان چطور است', error: null, note: null });
+  await sleep(20);
+  ok('جملهٔ تمام‌شده یک بار در جعبه می‌نشیند', /چطور است$/.test(d.$('#input').value) && (d.$('#input').value.match(/حالت/g) || []).length <= 2, d.$('#input').value);
+  ok('تعداد واژه‌ها گفته می‌شود', d.toasts().some((x) => /3 words/.test(x)), d.toasts().join(' | '));
+  d.close();
+
+  // 8 · a mic that refuses says so at the button, not three seconds later.
+  const e = await launch({
+    lang: 'en', settings: { voice_pack: 'en-fa' },
+    engine: {
+      voice_info: () => ({ ready: true, installed: ['en-fa'], pack: 'en-fa', langs: ['en', 'fa'], limit: 300 }),
+      voice_devices: () => ({ devices: [], default: null }),
+      voice_start: () => { throw 'the microphone refused to open'; },
+      voice_state: () => ({ recording: false, seconds: 0, level: 0 }),
+    },
+  });
+  await e.click('#btnVoice');
+  await sleep(60);
+  ok('رد شدن میکروفون در پیام خوانده می‌شود', e.toasts().some((x) => /refused to open/.test(x)), e.toasts().join(' | '));
+  eq('و ضبطی باز نمی‌ماند', [e.hidden('#voiceStrip'), !!e.$('#btnVoice.on')], [true, false]);
+  await e.click('#btnVoice');
+  await sleep(120);
+  eq('کلیک بعدی پس از خطا دوباره تلاش می‌کند', e.of('voice_start').length, 2);
+  e.close();
+
+  // 9 · an empty recording, a cancelled one, and the five-minute cut.
+  const f = await launch({
+    lang: 'en', settings: { voice_pack: 'en-fa' },
+    engine: {
+      voice_info: () => ({ ready: true, installed: ['en-fa'], pack: 'en-fa', langs: ['en', 'fa'], limit: 300 }),
+      voice_devices: () => ({ devices: [], default: null }),
+      voice_start: () => ({ recording: true, device: 'x', fellBack: false, rate: 16000, channels: 1, format: 'F32' }),
+      voice_state: () => ({ recording: true, seconds: 1, level: 0.1, samples: 16000 }),
+      voice_stop: () => ({ empty: true, seconds: 0.3, samples: 3000 }),
+      voice_abort: () => ({ cancelled: true }),
+    },
+  });
+  await f.click('#btnVoice');
+  await sleep(200);
+  await f.click('#vsStop');
+  await sleep(30);
+  ok('ضبطِ بی‌صدا گفته می‌شود', f.toasts().some((x) => /did not hear anything/i.test(x)), f.toasts().join(' | '));
+  await f.click('#btnVoice');
+  await sleep(200);
+  await f.click('#vsCancel');
+  await sleep(30);
+  eq('لغو، ضبط را دور می‌ریزد', f.of('voice_abort').length, 1);
+  f.close();
+  const g = await launch({
+    lang: 'en', settings: { voice_pack: 'en-fa' },
+    engine: {
+      voice_info: () => ({ ready: true, installed: ['en-fa'], pack: 'en-fa', langs: ['en', 'fa'], limit: 300 }),
+      voice_devices: () => ({ devices: [], default: null }),
+      voice_start: () => ({ recording: true, device: 'x', fellBack: false, rate: 16000, channels: 1, format: 'F32' }),
+      voice_state: () => ({ recording: false, seconds: 300, level: 0.2, samples: 4800000 }),
+      voice_stop: () => ({ empty: false, working: true, seconds: 300, samples: 4800000 }),
+    },
+  });
+  await g.click('#btnVoice');
+  await sleep(300);
+  eq('پنج دقیقه که شد، خودکار فرستاده می‌شود', g.of('voice_stop').length, 1);
+  g.close();
+
+  // 10 · the same screen in Persian, so no English sentence leaks into it.
+  const h = await launch({
+    lang: 'fa', settings: { voice_pack: 'en-fa', voice_lang: 'fa', voice_device: '' },
+    engine: Object.assign(asr({ shelf: shelf([pack('en-fa', ['en', 'fa'], 30111631, 'ready')]) }), {
+      voice_info: () => ({ ready: true, installed: ['en-fa'], pack: 'en-fa', langs: ['en', 'fa'], limit: 300, free: 5e9 }),
+      voice_devices: () => ({ devices: [{ name: 'Realtek', rate: 48000, channels: 2, format: 'I16', default: true }], default: 'Realtek' }),
+      voice_start: () => ({ recording: true, device: 'Realtek', fellBack: false, rate: 48000, channels: 2, format: 'I16' }),
+      voice_state: () => ({ recording: true, seconds: 2, level: 0.4, samples: 32000 }),
+      voice_stop: () => ({ empty: false, working: true, seconds: 2, samples: 32000 }),
+      voice_abort: () => ({ cancelled: true }),
+    }),
+  });
+  await h.click('#btnSettings');
+  await h.click('.stab[data-tab="voice"]');
+  await sleep(80);
+  const voice = h.$('.stab-body[data-tab="voice"]').textContent;
+  ok('بخش صدا فارسی است', /صدا به متن/.test(voice) && !/Speech to text/.test(voice), voice.slice(0, 80));
+  ok('دکمهٔ ردیفِ آماده فارسی است', /آماده|پاک کن/.test(h.$('#asrCore').textContent), h.$('#asrCore').textContent);
+  await h.click('#btnVoice');
+  await sleep(200);
+  await h.emit('atria:voice', { pack: 'en-fa', phase: 'done', text: 'سلام دوست من', error: null, note: null });
+  await sleep(30);
+  eq('در فارسی هم جمله در جعبه می‌نشیند', h.$('#input').value, 'سلام دوست من');
+  ok('و پیامش فارسی است', h.toasts().some((x) => /واژه/.test(x)), h.toasts().join(' | '));
+  h.close();
+
+  // 11 · the button is on the composer, not buried in a menu, and the engine is the real one.
+  const i = await launch({ lang: 'en', engine: quiet });
+  ok('میکروفون روی نوار نوشتن است', !!i.$('.composer-bar #btnVoice svg use'));
+  ok('همان‌جا می‌گوید آفلاین است', /on this computer/i.test(i.$('#btnVoice').getAttribute('title')), i.$('#btnVoice').getAttribute('title'));
+  const rust = read('crates/atria-app/src/asr.rs') + read('crates/atria-app/src/voice.rs');
+  ok('موتور TinyASR است، از مخزنِ تلگرام', /TelegramMessenger\/TinyASR/.test(rust) && /tinyasr::/.test(rust));
+  ok('مدل‌ها به جز با دستورِ کاربر دانلود نمی‌شوند', (rust.match(/\bfetch\(&/g) || []).length === 1 && /pub fn asr_download/.test(rust)
+    && !/asr::fetch|voice::submit/.test(read('crates/atria-app/src/main.rs')));
+  ok('تنها آدرسی که کد می‌شناسد مخزنِ مدل است', (rust.match(/https:\/\/huggingface\.co\//g) || []).length >= 1 && !/https:\/\/(?!huggingface\.co)/.test(rust));
+  // The capture module holds no address and no client: nothing it records can leave, and
+  // nothing is written to disk either — the words go to the composer and nowhere else.
+  ok('بخش میکروفون هیچ آدرسی نمی‌شناسد', !/reqwest|https?:\/\//.test(read('crates/atria-app/src/voice.rs')));
+  ok('و صدایی روی دیسک نمی‌گذارد', !/fs::write|File::create/.test(read('crates/atria-app/src/voice.rs')));
+  ok('سیاههٔ بسته‌ها اندازه و اثر انگشت دارد', (rust.match(/pack!\("/g) || []).length >= 38 && /sha256/.test(rust));
+  ok('هر دانلود با اثر انگشتش سنجیده می‌شود', /does not recognise/.test(rust) && /arrived with content/.test(rust));
+  ok('میکروفون روی نخ خودش می‌نویسد، نه در صفحه', /\.name\("atria-voice"\)/.test(rust) && /build_input_stream/.test(rust));
+  ok('و نمونه‌ها به ۱۶ کیلوهرتز می‌رسند', /RATE: u32 = 16_000/.test(rust) && /Resampler::new\(rate\)/.test(rust));
+  i.close();
+});
 
 if (ONLY.length) console.log(`HARNESS_ONLY=${process.env.HARNESS_ONLY}: ${skippedSections} section(s) skipped of ${totalSections}`);
 console.log(`\n${passed} passed, ${failures.length} failed`);
