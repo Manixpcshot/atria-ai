@@ -3580,6 +3580,45 @@ await section('صدای گفتاری: میکروفون و قفسهٔ بسته‌
   for (const rule of voiceRules) for (const m of rule.matchAll(/var\(--([a-z0-9-]+)\)/g)) usedVoices.add(m[1]);
   const allCss = css + read('frontend/themes.css') + read('frontend/theme-terminal.css');
   ok('نام‌های رنگِ بخش صدا همه از طراحی‌هااند', usedVoices.size >= 8 && [...usedVoices].every((n) => allCss.includes('--' + n + ':')), [...usedVoices].join(','));
+  // ---- `--round` is a multiplier (`--round: 1`), not a length. Written into a length property
+  // without a unit it makes the whole declaration invalid, the browser drops it without a word,
+  // and the corner stays square. Six rules of the voice block did exactly that — which is why
+  // its buttons and its card looked unlike every other button and card in the app.
+  const allCssFiles = ['frontend/styles.css', 'frontend/themes.css', 'frontend/theme-terminal.css', 'frontend/motion.css'].map(read).join('\n');
+  const noUnit = [...allCssFiles.matchAll(/([a-z-]*(?:radius|width|height|padding|margin|gap|inset|indent)[a-z-]*)\s*:\s*([^;{}]+)/g)]
+    .filter(([, prop, value]) => /var\(--round\)/.test(value) && !/\d+(px|em|rem|%|vw|vh)\b/.test(value))
+    .map(([, prop, value]) => `${prop}: ${value.trim()}`);
+  eq('هیچ طولی با --roundِ بی‌واحد نوشته نشده', noUnit, []);
+  // The same family one step further: `--accent-text` is the accent *as text on the page*, so on
+  // an accent *fill* it measures 1.2:1 to 2.0:1 in all eighteen designs (scripts/theme-contrast.mjs
+  // prints the number). The Download button shipped that way; nothing may pair them again.
+  const paired = [...allCssFiles.matchAll(/\{([^}]*)\}/g)]
+    .filter((m) => /background(?:-color)?\s*:\s*var\(--accent\)\s*(?:;|$)/.test(m[1]) && /(^|;)\s*color\s*:\s*var\(--accent-text\)/.test(m[1]))
+    .length;
+  eq('هیچ سطحی با جوهرِ متنِ accent روی پرِ accent نوشته نشده', paired, 0);
+  ok('دکمهٔ دانلود همان دستورِ دکمهٔ پرِ خودِ برنامه را می‌گیرد', /\.asr-btn\.get\s*\{[^}]*background:\s*var\(--solid\)[^}]*color:\s*var\(--on-solid\)/.test(css), '');
+  ok('و با هاور، همان‌طور که .btn.primary می‌کند', /\.asr-btn\.get:hover\s*\{[^}]*var\(--solid-hover\)/.test(css));
+  // The two rows that moved into the ⋯ menu came from the bar, where the mark is 16px; every other
+  // row of that menu draws it at 18px, and a smaller icon in two rows reads as a broken button.
+  ok('ردیف‌های تازهٔ منوی سه‌نقطه همان شمایلِ بقیهٔ ردیف‌ها را می‌کشند', /\.more-menu \.access-pick svg\.ic\s*\{[^}]*width:\s*18px/.test(css));
+  // The whole family, everywhere in the stylesheet: a token whose value is a bare numeric list is
+  // an rgb *triplet*, only ever valid inside rgb()/rgba(). Written straight into a colour property
+  // it is an invalid value, the declaration is dropped, and the element paints itself with whatever
+  // it had before — a native select went white that way, and `background: var(--soft)` painted a
+  // panel with a text colour two lines away. Neither is visible in the CSS; both are visible on
+  // the screen, so the check is mechanical and reads every file.
+  const triplet = new Set([...allCssFiles.matchAll(/(--[a-z0-9-]+)\s*:\s*([\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+)\s*;/g)].map((m) => m[1]));
+  const barePaint = [];
+  for (const m of allCssFiles.matchAll(/(^|[;{\s])(background|background-color|border-color|color|fill|stroke|outline-color)\s*:\s*([^;{}]+)/g)) {
+    const [, , prop, value] = m;
+    for (const vm of value.matchAll(/var\((--[a-z0-9-]+)\)/g)) {
+      const head = value.slice(0, vm.index);
+      const open = head.lastIndexOf('(');
+      const fn = open < 0 ? '' : (head.slice(0, open).match(/[a-zA-Z-]+$/) || [''])[0];
+      if (triplet.has(vm[1]) && !['rgb', 'rgba', 'color-mix'].includes(fn)) barePaint.push(`${prop.replace(/^\s+/, '')}: ${vm[1]}`);
+    }
+  }
+  eq('هیچ سه‌عددی جایی به‌جای رنگ نوشته نشده', [...new Set(barePaint)], []);
   ok('همان‌جا می‌گوید آفلاین است', /on this computer/i.test(i.$('#btnVoice').getAttribute('title')), i.$('#btnVoice').getAttribute('title'));
   const rust = read('crates/atria-app/src/asr.rs') + read('crates/atria-app/src/voice.rs');
   ok('موتور TinyASR است، از مخزنِ تلگرام', /TelegramMessenger\/TinyASR/.test(rust) && /tinyasr::/.test(rust));

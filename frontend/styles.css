@@ -1500,7 +1500,7 @@ label.set-row { cursor: pointer; }
   margin-inline-start: 4px;
   padding: 3px 8px;
   border: 1px solid var(--line);
-  border-radius: calc(var(--round) / 2);
+  border-radius: calc(8px * var(--round));
   /* the same recipe as .btn: --soft is a *text* colour, and painting a panel with it
    * made the strip pale grey on every design, light or dark. */
   background: rgba(var(--tint), .05);
@@ -1530,7 +1530,7 @@ label.set-row { cursor: pointer; }
 
 /* the recipe of .tier-card, the card of the config tab: --well is the panel colour every
  * design defines, --card is a 3.5% tint that disappears on a light one */
-.asr-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--round); background: var(--well); }
+.asr-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); background: var(--well); }
 .asr-mic { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .asr-label { color: var(--dim); font-size: 12px; min-width: 84px; }
 /* No background and no colour here on purpose: --tint is an rgb *triplet* for
@@ -1542,7 +1542,6 @@ label.set-row { cursor: pointer; }
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--line);
-  border-radius: calc(var(--round) / 2);
   font: inherit;
   font-size: 13px;
 }
@@ -1557,7 +1556,6 @@ label.set-row { cursor: pointer; }
   min-width: 0;
   padding: 7px 10px;
   border: 1px solid var(--line);
-  border-radius: calc(var(--round) / 2);
   font: inherit;
 }
 .asr-count { color: var(--dim); font-size: 12px; white-space: nowrap; }
@@ -1569,7 +1567,7 @@ label.set-row { cursor: pointer; }
   gap: 8px;
   padding: 7px 10px;
   border: 1px solid var(--line);
-  border-radius: calc(var(--round) / 2);
+  border-radius: calc(8px * var(--round));
   background: var(--card);
   font-size: 13px;
 }
@@ -1598,7 +1596,7 @@ label.set-row { cursor: pointer; }
 .asr-btn {
   padding: 4px 9px;
   border: 1px solid var(--line);
-  border-radius: calc(var(--round) / 2);
+  border-radius: calc(7px * var(--round));
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -1606,7 +1604,8 @@ label.set-row { cursor: pointer; }
   cursor: pointer;
 }
 .asr-btn:hover { border-color: var(--line-strong); background: var(--hover); }
-.asr-btn.get { border-color: var(--accent); color: var(--accent-text); background: var(--accent); }
+.asr-btn.get { border-color: var(--solid); background: var(--solid); color: var(--on-solid); }
+.asr-btn.get:hover { border-color: var(--solid-hover); background: var(--solid-hover); }
 .asr-btn.use.on { border-color: var(--ok); color: var(--ok); }
 .asr-btn.del { color: var(--dim); }
 .asr-btn.stop { border-color: var(--warn); color: var(--warn); }
@@ -1629,3 +1628,4 @@ label.set-row { cursor: pointer; }
 /* a chip inside a menu is a row: full width, its own hover, the label reading first */
 .more-menu .access-pick { width: 100%; height: auto; justify-content: flex-start; padding: 8px 10px; border-radius: calc(8px * var(--round)); }
 .more-menu .access-pick > span { flex: 1; text-align: start; }
+.more-menu .access-pick svg.ic { width: 18px; height: 18px; }
