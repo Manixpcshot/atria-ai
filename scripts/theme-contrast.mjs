@@ -59,17 +59,50 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
 // A block only lists what it changes: every design starts from :root, like CSS.
 for (const name of NAMES) if (name !== 'dawn') themes[name] = Object.assign({}, themes.dawn, themes[name]);
 
+// An ink never sits on a token: it sits on what the token paints over. A panel written as
+// `rgba(52, 56, 110, .045)` is 4.5% of that colour over the page, and on the light designs that
+// blend — not the raw rgb — is what the text has to hold against.
+function over(token, base) {
+  if (!token) return null;
+  const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/.exec(token);
+  if (/^transparent$/.test(token.trim())) return base || null;   // the terminal design paints no panel
+  const c = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : hex(token);
+  if (!c) return null;
+  const a = m && m[4] !== undefined ? Number(m[4]) : 1;
+  if (a === 1 || !base) return c;
+  return c.map((v, i) => Math.round(v * a + base[i] * (1 - a)));
+}
+
 for (const name of NAMES) {
   const t = themes[name];
   if (process.env.SHOW) console.log(name.padEnd(10), 'code-bg', t['code-bg'], '· soft', t.soft, '· faint', t.faint);
   const bg = hex(t['code-bg']);
-  const out = [['lang', 'soft', 4.5], ['file', 'dim', 4.5], ['dot', 'faint', 2.6], ['hover', 'bright', 4.5], ['done', 'ok', 3.2]].map(([label, key, min]) => {
-    const fg = hex(t[key]);
-    if (!fg || !bg) { weak += 1; return `${label}=MISSING`; }
-    const r = ratio(fg, bg);
+  const page = hex(t.bg);
+  const well = over(t.well, page);
+  // The first five pairs are the code header, as they have always been. The three after them are
+  // the buttons of the model shelf, added in v0.47.2 — the section where a button was painted
+  // with `--accent` and written with `--accent-text`, an ink meant for accent *text on the page*.
+  // Measured, that pair is 1.2:1 to 2.0:1 in all eighteen designs, so the bar below is what the
+  // fixed recipe (`--solid` + `--on-solid`, the app's own filled-button pair) has to clear, and
+  // `accent-on-accent` is printed next to it as the number that must never come back.
+  const pairs = [
+    ['lang', 'soft', 4.5, bg], ['file', 'dim', 4.5, bg], ['dot', 'faint', 2.6, bg],
+    ['hover', 'bright', 4.5, bg], ['done', 'ok', 3.2, bg],
+    ['get', 'on-solid', 4.5, hex(t.solid)],
+    ['use', 'ok', 3.2, well], ['stop', 'warn', 3.2, well],
+  ];
+  const out = pairs.map(([label, key, min, panel]) => {
+    const fg = hex(t[key]) || over(t[key], page);
+    if (!fg || !panel) { weak += 1; return `${label}=MISSING`; }
+    const r = ratio(fg, panel);
     if (r < min) { weak += 1; return `${label} ${r.toFixed(2)} WEAK`; }
     return `${label} ${r.toFixed(2)}`;
   });
+  // Printed, not gated: whether the pairing is *used* in a rule is a stylesheet question, and the
+  // interface suite refuses it there. Here it is the number that shows what was wrong — a design
+  // could in principle make this pair readable, and that would not be a failure.
+  const bad = ratio(hex(t['accent-text']) || [0, 0, 0], hex(t.accent) || [0, 0, 0]);
+  out.push(`accent-on-accent ${bad.toFixed(2)}`);
   console.log(name.padEnd(10), out.join(' · '));
 }
 console.log(weak ? `${weak} WEAK` : 'all clean');
