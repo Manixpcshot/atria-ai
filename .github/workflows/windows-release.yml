@@ -120,8 +120,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          rid=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=push&branch=main&head_sha=${GITHUB_SHA}&status=success&per_page=1" \
-            --jq '.workflow_runs[0].id // ""')
+          # Two workflows answer a push to main, and this one is not always the newest of them:
+          # the list comes back ordered, so asking for `[0]` used to hand the release step a run
+          # of the lockfile job, whose artifacts hold no `release-<sha>` — and the tag then
+          # rebuilt everything (12m02s instead of 3m18s, measured on v0.47.2, where this coin
+          # came up tails). So the search names its own workflow file, taken from the ref of the
+          # run that is asking, and picks the newest match instead of the newest run.
+          self="${GITHUB_WORKFLOW_REF%%@*}"; self="${self#*/}"; self="${self#*/}"
+          rid=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=push&branch=main&head_sha=${GITHUB_SHA}&status=success&per_page=10" \
+            --jq "[.workflow_runs[] | select(.path == \"${self}\")] | last | .id // \"\"")
           if [ -n "$rid" ] && gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${rid}/artifacts" --jq '.artifacts[].name' \
                | grep -qx "release-${GITHUB_SHA}"; then
             echo "reused=true" >> "$GITHUB_OUTPUT"

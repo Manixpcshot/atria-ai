@@ -3061,6 +3061,12 @@ await section('انتشار فقط ویندوز', async () => {
   const reuse = wsteps['Ask whether these files are already built'];
   ok('تگ اول می‌پرسد این کامیت روی main ساخته شده یا نه', !!reuse && reuse.id === 'reuse'
     && /head_sha=\$\{GITHUB_SHA\}/.test(reuse.run) && /status=success/.test(reuse.run), reuse && reuse.id);
+  // The search has to name the workflow it belongs to: a push to main runs two, and the list
+  // comes back ordered, so `[0]` was a coin flip between them — tails cost a full rebuild on the
+  // tag (measured on v0.47.2: windows 12m02s where v0.47.1 took 3m18s for the same job).
+  ok('و فقط اجرای همین فایل را می‌جوید، نه نخستین اجرای هر فایل',
+    /select\(\.path == /.test(reuse.run) && /\| last /.test(reuse.run) && !/\.workflow_runs\[0\]/.test(reuse.run),
+    reuse.run.replace(/\n/g, ' ').slice(0, 150));
   const take = wsteps['Take the files that were already built'];
   ok('و ساخته‌شده را برمی‌دارد، نه اینکه دوباره بسازد', !!take && String(take.uses).startsWith('actions/download-artifact@')
     && String(take.with.name) === 'release-${{ github.sha }}' && /steps\.reuse\.outputs\.run_id/.test(String(take.with['run-id']))
